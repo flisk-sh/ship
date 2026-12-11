@@ -143,6 +143,23 @@ export async function handle(request, env, opts = {}) {
     return json({ id: d.id, projectId: d.project_id, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, log: tail(d.log) });
   }
 
+  if (method === 'GET' && path === '/favicon.ico') {
+    return new Response(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#6d5ce8"><path d="M16 3v16H5L16 3zm2 4 8 12h-8V7zM3 21h26l-4 7H7l-4-7z"/></svg>',
+      { headers: { 'content-type': 'image/svg+xml' } },
+    );
+  }
+  if (!path.startsWith('/api/')) {
+    return page(`<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found</title>
+<h1>Page not found</h1>
+<p><a href="/">Back to Ship</a></p>
+</html>`, 404);
+  }
+
   return json({ error: 'not found' }, 404);
 }
 
