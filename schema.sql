@@ -8,7 +8,13 @@ CREATE TABLE IF NOT EXISTS projects (
   repo TEXT NOT NULL,
   user_login TEXT NOT NULL DEFAULT '',
   slug TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  -- Where it runs: 'fleet' (a Fleet pod running `flisk up`, the default) or 'sevalla' (the owner's Sevalla account).
+  target TEXT NOT NULL DEFAULT 'fleet',
+  -- The Sevalla application id, once ship created one. Deleting the project deletes that app.
+  sevalla_app_id TEXT,
+  -- JSON array of the secret names ship set as env vars on that app, so a secret removed in ship is removed there too.
+  sevalla_env_names TEXT
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.
@@ -34,6 +40,16 @@ CREATE TABLE IF NOT EXISTS project_secrets (
   value_enc TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, name)
+);
+
+-- A person's own API key for a deploy target (provider 'sevalla'). key_enc is AES-GCM sealed under SECRETS_KEY
+-- (src/secrets.js); the key is never sent back or logged.
+CREATE TABLE IF NOT EXISTS user_keys (
+  user_login TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  key_enc TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_login, provider)
 );
 
 -- The built files of a static site (Jekyll _site). Served by ship itself, so the site outlives its pod.

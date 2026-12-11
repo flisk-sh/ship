@@ -73,6 +73,39 @@ export async function loadSecrets(env, projectId) {
   return out;
 }
 
+// A person's own API key for a deploy target (today only Sevalla). Sealed like app secrets, under a key derived for
+// `user:<login>` (never a project id, which is 16 hex), so it opens only for that person and provider. Never sent back.
+export const PROVIDERS = ['sevalla'];
+const userScope = (login) => `user:${login}`;
+export const checkUserKey = (value) =>
+  (typeof value !== 'string' || value.length < 8 || value.length > 512 || !/^[\x21-\x7e]+$/.test(value) ? 'send {"key": "<your API key>"} (8 to 512 characters, no spaces)' : null);
+
+// Saves the key only if it was checked against every app the person has on that provider: one statement that also
+// refuses while a deploy for that provider is queued or running (it may be creating an app with the old key) or when an
+// app appeared that `verifiedApps` does not list. So the saved key always reaches every app ship must later delete.
+// Returns true when saved.
+export async function saveUserKey(env, login, provider, value, { verifiedApps = [], now = new Date().toISOString() } = {}) {
+  const res = await env.DB.prepare(`INSERT INTO user_keys (user_login, provider, key_enc, updated_at)
+    SELECT ?, ?, ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM deployments d JOIN projects p ON p.id = d.project_id
+        WHERE p.user_login = ? AND p.target = ? AND d.status IN ('queued', 'running'))
+      AND NOT EXISTS (SELECT 1 FROM projects WHERE user_login = ? AND sevalla_app_id IS NOT NULL
+        AND sevalla_app_id NOT IN (SELECT value FROM json_each(?)))
+    ON CONFLICT(user_login, provider) DO UPDATE SET key_enc = excluded.key_enc, updated_at = excluded.updated_at`)
+    .bind(login, provider, await seal(env, userScope(login), provider, value), now, login, provider, login, JSON.stringify(verifiedApps)).run();
+  return (res?.meta?.changes ?? 0) > 0;
+}
+
+export async function hasUserKey(db, login, provider) {
+  return !!(await db.prepare('SELECT 1 AS ok FROM user_keys WHERE user_login = ? AND provider = ?').bind(login, provider).first());
+}
+
+// The opened key, or null when none is saved.
+export async function loadUserKey(env, login, provider) {
+  const row = await env.DB.prepare('SELECT key_enc FROM user_keys WHERE user_login = ? AND provider = ?').bind(login, provider).first();
+  return row ? open(env, userScope(login), provider, row.key_enc) : null;
+}
+
 // The file the pod sources before `flisk up`: `export NAME='value'`, single quotes escaped, so no value runs as shell.
 export const envFile = (secrets) => Object.entries(secrets)
   .filter(([name]) => NAME.test(name))
