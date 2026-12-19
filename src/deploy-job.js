@@ -2,12 +2,9 @@
 // background work soon after the response, so the job lives on its own object instead.
 // An alarm checks 15 minutes later: if the deploy is still open, the pod is stopped and the row marked failed.
 // A Sevalla deploy gives up on its own after about 13 minutes of waiting, before the alarm, and deletes a new app itself.
-import { deploy, retireOldPods } from './deploy.js';
 import { fleetClient } from './fleet.js';
-import { loadSecrets, loadUserKey } from './secrets.js';
-import { deploySevalla } from './sevalla.js';
-import { uploadToken } from './static-site.js';
-import { proxyBase, proxyKey } from './github-proxy.js';
+import { loadSecrets } from './secrets.js';
+import { targetOf } from './targets.js';
 
 const CHECK_AFTER_MS = 15 * 60 * 1000;
 
@@ -29,18 +26,7 @@ export class DeployJob {
     try {
       // Opened here, inside the job, so secret values never sit in the job's stored payload.
       const secrets = this.env.SECRETS_KEY ? await loadSecrets(this.env, project.id) : {};
-      if (project.target === 'sevalla') {
-        // The person's own Sevalla key, opened here like the secrets. Without one deploySevalla records the error.
-        const key = this.env.SECRETS_KEY ? await loadUserKey(this.env, login, 'sevalla').catch(() => null) : null;
-        await deploySevalla(project, { db: this.env.DB, deploymentId, key, secrets });
-        return;
-      }
-      const upload = this.env.SESSION_SECRET ? { origin: this.env.PUBLIC_ORIGIN || 'https://ship.flisk.si', token: await uploadToken(this.env, deploymentId) } : null;
-      const origin = this.env.PUBLIC_ORIGIN || 'https://ship.flisk.si';
-      const github = this.env.SECRETS_KEY ? { key: await proxyKey(this.env, project.id), base: proxyBase(origin, project.id) } : null;
-      const fleet = fleetClient(this.env, login);
-      await deploy(project, { db: this.env.DB, fleet, deploymentId, secrets, upload, github });
-      await retireOldPods(this.env.DB, fleet, project.id, deploymentId).catch(() => {});
+      await targetOf(project).run(this.env, { project, deploymentId, login, secrets });
     } catch {
       // deploy() already wrote the error into the deployment row
     }

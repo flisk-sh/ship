@@ -5,13 +5,11 @@ import { PAGE } from './page.js';
 import { BUTTON_SVG } from './button.js';
 import { verifyLoginToken } from './login-token.js';
 import { COOKIE, STATE_COOKIE, clearCookie, readSession, sessionCookie } from './session.js';
-import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, loadUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
-import { fleetClient } from './fleet.js';
+import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
 import { githubProxy } from './github-proxy.js';
-import { appPath, deleteSevallaApp, sevallaClient } from './sevalla.js';
+import { appPath, sevallaClient } from './sevalla.js';
 
-// Where a project runs. 'fleet' (a Fleet pod running `flisk up`) is the default; 'sevalla' uses the owner's Sevalla account.
-const TARGETS = ['fleet', 'sevalla'];
+import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -98,8 +96,9 @@ export async function handle(request, env, opts = {}) {
     const parsed = parseRepo(body?.repo);
     if (!parsed) return json({ error: 'repo must look like owner/name' }, 400);
     const target = body?.target ?? 'fleet';
-    if (!TARGETS.includes(target)) return json({ error: `target must be one of: ${TARGETS.join(', ')}` }, 400);
-    if (target === 'sevalla' && !(await hasUserKey(env.DB, login, 'sevalla'))) return json({ error: 'save your Sevalla API key first' }, 400);
+    if (!TARGET_NAMES.includes(target)) return json({ error: `target must be one of: ${TARGET_NAMES.join(', ')}` }, 400);
+    const cannot = await TARGETS[target].canUse(env, login);
+    if (cannot) return json({ error: cannot }, 400);
     const id = newId();
     const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, () => newId().slice(0, 6));
     await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, slug, created_at, target) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -155,17 +154,10 @@ export async function handle(request, env, opts = {}) {
     if (!project) return json({ error: 'not found' }, 404);
     const deploymentId = newId();
     const now = new Date().toISOString();
-    if (project.target === 'sevalla') {
-      if (!(await hasUserKey(env.DB, login, 'sevalla'))) return json({ error: 'save your Sevalla API key first' }, 400);
-      // Two first deploys at once would make two Sevalla apps. The check and the insert are one statement, so two
-      // requests cannot both pass it; the one that inserted nothing is refused.
-      const admitted = await env.DB.prepare(`INSERT INTO deployments (id, project_id, status, log, created_at)
-        SELECT ?, ?, 'queued', '', ? WHERE NOT EXISTS (SELECT 1 FROM deployments WHERE project_id = ? AND status IN ('queued', 'running'))`)
-        .bind(deploymentId, project.id, now, project.id).run();
-      if (!admitted?.meta?.changes) return json({ error: 'a deploy is still running' }, 409);
-    } else {
-      await env.DB.prepare("INSERT INTO deployments (id, project_id, status, log, created_at) VALUES (?, ?, 'queued', '', ?)").bind(deploymentId, project.id, now).run();
-    }
+    const target = targetOf(project);
+    const cannot = await target.canUse(env, login);
+    if (cannot) return json({ error: cannot }, 400);
+    if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     const payload = { project, deploymentId, login };
     if (opts.startJob) await opts.startJob(payload);
     else await env.DEPLOY_JOB.get(env.DEPLOY_JOB.idFromName(deploymentId)).fetch('https://job/start', { method: 'POST', body: JSON.stringify(payload) });
@@ -179,23 +171,13 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, sevalla_app_id FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, target, sevalla_app_id FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
     if (!project) return json({ error: 'not found' }, 404);
     const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
     if (busy) return json({ error: 'a deploy is still running; delete it after it finishes' }, 409);
-    const pods = await env.DB.prepare('SELECT DISTINCT pod_id FROM deployments WHERE project_id = ? AND pod_id IS NOT NULL').bind(project.id).all();
-    const stop = opts.stopPod || ((podId) => fleetClient(env, login).stop(podId));
-    for (const { pod_id: podId } of pods.results || []) {
-      const res = await stop(podId).catch(() => ({ status: 0 }));
-      if (![200, 404, 410].includes(res.status)) return json({ error: 'could not stop a pod; the project was kept, try again' }, 502);
-    }
-    if (project.sevalla_app_id) {
-      // The app on the owner's Sevalla account goes too (it bills). Without the key it cannot, so the project is kept.
-      const key = env.SECRETS_KEY ? await loadUserKey(env, login, 'sevalla').catch(() => null) : null;
-      if (!key) return json({ error: 'save your Sevalla API key again so ship can delete the Sevalla app; the project was kept' }, 409);
-      const gone = await deleteSevallaApp(key, project.sevalla_app_id, opts.fetchImpl).then(() => true, () => false);
-      if (!gone) return json({ error: 'could not delete the Sevalla app; the project was kept, try again' }, 502);
-    }
+    // What the project runs on goes first (pods, or the app on the owner's Sevalla account); if that fails, it is kept.
+    const left = await targetOf(project).remove(env, project, login, opts);
+    if (left) return json({ error: left.error }, left.status);
     await env.DB.prepare('DELETE FROM site_files WHERE deployment_id IN (SELECT id FROM deployments WHERE project_id = ?)').bind(project.id).run();
     await env.DB.prepare('DELETE FROM deployments WHERE project_id = ?').bind(project.id).run();
     await env.DB.prepare('DELETE FROM project_secrets WHERE project_id = ?').bind(project.id).run();

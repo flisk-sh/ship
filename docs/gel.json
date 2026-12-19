@@ -9,6 +9,9 @@
   "adr_required": {
     "paths": [
       "src/deploy.js",
+      "src/targets.js",
+      "src/app-kinds.js",
+      "src/pod.js",
       "src/deploy-job.js",
       "src/fleet.js",
       "src/domain.js",
