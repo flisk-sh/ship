@@ -79,6 +79,17 @@ const STOPPED = [200, 404, 410];
 // Git and flisk write errors to stderr, so show both streams, newest lines last.
 const output = (data) => [data?.stderr, data?.stdout].map((s) => String(s ?? '').trim()).filter(Boolean).join('\n').slice(-300);
 
+// After a new deploy is live, the project's older pods are stopped: they would keep billing, and the public name
+// already points at the newest live deploy. Their rows become 'replaced'.
+export async function retireOldPods(db, fleet, projectId, keepId) {
+  const { results = [] } = await db.prepare("SELECT id, pod_id FROM deployments WHERE project_id = ? AND id <> ? AND status = 'live' AND pod_id IS NOT NULL").bind(projectId, keepId).all();
+  for (const r of results) {
+    const s = await fleet.stop(r.pod_id).catch(() => ({ status: 0 }));
+    if (STOPPED.includes(s.status)) await db.prepare("UPDATE deployments SET status = 'replaced', log = log || ? WHERE id = ?").bind(`replaced by ${keepId}, pod stopped\n`, r.id).run();
+  }
+  return results.length;
+}
+
 export async function deploy(project, deps) {
   const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null } = deps;
   let podId = null;

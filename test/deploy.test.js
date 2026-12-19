@@ -73,3 +73,17 @@ describe('deploy', () => {
     expect(row().status).toBe('failed');
   });
 });
+
+import { retireOldPods } from '../src/deploy.js';
+describe('retireOldPods', () => {
+  test('stops the older live pods of the project, keeps the new one and other projects', async () => {
+    const db = fakeD1();
+    const add = (id, p, status, pod) => db.raw.run(`INSERT INTO deployments (id, project_id, pod_id, status, log, created_at) VALUES ('${id}', '${p}', ${pod ? `'${pod}'` : 'NULL'}, '${status}', '', 'now')`);
+    add('old', 'p1', 'live', 'podA'); add('new', 'p1', 'live', 'podB'); add('site', 'p1', 'live', null); add('gone', 'p1', 'failed', 'podC'); add('other', 'p2', 'live', 'podD');
+    const fleet = fakeFleet();
+    expect(await retireOldPods(db, fleet, 'p1', 'new')).toBe(1);
+    expect(fleet.calls).toEqual([['stop', 'podA']]);
+    const st = (id) => db.raw.query(`SELECT status FROM deployments WHERE id = '${id}'`).get().status;
+    expect([st('old'), st('new'), st('other')]).toEqual(['replaced', 'live', 'live']);
+  });
+});
