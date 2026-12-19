@@ -33,6 +33,10 @@ Values are sealed with AES-GCM under the `SECRETS_KEY` Worker secret before they
 
 Setup, once: `bunx wrangler@4 secret put SECRETS_KEY` (32+ random characters) and `bunx wrangler@4 d1 execute flisk-ship --remote --file migrations/0004_project_secrets.sql`.
 
+## GitHub reads for deployed apps
+
+An app that reads `GITHUB_TOKEN` and lets `GITHUB_API_URL` change its API base (both names appear in its code) gets them from ship when the project has not set them itself: `GITHUB_API_URL=https://ship.flisk.si/gh/<project id>` and, as `GITHUB_TOKEN`, a key derived for that project from `SECRETS_KEY`. Ship forwards `GET` and GraphQL queries (no mutations) to api.github.com with the Worker's own `GITHUB_TOKEN`, the public-read token that `flisk-sh/secrets` (`public-github-token`) copies to this Worker and rotates. The token never reaches a pod, so code in a deployed repo cannot read it. All such apps share its hourly GitHub limit. A key opens only its own project's path; changing `SECRETS_KEY` changes the keys, and the next deploy hands out the new one.
+
 ## Deploy to Sevalla (your own account)
 
 Written from Sevalla's API spec (https://api.sevalla.com/v3/openapi.json) on 2026-12-11. Not tried on a real Sevalla account yet (Sevalla asks for a card).

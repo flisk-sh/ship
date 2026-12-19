@@ -6,6 +6,7 @@ import { verifyLoginToken } from './login-token.js';
 import { COOKIE, STATE_COOKIE, clearCookie, readSession, sessionCookie } from './session.js';
 import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, loadUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
 import { fleetClient } from './fleet.js';
+import { githubProxy } from './github-proxy.js';
 import { appPath, deleteSevallaApp, sevallaClient } from './sevalla.js';
 
 // Where a project runs. 'fleet' (a Fleet pod running `flisk up`) is the default; 'sevalla' uses the owner's Sevalla account.
@@ -45,6 +46,9 @@ export async function handle(request, env, opts = {}) {
 
   // A pod uploading the files of a site it just built (token per running deployment).
   if (path.startsWith('/api/upload/')) return (await uploadRoute(env, request, url)) || json({ error: 'not found' }, 404);
+
+  // Deployed apps read public GitHub through ship, with a key per project; the real token stays in this Worker.
+  if (path.startsWith('/gh/')) return githubProxy(env, request, url, opts.fetchImpl);
 
   if (method === 'GET' && path === '/') return page(PAGE);
 

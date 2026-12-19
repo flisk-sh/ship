@@ -7,6 +7,7 @@ import { fleetClient } from './fleet.js';
 import { loadSecrets, loadUserKey } from './secrets.js';
 import { deploySevalla } from './sevalla.js';
 import { uploadToken } from './static-site.js';
+import { proxyBase, proxyKey } from './github-proxy.js';
 
 const CHECK_AFTER_MS = 15 * 60 * 1000;
 
@@ -35,7 +36,9 @@ export class DeployJob {
         return;
       }
       const upload = this.env.SESSION_SECRET ? { origin: this.env.PUBLIC_ORIGIN || 'https://ship.flisk.si', token: await uploadToken(this.env, deploymentId) } : null;
-      await deploy(project, { db: this.env.DB, fleet: fleetClient(this.env, login), deploymentId, secrets, upload });
+      const origin = this.env.PUBLIC_ORIGIN || 'https://ship.flisk.si';
+      const github = this.env.SECRETS_KEY ? { key: await proxyKey(this.env, project.id), base: proxyBase(origin, project.id) } : null;
+      await deploy(project, { db: this.env.DB, fleet: fleetClient(this.env, login), deploymentId, secrets, upload, github });
     } catch {
       // deploy() already wrote the error into the deployment row
     }
