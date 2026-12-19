@@ -10,6 +10,7 @@ import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
 
 import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
+import { projectList } from './overview.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -89,6 +90,27 @@ export async function handle(request, env, opts = {}) {
   }
 
   let m;
+  if (method === 'GET' && path === '/api/projects') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    return json(await projectList(env, login, { fetchImpl: opts.fetchImpl }));
+  }
+
+  // Stop what a project runs on and keep the project. Refused while a deploy is still running.
+  m = /^\/api\/projects\/([^/]+)\/stop$/.exec(path);
+  if (method === 'POST' && m) {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const project = await env.DB.prepare('SELECT id, target FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    if (!project) return json({ error: 'not found' }, 404);
+    const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
+    if (busy) return json({ error: 'a deploy is still running; stop it after it finishes' }, 409);
+    const left = await targetOf(project).stop(env, project, login, opts);
+    if (left) return json({ error: left.error }, left.status);
+    return json({ stopped: true });
+  }
+
   if (method === 'POST' && path === '/api/projects') {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);

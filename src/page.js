@@ -41,7 +41,7 @@ select{min-height:40px;min-width:0}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .pill.live .dot{background:var(--ok)}.pill.running .dot,.pill.queued .dot{background:var(--warn);animation:pulse 1.2s infinite}
 .pill.failed .dot{background:var(--bad)}
-.pill.live{color:var(--ok)}.pill.running,.pill.queued{color:var(--warn)}.pill.failed{color:var(--bad)}
+.pill.live{color:var(--ok)}.pill.stopped,.pill.replaced{color:var(--muted)}.pill.running,.pill.queued{color:var(--warn)}.pill.failed{color:var(--bad)}
 @keyframes pulse{50%{opacity:.25}}
 .side{width:380px;padding:0;border-left:1px solid var(--line);border-right:0;background:var(--panel);display:none;flex-direction:column;min-height:0}
 .side.open{display:flex}
@@ -56,6 +56,10 @@ a{color:var(--accent)}
 .secf input{min-width:0;width:100%}
 .secrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .secrow code{flex:1;word-break:break-all}
+.facts{color:var(--muted);font-size:12.5px;margin-top:8px}
+.acts{display:flex;gap:8px;margin-top:12px}.acts button{padding:6px 12px;font-size:13px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14px}dt{color:var(--muted)}dd{margin:0;word-break:break-all}
+.total{color:var(--muted);font-size:12.5px}
 .ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
 @media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}}
@@ -65,6 +69,7 @@ a{color:var(--accent)}
   <a class="logo" href="/" style="color:inherit;text-decoration:none">Ship</a>
   <span class="crumb"><a href="#projects" style="color:inherit;text-decoration:none">Projects</a> / <b id="crumb">New project</b></span>
   <span class="spacer"></span>
+  <span class="total" id="total"></span>
   <a class="muted" href="https://flisk.si" style="font-size:12px;text-decoration:none">flisk.si</a>
 </header>
 <div class="main">
@@ -88,6 +93,7 @@ a{color:var(--accent)}
   <aside class="side" id="side">
     <div class="tabs">
       <button class="tab on" data-tab="logs">Logs</button>
+      <button class="tab" data-tab="details">Details</button>
       <button class="tab" data-tab="share">Share</button>
       <button class="tab" data-tab="secrets">Secrets</button>
       <span class="spacer"></span>
@@ -103,6 +109,85 @@ const KEY = 'ship.projects';
 let projects = [];
 try { projects = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { projects = []; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(projects)); } catch {} };
+let stopAfter = 0;
+const money = (n) => (n == null ? 'unknown' : n === 0 ? '$0.00' : n < 0.01 ? 'under $0.01' : '$' + n.toFixed(2));
+const minutes = (a, b) => Math.max(0, Math.round((b - a) / 60000));
+const PROVIDERS = { upstash: 'Upstash Box', e2b: 'E2B', daytona: 'Daytona', morph: 'Morph' };
+const done = (st) => ['live', 'failed', 'stopped', 'replaced'].includes(st);
+// What one project costs, in one line for its card.
+function costLine(p) {
+  if (p.static) return 'Static site on Ship: free, no pod';
+  if (p.target === 'sevalla') return 'Sevalla: billed by Sevalla, about $10 a month';
+  const pod = p.pod;
+  if (!pod) return p.status === 'queued' || p.status === 'running' ? 'Starting a pod...' : 'No pod running';
+  if (pod.status !== 'running') return 'No pod running. Cost so far: at most ' + money(p.maxCost);
+  const left = pod.stopsAt ? ', stops in ' + minutes(Date.now(), Date.parse(pod.stopsAt)) + ' min' : '';
+  return (PROVIDERS[pod.provider] || pod.provider) + ' $' + pod.pricePerHour + '/h, so far at most ' + money(p.maxCost) + left;
+}
+function actions(p) {
+  if (p.status === 'queued' || p.status === 'running') return '';
+  const stop = p.runningPods ? '<button data-act="stop">Stop</button>' : '';
+  return '<div class="acts">' + stop + '<button class="ghost" data-act="deploy">' + (p.status === 'live' ? 'Redeploy' : 'Start') + '</button><button class="ghost" data-act="delete">Delete</button></div>';
+}
+
+// The server is the list of record: projects made in another browser show up, and deleted ones leave.
+async function refresh() {
+  const r = await fetch('/api/projects').then((x) => (x.ok ? x.json() : null), () => null);
+  if (!r || !r.projects) return;
+  stopAfter = r.stopAfterMinutes;
+  const old = new Map(projects.map((p) => [p.id, p]));
+  projects = r.projects.filter((p) => p.status).map((p) => {
+    // The same object is kept, because a running deploy poll is updating it.
+    return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.domain || p.url, direct: p.url });
+  });
+  if (current) current = projects.find((p) => p.id === current.id) || null;
+  save(); renderTotal(); renderProjects(); renderGrid();
+  if (tab === 'details') renderSide();
+  projects.filter((p) => !done(p.status)).forEach(poll);
+}
+function renderTotal() {
+  const up = projects.reduce((n, p) => n + (p.runningPods || 0), 0);
+  const cost = projects.reduce((n, p) => n + (p.maxCost || 0), 0);
+  $('total').textContent = up + (up === 1 ? ' pod' : ' pods') + ' running, at most ' + money(cost) + ' so far';
+}
+
+async function act(p, what) {
+  if (what === 'delete' && !confirm('Delete ' + p.repo + '? Its pod is stopped and its link and logs are removed.')) return;
+  msg(what === 'stop' ? 'Stopping...' : what === 'delete' ? 'Deleting...' : 'Starting deploy...');
+  if (what === 'deploy') {
+    const d = await post('/api/projects/' + p.id + '/deploy');
+    if (!d.ok) return msg(d.data.error || 'Deploy did not start.');
+    p.deployId = d.data.id; p.status = 'queued'; p.log = ''; save(); renderGrid(); return poll(p);
+  }
+  const url = '/api/projects/' + p.id + (what === 'stop' ? '/stop' : '');
+  const res = await fetch(url, { method: what === 'stop' ? 'POST' : 'DELETE' }).catch(() => null);
+  if (!res || !res.ok) {
+    const data = res ? await res.json().catch(() => ({})) : {};
+    return msg(data.error || 'Could not ' + what + ' it. Try again.');
+  }
+  if (what === 'delete') { projects = projects.filter((x) => x.id !== p.id); if (current && current.id === p.id) { current = null; $('crumb').textContent = 'New project'; } save(); renderSide(); }
+  msg(what === 'stop' ? 'Stopped. It costs nothing now.' : 'Deleted.');
+  refresh();
+}
+function bindActs(root, p) {
+  root.querySelectorAll('[data-act]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); b.disabled = true; act(p, b.dataset.act); });
+}
+
+function renderDetails(p) {
+  const pod = p.pod;
+  const rows = [['Status', p.status], ['Runs on', p.static ? 'Ship (static files)' : p.target === 'sevalla' ? 'Your Sevalla account' : 'Fleet pod']];
+  if (pod) {
+    rows.push(['Provider', PROVIDERS[pod.provider] || pod.provider], ['Size', pod.cpu + ' vCPU, ' + pod.ram + ' GB'], ['Pod', pod.id],
+      ['List price', pod.pricePerHour == null ? 'unknown' : '$' + pod.pricePerHour + ' an hour'], ['Started', new Date(pod.started).toLocaleString()],
+      [pod.stopped ? 'Stopped' : 'Up for', pod.stopped ? new Date(pod.stopped).toLocaleString() : minutes(Date.parse(pod.started), Date.now()) + ' min']);
+    if (pod.stopsAt) rows.push(['Stops by itself', new Date(pod.stopsAt).toLocaleTimeString()]);
+  }
+  rows.push(['Cost so far', p.static ? '$0.00' : 'at most ' + money(p.maxCost)]);
+  $('body').innerHTML = '<dl>' + rows.map((r) => '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl>'
+    + '<p class="muted">Cost is the list price for the whole time the pod was up, on your own provider key. Upstash bills only while the CPU works and has a free tier, so you pay this much or less.'
+    + (stopAfter ? ' Ship stops every pod ' + stopAfter + ' minutes after its deploy.' : '') + '</p>' + actions(p);
+  bindActs($('body'), p);
+}
 let current = null; // { id, repo, deployId, url, status, log }
 let tab = 'logs';
 // Deploys still going are followed on their own timers, so every unfinished card updates after a reload.
@@ -135,16 +220,16 @@ function bindOpen(el) {
 
 function nodeHtml(p) {
   const st = p.status || 'queued';
-  const label = { queued: 'Queued', running: 'Building', live: 'Live', failed: 'Failed' }[st] || st;
+  const label = { queued: 'Queued', running: 'Building', live: 'Live', failed: 'Failed', stopped: 'Stopped', replaced: 'Replaced' }[st] || st;
   const dom = p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:\\/\\//, '')) + '</a>' : '<span class="muted">' + (st === 'failed' ? 'No link' : 'Link appears when live') + '</span>';
-  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + label + '</span></div></div>';
+  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + label + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + actions(p) + '</div>';
 }
 
 function renderGrid() {
   const soon = '<div class="node soon"><h3>Database</h3><div class="dom">Coming soon</div></div><div class="node soon"><h3>Add service</h3><div class="dom">Coming soon</div></div>';
   const cards = projects.map((p) => (p.status ? nodeHtml(p) : '')).join('');
   $('grid').innerHTML = (cards ? cards : '<div class="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live.</div>') + (cards ? soon : '');
-  $('grid').querySelectorAll('.node[data-id]').forEach((el) => bindOpen(el));
+  $('grid').querySelectorAll('.node[data-id]').forEach((el) => { bindOpen(el); bindActs(el, projects.find((p) => p.id === el.dataset.id)); });
 }
 
 function renderSide() {
@@ -153,6 +238,8 @@ function renderSide() {
   document.querySelectorAll('.tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (tab === 'logs') {
     $('body').innerHTML = '<pre>' + esc(current.log || 'No log yet.') + '</pre>';
+  } else if (tab === 'details') {
+    renderDetails(current);
   } else if (tab === 'secrets') {
     renderSecrets(current);
   } else {
@@ -211,7 +298,8 @@ function openProject(id) {
   current = p;
   $('crumb').textContent = p.repo;
   renderProjects(); renderGrid(); renderSide();
-  if (p.deployId && p.status !== 'live' && p.status !== 'failed') poll(p);
+  // A project made in another browser has no log here yet, so it is read once.
+  if (p.deployId && (!done(p.status) || !p.log)) poll(p);
 }
 
 // Starts following one deploy; a second call for the same project does not start another loop.
@@ -232,8 +320,8 @@ async function check(p) {
   if (r.error) { watching.delete(p.id); return msg(res.status === 401 ? 'Sign in again to see this deploy.' : 'This deploy is not on your account.'); }
   p.status = r.status; p.url = r.domain || r.url || p.url; p.log = r.log; p.target = r.target || p.target; p.direct = r.url || p.direct;
   save(); renderGrid(); if (current && current.id === p.id) { current = p; renderSide(); }
-  if (r.status !== 'live' && r.status !== 'failed') again();
-  else { watching.delete(p.id); msg(r.status === 'live' ? 'Live.' : 'Deploy failed. See the logs.'); }
+  if (!done(r.status)) again();
+  else { watching.delete(p.id); msg(r.status === 'live' ? 'Live.' : r.status === 'failed' ? 'Deploy failed. See the logs.' : ''); refresh(); }
 }
 
 // A Deploy to Flisk Ship button links here with ?repo=owner/name. The repo is kept for this tab across the GitHub
@@ -253,8 +341,8 @@ fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((me) => {
     if (pending) $('go').focus();
     fetch('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
     $('crumb').textContent = 'New project';
-    // Deploys that were still building when the page was left keep updating here.
-    projects.filter((p) => p.deployId && p.status !== 'live' && p.status !== 'failed').forEach(poll);
+    // Projects, pods and cost from the server, again every half minute. Unfinished deploys are followed from there.
+    refresh(); setInterval(refresh, 30000);
   } else {
     askSignIn();
   }

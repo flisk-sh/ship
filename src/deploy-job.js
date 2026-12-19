@@ -1,12 +1,16 @@
 // A deploy runs in a Durable Object, not in the request. A deploy takes minutes and Cloudflare stops a request's
 // background work soon after the response, so the job lives on its own object instead.
 // An alarm checks 15 minutes later: if the deploy is still open, the pod is stopped and the row marked failed.
+// The same alarm then stops a live pod after PODS_STOP_AFTER_MINUTES, so none keeps costing unnoticed (ADR 0009).
 // A Sevalla deploy gives up on its own after about 13 minutes of waiting, before the alarm, and deletes a new app itself.
 import { fleetClient } from './fleet.js';
 import { loadSecrets } from './secrets.js';
 import { targetOf } from './targets.js';
+import { STOPPED } from './pod.js';
+import { stopAfterMinutes } from './overview.js';
 
 const CHECK_AFTER_MS = 15 * 60 * 1000;
+const RETRY_STOP_MS = 5 * 60 * 1000;
 
 export class DeployJob {
   constructor(state, env) {
@@ -16,7 +20,7 @@ export class DeployJob {
 
   async fetch(request) {
     const { project, deploymentId, login } = await request.json();
-    await this.state.storage.put('job', { project, deploymentId, login });
+    await this.state.storage.put('job', { project, deploymentId, login, at: Date.now() });
     await this.state.storage.setAlarm(Date.now() + CHECK_AFTER_MS);
     this.state.waitUntil(this.run(project, deploymentId, login));
     return new Response(null, { status: 202 });
@@ -35,7 +39,17 @@ export class DeployJob {
   async alarm() {
     const job = await this.state.storage.get('job');
     if (!job) return;
-    const row = await this.env.DB.prepare('SELECT status, pod_id FROM deployments WHERE id = ?').bind(job.deploymentId).first();
+    const row = await this.env.DB.prepare('SELECT status, pod_id, static FROM deployments WHERE id = ?').bind(job.deploymentId).first();
+    const after = stopAfterMinutes(this.env) * 60 * 1000;
+    if (row && row.status === 'live' && row.pod_id && !row.static && after) {
+      const due = (job.at || 0) + after;
+      if (Date.now() < due) return this.state.storage.setAlarm(due);
+      const res = await fleetClient(this.env, job.login).stop(row.pod_id).catch(() => ({ status: 0 }));
+      // Not confirmed stopped: try again rather than leave it running.
+      if (!STOPPED.includes(res.status)) return this.state.storage.setAlarm(Date.now() + RETRY_STOP_MS);
+      await this.env.DB.prepare("UPDATE deployments SET status = 'stopped', log = log || ? WHERE id = ?")
+        .bind(`pod stopped after ${stopAfterMinutes(this.env)} minutes so it stops costing; deploy again to start it\n`, job.deploymentId).run();
+    }
     if (row && (row.status === 'queued' || row.status === 'running')) {
       if (row.pod_id) await fleetClient(this.env, job.login).stop(row.pod_id).catch(() => {});
       await this.env.DB.prepare("UPDATE deployments SET status = 'failed', log = log || ? WHERE id = ?")

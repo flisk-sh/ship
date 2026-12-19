@@ -30,5 +30,7 @@ export function fleetClient(env, login, fetchImpl = fetch) {
     // A 501 means the provider cannot give a port a public URL.
     share: async (id, port, startup) => call('POST', `/v1/pods/${encodeURIComponent(id)}/public`, { port, startup }),
     stop: async (id) => call(...route('pod_stop', id)),
+    // This login's pods, with provider, size, list price, start and stop times.
+    list: async () => call('GET', '/v1/pods'),
   };
 }
