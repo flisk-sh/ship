@@ -382,7 +382,8 @@ $('f').onsubmit = async (e) => {
   }
   p.deployId = d.data.id;
   try { sessionStorage.removeItem(PENDING); } catch {}
-  projects.unshift(p); save(); $('repo').value = '';
+  // An already known repo keeps its one card.
+  projects = [p, ...projects.filter((x) => x.id !== p.id)]; save(); $('repo').value = '';
   openProject(p.id);
   poll(p);
 };

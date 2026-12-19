@@ -3,6 +3,8 @@ import { maxCost, projectList, stopAfterMinutes } from '../src/overview.js';
 import { TARGETS } from '../src/targets.js';
 import { DeployJob } from '../src/deploy-job.js';
 import { fakeD1 } from './d1.js';
+import { handle } from '../src/index.js';
+import { sessionCookie } from '../src/session.js';
 
 const NOW = Date.parse('2026-01-01T01:00:00Z');
 const pod = (over = {}) => ({ id: 'podA', provider: 'upstash', cpu: 2, ram: 4, pricePerHour: 0.1, started: '2026-01-01T00:00:00Z', stopped: null, status: 'running', ...over });
@@ -96,5 +98,20 @@ describe('the automatic stop', () => {
     expect(stopAfterMinutes({})).toBe(30);
     expect((await job(db(), 0, 200, { PODS_STOP_AFTER_MINUTES: '0' })).stops).toBe(0);
     expect((await job(db({ isStatic: 1 }), 0)).stops).toBe(0);
+  });
+});
+
+describe('one project per repo', () => {
+  test('adding a repo again answers the same project; another person gets their own', async () => {
+    const e = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: 'AAAA' };
+    const add = async (login, repo) => {
+      const cookie = (await sessionCookie(e, login)).split(';')[0];
+      const res = await handle(new Request('https://ship.test/api/projects', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ repo }) }), e);
+      return { status: res.status, ...(await res.json()) };
+    };
+    const first = await add('octo', 'o/r');
+    const again = await add('octo', 'O/R');
+    expect([first.status, again.status, again.id]).toEqual([201, 200, first.id]);
+    expect((await add('eve', 'o/r')).id).not.toBe(first.id);
   });
 });
