@@ -17,12 +17,12 @@ describe('deploy targets', () => {
     expect(targetOf({ target: 'sevalla' }).name).toBe('sevalla');
   });
 
-  test('Fleet queues every deploy; Sevalla queues one at a time', async () => {
+  test('every target queues one deploy at a time', async () => {
     const d = db();
     const p = { id: 'p1' };
     expect(await TARGETS.fleet.admit(d, p, 'a', 'now')).toBe(true);
-    expect(await TARGETS.fleet.admit(d, p, 'b', 'now')).toBe(true);
-    expect(rows(d)).toBe(2);
+    expect(await TARGETS.fleet.admit(d, p, 'b', 'now')).toBe(false);
+    expect(rows(d)).toBe(1);
     const e = db();
     expect(await TARGETS.sevalla.admit(e, p, 'a', 'now')).toBe(true);
     expect(await TARGETS.sevalla.admit(e, p, 'b', 'now')).toBe(false);

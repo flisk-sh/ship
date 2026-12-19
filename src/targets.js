@@ -4,6 +4,7 @@
 //   admit(db, project, deploymentId, now) -> true when the queued deployment row was written (false: one is running)
 //   run(env, { project, deploymentId, login, secrets })  the deploy itself, inside the Durable Object job
 //   remove(env, project, login, opts)   -> null when what the project runs on is gone, or { error, status }
+//   stop(env, project, login, opts)     -> the same, but the project stays: nothing of it keeps running
 // 'fleet' (a Fleet pod, the default) and 'sevalla' (the owner's own Sevalla account) are the two targets.
 import { deploy, retireOldPods } from './deploy.js';
 import { fleetClient } from './fleet.js';
@@ -14,13 +15,19 @@ import { uploadToken } from './static-site.js';
 import { proxyBase, proxyKey } from './github-proxy.js';
 
 const origin = (env) => env.PUBLIC_ORIGIN || 'https://ship.flisk.si';
-const queue = (db, project, deploymentId, now) =>
-  db.prepare("INSERT INTO deployments (id, project_id, status, log, created_at) VALUES (?, ?, 'queued', '', ?)").bind(deploymentId, project.id, now).run();
+// The check and the insert are one statement, so two requests cannot both pass it.
+async function queueIfIdle(db, project, deploymentId, now) {
+  const admitted = await db.prepare(`INSERT INTO deployments (id, project_id, status, log, created_at)
+    SELECT ?, ?, 'queued', '', ? WHERE NOT EXISTS (SELECT 1 FROM deployments WHERE project_id = ? AND status IN ('queued', 'running'))`)
+    .bind(deploymentId, project.id, now, project.id).run();
+  return !!admitted?.meta?.changes;
+}
 
 const fleet = {
   name: 'fleet',
   canUse: async () => null,
-  admit: async (db, project, deploymentId, now) => { await queue(db, project, deploymentId, now); return true; },
+  // One deploy at a time: a second one would start a second pod that nothing may ever stop.
+  admit: queueIfIdle,
   async run(env, { project, deploymentId, login, secrets }) {
     const upload = env.SESSION_SECRET ? { origin: origin(env), token: await uploadToken(env, deploymentId) } : null;
     const github = env.SECRETS_KEY ? { key: await proxyKey(env, project.id), base: proxyBase(origin(env), project.id) } : null;
@@ -38,6 +45,14 @@ const fleet = {
     }
     return null;
   },
+  async stop(env, project, login, opts = {}) {
+    const left = await fleet.remove(env, project, login, opts);
+    if (left) return { error: 'could not stop a pod, try again', status: left.status };
+    // A site stored on ship (static) needs no pod and stays live.
+    await env.DB.prepare("UPDATE deployments SET status = 'stopped', log = log || ? WHERE project_id = ? AND status = 'live' AND static = 0")
+      .bind('pod stopped by you\n', project.id).run();
+    return null;
+  },
 };
 
 const sevalla = {
@@ -45,12 +60,8 @@ const sevalla = {
   canUse: async (env, login) => ((await hasUserKey(env.DB, login, 'sevalla')) ? null : 'save your Sevalla API key first'),
   // Two first deploys at once would make two Sevalla apps. The check and the insert are one statement, so two
   // requests cannot both pass it; the one that inserted nothing is refused.
-  async admit(db, project, deploymentId, now) {
-    const admitted = await db.prepare(`INSERT INTO deployments (id, project_id, status, log, created_at)
-      SELECT ?, ?, 'queued', '', ? WHERE NOT EXISTS (SELECT 1 FROM deployments WHERE project_id = ? AND status IN ('queued', 'running'))`)
-      .bind(deploymentId, project.id, now, project.id).run();
-    return !!admitted?.meta?.changes;
-  },
+  admit: queueIfIdle,
+  stop: async () => ({ error: 'Sevalla apps are stopped in your Sevalla account; deleting the project here deletes the app', status: 400 }),
   async run(env, { project, deploymentId, login, secrets }) {
     // The person's own Sevalla key, opened here like the secrets. Without one deploySevalla records the error.
     const key = env.SECRETS_KEY ? await loadUserKey(env, login, 'sevalla').catch(() => null) : null;

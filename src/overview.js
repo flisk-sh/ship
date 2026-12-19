@@ -1,0 +1,64 @@
+// What the signed-in person has, and what it costs: every project with its latest deploy and the pod behind it.
+// Pod facts (provider, size, list price, start and stop times) come from Fleet, which records them per login.
+import { fleetClient } from './fleet.js';
+import { domainOf } from './domain.js';
+
+export const DEFAULT_STOP_AFTER_MINUTES = 30;
+// Minutes a pod may run before ship stops it; 0 turns the automatic stop off.
+export const stopAfterMinutes = (env) => {
+  const n = Number(env.PODS_STOP_AFTER_MINUTES ?? DEFAULT_STOP_AFTER_MINUTES);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_STOP_AFTER_MINUTES;
+};
+
+// The most a pod can have cost: list price for all the time it was up. Providers that bill only while the CPU
+// works (Upstash) charge less, and a free tier charges nothing.
+export function maxCost(pod, now) {
+  if (typeof pod.pricePerHour !== 'number') return null;
+  const end = pod.stopped ? Date.parse(pod.stopped) : now;
+  const hours = Math.max(0, end - Date.parse(pod.started)) / 3600000;
+  return Number.isFinite(hours) ? hours * pod.pricePerHour : null;
+}
+
+export async function projectList(env, login, { fetchImpl, now = Date.now() } = {}) {
+  const { results: projects = [] } = await env.DB.prepare('SELECT id, owner, repo, slug, target FROM projects WHERE user_login = ? ORDER BY created_at DESC').bind(login).all();
+  const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.created_at FROM deployments d
+    JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? ORDER BY d.created_at DESC, d.rowid DESC`).bind(login).all();
+  // Fleet being away must not hide the projects; their pods then show as unknown.
+  const listed = await fleetClient(env, login, fetchImpl).list().catch(() => ({ error: 'unreachable' }));
+  const pods = new Map((listed.error ? [] : listed.data?.pods || []).map((p) => [p.id, p]));
+  const after = stopAfterMinutes(env);
+
+  return {
+    stopAfterMinutes: after,
+    podsKnown: !listed.error,
+    projects: projects.map((p) => {
+      const mine = rows.filter((r) => r.project_id === p.id);
+      const last = mine[0] || null;
+      const live = mine.find((r) => r.status === 'live') || null;
+      // Every pod of this project that is still up, not only the latest one: each of them costs.
+      const ids = [...new Set(mine.map((r) => r.pod_id).filter(Boolean))];
+      const running = ids.map((id) => pods.get(id)).filter((x) => x && x.status === 'running');
+      const pod = running[0] || (last?.pod_id ? pods.get(last.pod_id) : null) || null;
+      const isStatic = !!live?.static;
+      let status = last?.status || null;
+      if (status === 'live' && !isStatic && p.target !== 'sevalla' && pod && pod.status !== 'running') status = 'stopped';
+      return {
+        id: p.id,
+        repo: `${p.owner}/${p.repo}`,
+        target: p.target,
+        deployId: last?.id || null,
+        status,
+        static: isStatic,
+        url: status === 'live' ? live?.url || null : null,
+        domain: status === 'live' ? domainOf(p.slug) : null,
+        runningPods: running.length,
+        maxCost: ids.reduce((sum, id) => sum + (pods.has(id) ? maxCost(pods.get(id), now) || 0 : 0), 0),
+        pod: pod && {
+          id: pod.id, provider: pod.provider, cpu: pod.cpu, ram: pod.ram, pricePerHour: pod.pricePerHour,
+          started: pod.started, stopped: pod.stopped, status: pod.status, maxCost: maxCost(pod, now),
+          stopsAt: pod.status === 'running' && after ? new Date(Date.parse(pod.started) + after * 60000).toISOString() : null,
+        },
+      };
+    }),
+  };
+}
