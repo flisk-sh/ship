@@ -52,6 +52,11 @@ select{min-height:40px;min-width:0}
 pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font:12.5px/1.55 ui-monospace,Menlo,monospace;color:#c9ced8;margin:0}
 .muted{color:var(--muted)}
 a{color:var(--accent)}
+.secf{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.secf input{min-width:0;width:100%}
+.secrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.secrow code{flex:1;word-break:break-all}
+.ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
 @media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}}
 </style></head>
@@ -84,6 +89,7 @@ a{color:var(--accent)}
     <div class="tabs">
       <button class="tab on" data-tab="logs">Logs</button>
       <button class="tab" data-tab="share">Share</button>
+      <button class="tab" data-tab="secrets">Secrets</button>
       <span class="spacer"></span>
       <button class="tab" id="close" style="background:none">Close</button>
     </div>
@@ -147,6 +153,8 @@ function renderSide() {
   document.querySelectorAll('.tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (tab === 'logs') {
     $('body').innerHTML = '<pre>' + esc(current.log || 'No log yet.') + '</pre>';
+  } else if (tab === 'secrets') {
+    renderSecrets(current);
   } else {
     const url = current.url;
     const direct = current.target === 'sevalla' && current.direct && current.direct !== url
@@ -155,6 +163,46 @@ function renderSide() {
       ? '<p>Public link</p><p><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' + direct + '<p class="muted">Anyone with the link can open it.</p>'
       : '<p class="muted">The link appears here once the site is live.</p>';
   }
+}
+
+// App secrets (an API key, a token): names only come back from Ship. They reach the app on the next deploy.
+async function renderSecrets(p) {
+  $('body').innerHTML = '<p class="muted">Environment values for the app, such as an API key. Stored sealed; the value is never shown again. They reach the app on the next deploy.</p><div id="secnames" class="muted">Loading...</div>'
+    + '<form class="secf" id="secf"><input id="secname" aria-label="Secret name" placeholder="NAME, for example GITHUB_TOKEN" autocomplete="off" required pattern="[A-Z_][A-Z0-9_]{0,63}" title="Capital letters, digits and _">'
+    + '<input id="secval" type="password" aria-label="Secret value" placeholder="value" autocomplete="off" required><button>Save secret</button></form>'
+    + '<button id="redeploy" class="ghost" style="width:100%">Redeploy with these secrets</button><div class="muted" id="secmsg" style="margin-top:8px"></div>';
+  const say = (t) => { const el = $('secmsg'); if (el) el.textContent = t || ''; };
+  const put = (body) => fetch('/api/projects/' + p.id + '/secrets', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
+  const show = (list) => {
+    const el = $('secnames');
+    if (!el) return;
+    el.innerHTML = list.length ? list.map((s) => '<div class="secrow"><code>' + esc(s.name) + '</code><button class="ghost" data-del="' + esc(s.name) + '">Remove</button></div>').join('') : 'No secrets yet.';
+    el.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+      const r = await put({ [b.dataset.del]: null });
+      if (r.ok) show(r.data.secrets || []); else say(r.data.error || 'Could not remove it.');
+    });
+  };
+  const got = await fetch('/api/projects/' + p.id + '/secrets').then((r) => r.json().then((d) => ({ ok: r.ok, data: d })), () => ({ ok: false, data: {} }));
+  if (current !== p || tab !== 'secrets') return;
+  if (got.ok) show(got.data.secrets || []); else $('secnames').textContent = got.data.error || 'Could not read the secrets.';
+  $('secf').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('secname').value.trim();
+    const r = await put({ [name]: $('secval').value });
+    $('secval').value = '';
+    if (!r.ok) return say(r.status === 401 ? 'Sign in again to save secrets.' : (r.data.error || 'Could not save it.'));
+    $('secname').value = '';
+    show(r.data.secrets || []);
+    say('Saved ' + name + '. Redeploy to use it.');
+  };
+  $('redeploy').onclick = async () => {
+    $('redeploy').disabled = true;
+    const d = await post('/api/projects/' + p.id + '/deploy');
+    if (!d.ok) { $('redeploy').disabled = false; return say(d.data.error || 'Deploy did not start.'); }
+    p.deployId = d.data.id; p.status = 'queued'; p.log = '';
+    save(); tab = 'logs'; renderGrid(); renderSide(); poll(p);
+  };
 }
 
 function openProject(id) {

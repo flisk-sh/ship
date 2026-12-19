@@ -46,4 +46,10 @@ describe('the page', () => {
     expect(PAGE).toContain('<a href="#projects"');
     expect(PAGE).toContain('<a class="muted" href="https://flisk.si"');
   });
+  test('a project has a Secrets tab that saves values through the secrets API and can redeploy', () => {
+    expect(PAGE).toContain('data-tab="secrets"');
+    expect(PAGE).toContain("fetch('/api/projects/' + p.id + '/secrets', { method: 'PUT'");
+    expect(PAGE).toContain("post('/api/projects/' + p.id + '/deploy')");
+    expect(PAGE).toContain('type="password" aria-label="Secret value"');
+  });
 });
