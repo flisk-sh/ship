@@ -2,11 +2,12 @@
 // background work soon after the response, so the job lives on its own object instead.
 // An alarm checks 15 minutes later: if the deploy is still open, the pod is stopped and the row marked failed.
 // A Sevalla deploy gives up on its own after about 13 minutes of waiting, before the alarm, and deletes a new app itself.
-import { deploy } from './deploy.js';
+import { deploy, retireOldPods } from './deploy.js';
 import { fleetClient } from './fleet.js';
 import { loadSecrets, loadUserKey } from './secrets.js';
 import { deploySevalla } from './sevalla.js';
 import { uploadToken } from './static-site.js';
+import { proxyBase, proxyKey } from './github-proxy.js';
 
 const CHECK_AFTER_MS = 15 * 60 * 1000;
 
@@ -35,7 +36,11 @@ export class DeployJob {
         return;
       }
       const upload = this.env.SESSION_SECRET ? { origin: this.env.PUBLIC_ORIGIN || 'https://ship.flisk.si', token: await uploadToken(this.env, deploymentId) } : null;
-      await deploy(project, { db: this.env.DB, fleet: fleetClient(this.env, login), deploymentId, secrets, upload });
+      const origin = this.env.PUBLIC_ORIGIN || 'https://ship.flisk.si';
+      const github = this.env.SECRETS_KEY ? { key: await proxyKey(this.env, project.id), base: proxyBase(origin, project.id) } : null;
+      const fleet = fleetClient(this.env, login);
+      await deploy(project, { db: this.env.DB, fleet, deploymentId, secrets, upload, github });
+      await retireOldPods(this.env.DB, fleet, project.id, deploymentId).catch(() => {});
     } catch {
       // deploy() already wrote the error into the deployment row
     }

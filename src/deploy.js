@@ -18,6 +18,8 @@ export const ENV_FILE = '$HOME/.ship.env';
 export const startupCommand = () => `${PATH_EXPORT}; if [ -f "${ENV_FILE}" ]; then set -a; . "${ENV_FILE}"; set +a; fi; cd "${DIR}" && (nohup flisk up > /tmp/up.log 2>&1 &)`;
 // Written as base64, so no value can break out of the command.
 export const writeEnvCommand = (secrets) => `umask 077; echo ${btoa(unescape(encodeURIComponent(envFile(secrets))))} | base64 -d > "${ENV_FILE}"`;
+// An app that reads GITHUB_TOKEN and lets GITHUB_API_URL move its API base can use ship's GitHub read proxy.
+export const githubCheckCommand = () => `cd "${DIR}" && if grep -rqs --exclude-dir=.git --exclude-dir=node_modules GITHUB_API_URL . && grep -rqs --exclude-dir=.git --exclude-dir=node_modules GITHUB_TOKEN .; then echo yes; else echo no; fi`;
 export const healthCommand = (port) => `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${port}/ || true`;
 
 // Static sites (Jekyll): the pod has no Ruby by default, so it installs it, builds the site with the base path
@@ -77,8 +79,19 @@ const STOPPED = [200, 404, 410];
 // Git and flisk write errors to stderr, so show both streams, newest lines last.
 const output = (data) => [data?.stderr, data?.stdout].map((s) => String(s ?? '').trim()).filter(Boolean).join('\n').slice(-300);
 
+// After a new deploy is live, the project's older pods are stopped: they would keep billing, and the public name
+// already points at the newest live deploy. Their rows become 'replaced'.
+export async function retireOldPods(db, fleet, projectId, keepId) {
+  const { results = [] } = await db.prepare("SELECT id, pod_id FROM deployments WHERE project_id = ? AND id <> ? AND status = 'live' AND pod_id IS NOT NULL").bind(projectId, keepId).all();
+  for (const r of results) {
+    const s = await fleet.stop(r.pod_id).catch(() => ({ status: 0 }));
+    if (STOPPED.includes(s.status)) await db.prepare("UPDATE deployments SET status = 'replaced', log = log || ? WHERE id = ?").bind(`replaced by ${keepId}, pod stopped\n`, r.id).run();
+  }
+  return results.length;
+}
+
 export async function deploy(project, deps) {
-  const { db, fleet, deploymentId, secrets = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null } = deps;
+  const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null } = deps;
   let podId = null;
   const log = async (line) => db.prepare(`UPDATE deployments SET log = log || ? WHERE id = ?`).bind(`${line}\n`, deploymentId).run();
   const set = async (fields) => {
@@ -113,6 +126,15 @@ export async function deploy(project, deps) {
     const clone = await fleet.run(podId, cloneCommand(parsed.owner, parsed.repo), 120);
     if (clone.error || clone.data?.exitCode !== 0) throw fail(`clone failed: ${clone.error || output(clone.data)}`);
 
+    let secrets = deps.secrets || {};
+    // The project's own GITHUB_TOKEN wins. Without one, an app that can move its API base reads through ship.
+    if (github && !secrets.GITHUB_TOKEN && !secrets.GITHUB_API_URL) {
+      const gh = await fleet.run(podId, githubCheckCommand());
+      if (String(gh.data?.stdout ?? '').trim() === 'yes') {
+        secrets = { ...secrets, GITHUB_TOKEN: github.key, GITHUB_API_URL: github.base };
+        await log(`github reads go through ship: GITHUB_API_URL=${github.base}`);
+      }
+    }
     const names = Object.keys(secrets);
     if (names.length) {
       // Names only: values never reach the log.

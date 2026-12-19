@@ -22,6 +22,8 @@ export async function freeSlug(db, owner, repo, newSuffix) {
 export const slugOfHost = (hostname) => HOST.exec(String(hostname || '').toLowerCase())?.[1] || null;
 export const domainOf = (slug) => (slug ? `https://${slug}.${APP_HOST}` : null);
 
+export const boxPath = (path) => path.replace(/%5B|\[/gi, '%255B').replace(/%5D|\]/gi, '%255D');
+
 const DROP = ['host', 'cf-connecting-ip', 'cf-ray', 'cf-visitor', 'cf-ipcountry', 'x-forwarded-for', 'x-forwarded-proto', 'x-real-ip'];
 
 // The newest live deployment of the project with this slug. Nothing else is reachable: no slug, no live deploy, 404.
@@ -31,6 +33,9 @@ export async function proxyToPod(env, request, slug, fetchImpl = fetch) {
   if (!row?.url) return new Response('This site is not online.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   const from = new URL(request.url), to = new URL(row.url);
   to.pathname = from.pathname; to.search = from.search;
+  // Upstash Box public URLs answer 404 for a path with [ or ] (encoded or not), which every Next.js dynamic route
+  // has (/_next/static/chunks/app/[username]/page.js). Their edge decodes the path once, so %255B reaches the pod as %5B.
+  if (/\.upstash\.(dev|com)$/.test(to.hostname)) to.href = to.origin + boxPath(to.pathname) + to.search;
   const headers = new Headers(request.headers);
   for (const h of DROP) headers.delete(h);
   const init = { method: request.method, headers, redirect: 'manual' };
