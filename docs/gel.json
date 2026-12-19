@@ -1,0 +1,25 @@
+{
+  "status": "active",
+  "owner": "@odykyi",
+  "mode": "report",
+  "guards": {
+    "adr-required": "block",
+    "secret-scan": "block"
+  },
+  "adr_required": {
+    "paths": [
+      "src/deploy.js",
+      "src/deploy-job.js",
+      "src/fleet.js",
+      "src/domain.js",
+      "src/github-proxy.js",
+      "src/secrets.js",
+      "src/sevalla.js",
+      "src/static-site.js",
+      "schema.sql",
+      "migrations/**",
+      "wrangler.toml"
+    ],
+    "directory": "docs/adr"
+  }
+}

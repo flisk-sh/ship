@@ -10,3 +10,4 @@ ship.flisk.si: a Cloudflare Worker (bun, plain JS ESM, no build step). Run the t
 - `deploy()` takes injected `db`, `fleet`, `sleep`; it records every step in the deployment row and stops the pod on failure.
 - Tests: `bun:test`, no mock library. `test/d1.js` is D1 over bun:sqlite using the real `schema.sql`; `test/fleet-fake.js` is a recording fleet client.
 - `schema.sql` is idempotent (`IF NOT EXISTS`). No secrets in wrangler.toml.
+- Decisions live in `docs/adr/` (Context, Decision, Alternatives, Consequences). GEL's `adr-required` blocks a PR that changes a path listed in `docs/gel.json` without a new ADR.
