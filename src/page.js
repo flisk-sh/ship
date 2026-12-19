@@ -119,7 +119,7 @@ const askSignIn = () => {
   $('go').disabled = false;
   $('go').textContent = 'Sign in with GitHub';
   $('go').onclick = () => { location.href = '/auth/start'; };
-  msg('Sign in with GitHub to deploy a repo.');
+  msg(pending ? 'Sign in with GitHub to deploy ' + pending + '.' : 'Sign in with GitHub to deploy a repo.');
 };
 
 function renderProjects() {
@@ -236,10 +236,21 @@ async function check(p) {
   else { watching.delete(p.id); msg(r.status === 'live' ? 'Live.' : 'Deploy failed. See the logs.'); }
 }
 
+// A Deploy to Flisk Ship button links here with ?repo=owner/name. The repo is kept for this tab across the GitHub
+// sign-in and put in the box; the deploy still waits for a click, so a link alone never starts anything.
+const PENDING = 'ship.pendingRepo';
+const linked = new URLSearchParams(location.search).get('repo');
+if (linked && /^[A-Za-z0-9-]{1,39}[/][A-Za-z0-9._-]{1,100}$/.test(linked)) { try { sessionStorage.setItem(PENDING, linked); } catch {} }
+if (linked) history.replaceState(null, '', location.pathname);
+let pending = null;
+try { pending = sessionStorage.getItem(PENDING); } catch {}
+if (pending) $('repo').value = pending;
+
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si). Signed in: it deploys.
 fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((me) => {
   if (me && me.login) {
-    msg('Signed in as ' + me.login + '.');
+    msg(pending ? 'Signed in as ' + me.login + '. Press Deploy to put ' + pending + ' online.' : 'Signed in as ' + me.login + '.');
+    if (pending) $('go').focus();
     fetch('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
     $('crumb').textContent = 'New project';
     // Deploys that were still building when the page was left keep updating here.
@@ -282,6 +293,7 @@ $('f').onsubmit = async (e) => {
     return msg(d.data.error || 'Deploy did not start.');
   }
   p.deployId = d.data.id;
+  try { sessionStorage.removeItem(PENDING); } catch {}
   projects.unshift(p); save(); $('repo').value = '';
   openProject(p.id);
   poll(p);
