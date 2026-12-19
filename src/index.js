@@ -2,6 +2,7 @@ import { parseRepo } from './validate.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
+import { BUTTON_SVG } from './button.js';
 import { verifyLoginToken } from './login-token.js';
 import { COOKIE, STATE_COOKIE, clearCookie, readSession, sessionCookie } from './session.js';
 import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, loadUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
@@ -51,6 +52,11 @@ export async function handle(request, env, opts = {}) {
   if (path.startsWith('/gh/')) return githubProxy(env, request, url, opts.fetchImpl);
 
   if (method === 'GET' && path === '/') return page(PAGE);
+
+  // The README button: <a href="https://ship.flisk.si/?repo=owner/name"><img src="https://ship.flisk.si/button.svg"></a>
+  if (method === 'GET' && path === '/button.svg') return new Response(BUTTON_SVG, {
+    headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=86400', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", ...SECURITY_HEADERS },
+  });
 
   // Sign-in: identity comes from login.flisk.si (the same GitHub app as chat). A state value ties the return to this browser.
   if (method === 'GET' && path === '/auth/start') {

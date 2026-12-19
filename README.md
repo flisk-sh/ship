@@ -6,6 +6,12 @@ A repo with a `package.json` start script and no `.flisk/project.json` skips `fl
 
 Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
 
+## Deploy button
+
+Put this in a repo's README (change `owner/name`). It opens ship with the repo filled in; after GitHub sign-in the person presses Deploy.
+
+    [![Deploy to Flisk Ship](https://ship.flisk.si/button.svg)](https://ship.flisk.si/?repo=owner/name)
+
 ## Run the tests
 
     bun test
