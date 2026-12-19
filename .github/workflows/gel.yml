@@ -1,0 +1,16 @@
+name: GEL
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: gel-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # adr-required blocks: a change to how ship deploys, routes or stores (docs/gel.json paths) needs an ADR in docs/adr.
+  gel:
+    permissions: { contents: read, checks: read, pull-requests: read }
+    uses: flisk-sh/gel/.github/workflows/gel.yml@5a0759e58b67e92b7d98dafbfa14c70e4a2caaa8 # main 2026-12-19
+    with: { gel_ref: 5a0759e58b67e92b7d98dafbfa14c70e4a2caaa8 }
