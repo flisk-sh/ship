@@ -22,7 +22,9 @@ export const healthCommand = (port) => `curl -s -o /dev/null -w '%{http_code}' h
 
 // Static sites (Jekyll): the pod has no Ruby by default, so it installs it, builds the site with the base path
 // cleared (the site is served from the root, so /agentic-comparison/... links would 404), and serves _site.
-export const siteKindCommand = () => `cd "${DIR}" && if [ -f _config.yml ]; then echo jekyll; else echo none; fi`;
+// node: a package.json with a start script and no Flisk project. The pod has Node and sudo but no Docker or Tilt,
+// so `flisk up` cannot run there; ship installs, migrates, builds and starts the app itself.
+export const siteKindCommand = () => `cd "${DIR}" && if [ -f _config.yml ]; then echo jekyll; elif [ ! -f .flisk/project.json ] && [ -f package.json ] && node -e "process.exit(require('./package.json').scripts?.start ? 0 : 1)" 2>/dev/null; then echo node; else echo none; fi`;
 export const jekyllBuildCommand = () => `cd "${DIR}" && (command -v bundle >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ruby-full ruby-bundler build-essential zlib1g-dev)) && bundle config set --local path vendor/bundle && bundle install && bundle exec jekyll build --baseurl ""`;
 // Fleet answers one call in under about 100 seconds (Cloudflare cuts longer ones, HTTP 524), and a first build is slower.
 // So the build runs in the background on the pod, and short calls poll it. The script goes in as base64, so quoting cannot break it.
@@ -33,6 +35,38 @@ const bgStart = (name, script) => {
 // Prints DONE:<exit code> when the job has finished, RUNNING while it has not, then the end of its log.
 const bgStatus = (name) => `if [ -f /tmp/${name}.exit ]; then echo DONE:$(cat /tmp/${name}.exit); else echo RUNNING; fi; tail -c 300 /tmp/${name}.log 2>/dev/null`;
 export const startBuildCommand = () => bgStart('build', jekyllBuildCommand());
+
+// The env file, read the same way in the build and at every start, so secrets and DATABASE_URL reach both.
+const loadEnv = `if [ -f "${ENV_FILE}" ]; then set -a; . "${ENV_FILE}"; set +a; fi`;
+// The package manager the lockfile names: bun, pnpm and yarn through their own tools, npm otherwise.
+const PM = `if [ -f bun.lock ] || [ -f bun.lockb ]; then PM=bun; elif [ -f pnpm-lock.yaml ]; then PM="corepack pnpm"; elif [ -f yarn.lock ]; then PM="corepack yarn"; else PM=npm; fi`;
+const hasScript = (name) => `node -e "process.exit(require('./package.json').scripts?.['${name}'] ? 0 : 1)"`;
+// A Node app: a local Postgres when the code asks for DATABASE_URL and no secret sets one, then install, migrate, build.
+// The pod reports 64 CPUs but allows 512 processes, so Next.js (one build worker per CPU) fails with spawn EAGAIN;
+// CIRCLE_NODE_TOTAL is the variable Next reads for its worker count.
+export const nodeBuildScript = () => [
+  'set -e',
+  PATH_EXPORT,
+  loadEnv,
+  `cd "${DIR}"`,
+  `if [ -z "$DATABASE_URL" ] && grep -rqs --exclude-dir=node_modules --exclude-dir=.git DATABASE_URL .; then`,
+  `  echo "start a local postgres"`,
+  `  command -v pg_ctlcluster >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql >/dev/null)`,
+  `  sudo service postgresql start`,
+  `  PW=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \\n')`,
+  `  sudo -u postgres psql -qc "CREATE USER app WITH PASSWORD '$PW'" && sudo -u postgres psql -qc "CREATE DATABASE app OWNER app"`,
+  `  umask 077; echo "DATABASE_URL=postgres://app:$PW@127.0.0.1:5432/app" >> "${ENV_FILE}"`,
+  `  export DATABASE_URL="postgres://app:$PW@127.0.0.1:5432/app"`,
+  'fi',
+  PM,
+  'echo "install with $PM"',
+  `if [ "$PM" = npm ] && [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else $PM install; fi`,
+  `if ${hasScript('db:migrate')}; then echo "run db:migrate"; $PM run db:migrate; elif ${hasScript('migrate')}; then echo "run migrate"; $PM run migrate; elif [ -f prisma/schema.prisma ]; then echo "prisma migrate deploy"; npx prisma migrate deploy; fi`,
+  `if ${hasScript('build')}; then echo "run build"; CIRCLE_NODE_TOTAL=4 $PM run build; fi`,
+].join('\n');
+export const startNodeBuildCommand = () => bgStart('build', nodeBuildScript());
+// Also what the pod runs when it wakes up: Postgres first when this pod has one, then the app's start script on 3000.
+export const nodeStartCommand = () => `${PATH_EXPORT}; ${loadEnv}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; cd "${DIR}" && ${PM} && (PORT=${PORT} nohup $PM run start > /tmp/up.log 2>&1 &)`;
 export const buildStatusCommand = () => bgStatus('build');
 export const startUploadCommand = (up) => bgStart('upload', uploadScript({ ...up, dir: `${DIR}/_site` }));
 export const uploadStatusCommand = () => bgStatus('upload');
@@ -89,7 +123,19 @@ export async function deploy(project, deps) {
 
     let startup = startupCommand();
     const kind = await fleet.run(podId, siteKindCommand());
-    if (String(kind.data?.stdout ?? '').trim() === 'jekyll') {
+    const kindName = String(kind.data?.stdout ?? '').trim();
+    if (kindName === 'node') {
+      await log('node app: install, migrate and build (a local postgres when the app needs DATABASE_URL)');
+      const began = await fleet.run(podId, startNodeBuildCommand());
+      if (began.error || (began.data?.exitCode ?? 0) !== 0) throw fail(`build failed to start: ${began.error || output(began.data)}`);
+      const finished = await waitFor(buildStatusCommand(), buildPolls);
+      if (!finished) throw fail('build did not finish in time');
+      if (finished.code !== 0) throw fail(`build failed: ${finished.tail}`);
+      startup = nodeStartCommand();
+      await log('start the app');
+      const started = await fleet.run(podId, startup);
+      if (started.error || (started.data?.exitCode ?? 0) !== 0) throw fail(`start failed: ${started.error || output(started.data)}`);
+    } else if (kindName === 'jekyll') {
       await log('build jekyll site (first run installs ruby, a few minutes)');
       const began = await fleet.run(podId, startBuildCommand());
       if (began.error || (began.data?.exitCode ?? 0) !== 0) throw fail(`jekyll build failed to start: ${began.error || output(began.data)}`);

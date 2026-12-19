@@ -2,6 +2,8 @@
 
 ship.flisk.si: paste a GitHub repo (`owner/name`), get a public URL. A Cloudflare Worker starts a Fleet pod, clones the repo, runs `flisk up`, waits for the app to answer on port 3000, and shares that port. A project can instead go to your own Sevalla account (see below).
 
+A repo with a `package.json` start script and no `.flisk/project.json` skips `flisk up`: Fleet pods have Node and sudo but no Docker or Tilt, which `flisk up` needs. Ship then installs with the lockfile's package manager, starts a local Postgres (with `DATABASE_URL` in the app's environment) when the code mentions `DATABASE_URL` and no secret sets it, runs `db:migrate` or `migrate` (or `prisma migrate deploy`) and `build`, and runs `start` with `PORT=3000`. The pod runs the same start command, Postgres first, when it wakes up. Next.js builds get 4 workers (`CIRCLE_NODE_TOTAL=4`): the pod reports 64 CPUs but allows 512 processes, and one worker per CPU fails with `spawn EAGAIN`.
+
 Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
 
 ## Run the tests
@@ -25,6 +27,7 @@ An app that needs an API key or an auth secret gets it from the project's secret
 
 - `PUT /api/projects/<id>/secrets` with `{"NAME": "value", "OLD": null}` sets or removes values (owner only).
 - `GET /api/projects/<id>/secrets` lists the names. Values are never sent back.
+- On the page: open a project, then the Secrets tab. Save a name and value there, then Redeploy.
 
 Values are sealed with AES-GCM under the `SECRETS_KEY` Worker secret before they are stored in D1. At deploy the job opens them, writes `$HOME/.ship.env` on the pod (mode 600), and the startup command loads that file before `flisk up`, so the values are in the app's environment after every wake-up too. The deployment log shows names only.
 
