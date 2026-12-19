@@ -25,14 +25,41 @@ const flisk = {
 // The package manager the lockfile names: bun, pnpm and yarn through their own tools, npm otherwise.
 const PM = `if [ -f bun.lock ] || [ -f bun.lockb ]; then PM=bun; elif [ -f pnpm-lock.yaml ]; then PM="corepack pnpm"; elif [ -f yarn.lock ]; then PM="corepack yarn"; else PM=npm; fi`;
 const hasScript = (name) => `node -e "process.exit(require('./package.json').scripts?.['${name}'] ? 0 : 1)"`;
+const codeHas = (pattern) => `grep -rqsE --exclude-dir=node_modules --exclude-dir=.git '${pattern}' .`;
+const addEnv = (line) => `umask 077; echo "${line}" >> "${ENV_FILE}"`;
+// The major version package.json asks for. A newer one than the pod's Node is installed with `n`.
+const NODE_VERSION = [
+  `NEED=$(node -p "parseInt((String(require('./package.json').engines?.node || '').match(/[0-9]+/) || [0])[0])")`,
+  `if [ "$NEED" -gt "$(node -p 'parseInt(process.versions.node)')" ]; then echo "install node $NEED"; sudo npm i -g n@10 >/dev/null; sudo n "$NEED" >/dev/null; hash -r; fi`,
+];
+// Debian has no MongoDB package, so the server comes as MongoDB's own tarball. Data stays on the pod.
+const MONGO = 'mongodb-linux-$(uname -m)-ubuntu2404-8.0.13';
+const START_MONGO = `if [ -x /opt/mongodb/bin/mongod ]; then mkdir -p $HOME/mongo; /opt/mongodb/bin/mongod --dbpath $HOME/mongo --bind_ip 127.0.0.1 --port 27017 --fork --logpath $HOME/mongo.log --wiredTigerCacheSizeGB 0.5 >/dev/null 2>&1 || true; fi`;
+const mongo = ['MONGODB_URI', 'MONGO_URI', 'MONGO_URL'].flatMap((v) => [
+  `if [ -z "$${v}" ] && ${codeHas(`process[.]env[.]${v}`)}; then`,
+  '  echo "start a local mongodb"',
+  `  [ -x /opt/mongodb/bin/mongod ] || (curl -fsSL "https://fastdl.mongodb.org/linux/${MONGO}.tgz" -o /tmp/mongo.tgz && sudo mkdir -p /opt/mongodb && sudo tar xzf /tmp/mongo.tgz -C /opt/mongodb --strip-components=1)`,
+  `  ${START_MONGO}`,
+  `  ${addEnv(`${v}=mongodb://127.0.0.1:27017/app`)}`,
+  'fi',
+]);
+// Values an app needs to run at its public address. A project's own secret always wins.
+const appEnv = (appUrl) => [
+  ...(appUrl ? [`if [ -z "$BASE_URL" ] && ${codeHas('process[.]env[.]BASE_URL')}; then ${addEnv(`BASE_URL=${appUrl}`)}; fi`] : []),
+  // Not the value from a repo's example file: that one is public, so sessions could be forged.
+  `if [ -z "$SESSION_SECRET" ] && ${codeHas('process[.]env[.]SESSION_SECRET')}; then ${addEnv("SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -dc 0-9a-f)")}; fi`,
+];
 // A local Postgres when the code asks for DATABASE_URL and no secret sets one, then install, migrate, build.
 // The pod reports 64 CPUs but allows 512 processes, so Next.js (one build worker per CPU) fails with spawn EAGAIN;
 // CIRCLE_NODE_TOTAL is the variable Next reads for its worker count.
-export const nodeBuildScript = () => [
+export const nodeBuildScript = (appUrl = null) => [
   'set -e',
   PATH_EXPORT,
   LOAD_ENV,
   `cd "${APP_DIR}"`,
+  ...NODE_VERSION,
+  ...mongo,
+  ...appEnv(appUrl),
   `if [ -z "$DATABASE_URL" ] && grep -rqs --exclude-dir=node_modules --exclude-dir=.git DATABASE_URL .; then`,
   `  echo "start a local postgres"`,
   `  command -v pg_ctlcluster >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql >/dev/null)`,
@@ -42,6 +69,7 @@ export const nodeBuildScript = () => [
   `  umask 077; echo "DATABASE_URL=postgres://app:$PW@127.0.0.1:5432/app" >> "${ENV_FILE}"`,
   `  export DATABASE_URL="postgres://app:$PW@127.0.0.1:5432/app"`,
   'fi',
+  LOAD_ENV,
   PM,
   'echo "install with $PM"',
   `if [ "$PM" = npm ] && [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else $PM install; fi`,
@@ -49,12 +77,12 @@ export const nodeBuildScript = () => [
   `if ${hasScript('build')}; then echo "run build"; CIRCLE_NODE_TOTAL=4 $PM run build; fi`,
 ].join('\n');
 // Also what the pod runs when it wakes up: Postgres first when this pod has one, then the app's start script on PORT.
-export const nodeStartCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; cd "${APP_DIR}" && ${PM} && (PORT=${PORT} nohup $PM run start > /tmp/up.log 2>&1 &)`;
+export const nodeStartCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; ${START_MONGO}; cd "${APP_DIR}" && ${PM} && (PORT=${PORT} nohup $PM run start > /tmp/up.log 2>&1 &)`;
 const node = {
   name: 'node',
-  async run({ pod, log, polls }) {
-    await log('node app: install, migrate and build (a local postgres when the app needs DATABASE_URL)');
-    await pod.job('build', nodeBuildScript(), 'build', polls.build);
+  async run({ pod, log, project, polls }) {
+    await log('node app: install, migrate and build (the Node version it asks for, a local postgres or mongodb when it needs one)');
+    await pod.job('build', nodeBuildScript(domainOf(project.slug)), 'build', polls.build);
     await log('start the app');
     await pod.step(nodeStartCommand(), 'start');
     return { startup: nodeStartCommand() };
@@ -95,7 +123,7 @@ export const detectKind = async (pod) => KINDS[await pod.read(siteKindCommand())
 
 // The background job commands, named as the tests and the pod see them.
 export const startBuildCommand = () => jobStartCommand('build', jekyllBuildCommand());
-export const startNodeBuildCommand = () => jobStartCommand('build', nodeBuildScript());
+export const startNodeBuildCommand = (appUrl) => jobStartCommand('build', nodeBuildScript(appUrl));
 export const buildStatusCommand = () => jobStatusCommand('build');
 export const startUploadCommand = (up) => jobStartCommand('upload', uploadJobScript(up));
 export const uploadStatusCommand = () => jobStatusCommand('upload');

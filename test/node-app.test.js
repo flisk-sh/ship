@@ -31,6 +31,7 @@ describe('node app deploy (no flisk up: the pod has no Docker)', () => {
     expect(fleet.calls.find((c) => c[0] === 'share')).toEqual(['share', 'pod1', 3000, nodeStartCommand()]);
     expect(row()).toMatchObject({ status: 'live', url: 'https://app-3000.example.test' });
     expect(row().log).toContain('node app: install, migrate and build');
+    expect(nodeBuildScript('https://x.app.flisk.si')).toContain('BASE_URL=https://x.app.flisk.si');
   });
 
   test('a failed build stops the pod and shows the end of the build log', async () => {
@@ -57,6 +58,16 @@ describe('node app deploy (no flisk up: the pod has no Docker)', () => {
     expect(s).toContain('CIRCLE_NODE_TOTAL=4');
     // The generated password never reaches the deployment log through an echo.
     for (const line of s.split('\n').filter((l) => /echo .*\$PW/.test(l))) expect(line).toMatch(/>> "\$HOME\/\.ship\.env"$/);
+  });
+
+  test('installs a newer Node only when asked, starts mongodb only without a Mongo URL, never overrides secrets', () => {
+    const s = nodeBuildScript();
+    expect(s).toContain('sudo n "$NEED"');
+    expect(s).toContain('if [ -z "$MONGODB_URI" ]');
+    expect(s).toContain('MONGODB_URI=mongodb://127.0.0.1:27017/app');
+    expect(s).toContain('if [ -z "$SESSION_SECRET" ]');
+    expect(s).not.toMatch(/"BASE_URL=/);
+    expect(nodeStartCommand()).toContain('mongod --dbpath');
   });
 
   test('the start command starts postgres when the pod has it and serves on 3000', () => {

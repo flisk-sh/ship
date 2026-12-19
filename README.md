@@ -4,6 +4,8 @@ ship.flisk.si: paste a GitHub repo (`owner/name`), get a public URL. A Cloudflar
 
 A repo with a `package.json` start script and no `.flisk/project.json` skips `flisk up`: Fleet pods have Node and sudo but no Docker or Tilt, which `flisk up` needs. Ship then installs with the lockfile's package manager, starts a local Postgres (with `DATABASE_URL` in the app's environment) when the code mentions `DATABASE_URL` and no secret sets it, runs `db:migrate` or `migrate` (or `prisma migrate deploy`) and `build`, and runs `start` with `PORT=3000`. The pod runs the same start command, Postgres first, when it wakes up. Next.js builds get 4 workers (`CIRCLE_NODE_TOTAL=4`): the pod reports 64 CPUs but allows 512 processes, and one worker per CPU fails with `spawn EAGAIN`.
 
+The same path installs the newer Node that `engines.node` asks for, and when the code reads them and nothing sets them: starts MongoDB for `MONGODB_URI` / `MONGO_URI` / `MONGO_URL`, sets `BASE_URL` to the project's app.flisk.si address, and sets a random `SESSION_SECRET` (ADR 0008).
+
 Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
 
 ## Deploy button
