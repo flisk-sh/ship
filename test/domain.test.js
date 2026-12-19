@@ -41,4 +41,15 @@ describe('names under app.flisk.si', () => {
     const res = await handle(get('hello-octo.app.flisk.si'), env(), { fetchImpl: async () => { throw new Error('down'); } });
     expect(res.status).toBe(502);
   });
+
+  test('a path with [ or ] reaches an Upstash pod double-encoded, which their edge turns back into %5B (Next.js chunks)', async () => {
+    let seen;
+    const e = env();
+    e.DB.raw.run("UPDATE deployments SET url = 'https://a-3000.box.upstash.dev' WHERE id = 'd1'");
+    const fetchImpl = async (u) => { seen = u; return new Response('js'); };
+    await handle(get('hello-octo.app.flisk.si', '/_next/static/chunks/app/%5Busername%5D/(card)/page-1.js?v=1'), e, { fetchImpl });
+    expect(seen).toBe('https://a-3000.box.upstash.dev/_next/static/chunks/app/%255Busername%255D/(card)/page-1.js?v=1');
+    await handle(get('hello-octo.app.flisk.si', '/x/%5by%5d'), env(), { fetchImpl });
+    expect(seen).toBe('https://pod.example.test/x/%5by%5d');
+  });
 });
