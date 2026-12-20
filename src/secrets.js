@@ -7,9 +7,6 @@ export const NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 export const MAX_VALUE = 8192;
 export const MAX_SECRETS = 50;
 
-// The code-unit order a bare sort() gives, spelled out as a compare function: names list the same on every machine.
-export const byName = (a, b) => (a < b ? -1 : Number(a > b));
-
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 

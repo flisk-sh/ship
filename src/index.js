@@ -151,11 +151,16 @@ export async function handle(request, env, opts = {}) {
   }
 
   if (method === 'POST' && path === '/api/projects') {
-    const login = await readSession(env, request);
-    if (!login) return json({ error: 'sign in first' }, 401);
     const body = await request.json().catch(() => ({}));
-    const parsed = parseRepo(body?.repo);
-    if (!parsed) return json({ error: 'repo must look like owner/name' }, 400);
+    if (typeof body?.repo !== 'string' || !body.repo.trim()) {
+      return json({ error: 'Enter a GitHub repository, like owner/repo.' }, 400);
+    }
+    const parsed = parseRepo(body.repo);
+    if (!parsed) {
+      return json({ error: 'Repository must look like owner/repo or https://github.com/owner/repo.' }, 400);
+    }
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'Sign in first.' }, 401);
     const target = body?.target ?? 'fleet';
     if (!TARGET_NAMES.includes(target)) return json({ error: `target must be one of: ${TARGET_NAMES.join(', ')}` }, 400);
     const cannot = await TARGETS[target].canUse(env, login);
@@ -277,6 +282,23 @@ export async function handle(request, env, opts = {}) {
       JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ?`).bind(m[1], login).first();
     if (!d) return json({ error: 'not found' }, 404);
     return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, log: tail(d.log) });
+  }
+
+  if (method === 'GET' && path === '/favicon.ico') {
+    return new Response(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#6d5ce8"><path d="M16 3v16H5L16 3zm2 4 8 12h-8V7zM3 21h26l-4 7H7l-4-7z"/></svg>',
+      { headers: { 'content-type': 'image/svg+xml' } },
+    );
+  }
+  if (!path.startsWith('/api/')) {
+    return page(`<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found</title>
+<h1>Page not found</h1>
+<p><a href="/">Back to Ship</a></p>
+</html>`, 404);
   }
 
   return json({ error: 'not found' }, 404);
