@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS projects (
   -- JSON array of the secret names ship set as env vars on that app, so a secret removed in ship is removed there too.
   sevalla_env_names TEXT,
   -- The one provider this project's pods start on; NULL lets ship pick among the person's free ones (ADR 0010).
-  provider TEXT
+  provider TEXT,
+  checked_at TEXT
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.
@@ -30,7 +31,9 @@ CREATE TABLE IF NOT EXISTS deployments (
   static INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   slept INTEGER NOT NULL DEFAULT 0,
-  woken INTEGER NOT NULL DEFAULT 0
+  woken INTEGER NOT NULL DEFAULT 0,
+  sha TEXT,
+  pushed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS deployments_project ON deployments(project_id, created_at);
 
