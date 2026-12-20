@@ -105,6 +105,26 @@ describe('routes', () => {
     expect((await handle(req('/api/deployments/x', null, { cookie }), env, {})).status).toBe(404);
   });
 
+  test.each(['/nope', '/projects'])('serves an HTML 404 for %s', async (path) => {
+    const res = await handle(req(path), env0());
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(await res.text()).toContain('<a href="/">');
+  });
+
+  test('serves a JSON 404 for an unknown API path', async () => {
+    const res = await handle(req('/api/nope'), env0());
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(await res.json()).toEqual({ error: 'not found' });
+  });
+
+  test('serves an SVG favicon', async () => {
+    const res = await handle(req('/favicon.ico'), env0());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/svg+xml');
+  });
+
   test('serves the page', async () => {
     const res = await handle(req('/'), env0(), {});
     expect(res.headers.get('content-type')).toContain('text/html');
