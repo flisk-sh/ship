@@ -1,0 +1,39 @@
+# Privacy
+
+<!-- gel:privacy facts=bfd79358 -->
+
+This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows.
+
+## What is stored
+
+The database holds these tables and fields:
+
+- `deployments`: pushed, sha, slept, static, woken
+- `project_secrets`: name, project_id, updated_at, value_enc
+- `projects`: checked_at, provider, sevalla_app_id, sevalla_env_names, slug, target, user_login
+- `site_files`: data, deployment_id, path, size, type
+- `user_keys`: key_enc, provider, updated_at, user_login
+
+## Cookies
+
+The app sets these cookies: `__Host-ship_session`, `__Host-ship_state`, `BASE_URL`.
+
+Lifetime found in the code: 600 seconds.
+
+## Other services
+
+Not found in the code.
+
+## Signing in
+
+Sign-in goes through login.flisk.si (GitHub).
+
+## What is public
+
+Not found in the code.
+
+## Contact
+
+Questions or a request to remove your data: open an issue at https://github.com/flisk-sh/ship/issues.
+
+Last generated: 2026-12-20
