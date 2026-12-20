@@ -134,6 +134,14 @@ describe('routes', () => {
     expect(res.headers.get('content-type')).toBe('image/svg+xml');
   });
 
+  // The script lives inside a template string, which eats backslashes: parse what the browser actually gets.
+  test('serves a page whose script parses', async () => {
+    const html = await (await handle(req('/'), env0(), {})).text();
+    const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const script of scripts) expect(() => new Function(script)).not.toThrow();
+  });
+
   test('serves the page', async () => {
     const res = await handle(req('/'), env0(), {});
     expect(res.headers.get('content-type')).toContain('text/html');
