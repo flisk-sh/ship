@@ -28,6 +28,16 @@ describe('app kinds', () => {
     expect(pod.calls).toEqual([['job', 'build', 'build'], ['step', 'start']]);
   });
 
+  test('static builds, then uploads the built folder', async () => {
+    const pod = fakePod({ reads: { 'for d in dist': 'dist' } });
+    expect(await KINDS.static.run(ctx(pod, { dir: 'services/main/hello', upload: { origin: 'https://ship.flisk.si', token: 't' } }))).toEqual({ url: 'https://site-octo.app.flisk.si' });
+    expect(pod.calls.filter((c) => c[0] === 'job').map((c) => c[1])).toEqual(['build', 'upload']);
+  });
+
+  test('a build that made no page fails the deploy', async () => {
+    await expect(KINDS.static.run(ctx(fakePod(), { dir: '' }))).rejects.toThrow('index.html');
+  });
+
   test('flisk runs flisk up', async () => {
     const pod = fakePod();
     expect(await KINDS.none.run(ctx(pod))).toEqual({ startup: startupCommand() });
