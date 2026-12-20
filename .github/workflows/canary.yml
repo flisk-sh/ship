@@ -1,0 +1,55 @@
+name: Canary
+
+# Checks ship from the outside every day, and the sleeping apps every Monday (ADR 0017).
+# A failure opens an issue; the next pass that succeeds closes it. No secrets are used.
+on:
+  schedule:
+    - cron: "43 5 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: static or full
+        default: full
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check ship
+        id: check
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          mode=static
+          [[ "$(date -u +%u)" == 1 ]] && mode=full
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            case "$INPUT_MODE" in static|full) mode="$INPUT_MODE" ;; *) echo "mode must be static or full"; exit 1 ;; esac
+          fi
+          scripts/canary.sh "$mode"
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.check.outcome }}
+        run: |
+          title="Canary failed: ship is not working from the outside"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[0].number')
+          run="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [[ "$RESULT" == success ]]; then
+            [[ -n "$open" ]] && gh issue close "$open" --comment "The canary passes again: $run"
+            exit 0
+          fi
+          body="$(cat canary-report.md)"$'\n\n'"Run: $run"
+          if [[ -n "$open" ]]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+          exit 1
