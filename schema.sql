@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS deployments (
   url TEXT,
   log TEXT NOT NULL DEFAULT '',
   static INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  slept INTEGER NOT NULL DEFAULT 0,
+  woken INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS deployments_project ON deployments(project_id, created_at);
 
