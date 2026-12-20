@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { buildStatusCommand, deploy, nodeBuildScript, nodeStartCommand, siteKindCommand, startNodeBuildCommand } from '../src/deploy.js';
 import { fakeD1 } from './d1.js';
@@ -77,8 +81,30 @@ describe('node app deploy (no flisk up: the pod has no Docker)', () => {
     expect(c).toContain('run start');
   });
 
-  test('a Flisk project or a repo without a start script still goes to flisk up', () => {
-    expect(siteKindCommand()).toContain('[ ! -f .flisk/project.json ]');
-    expect(siteKindCommand()).toContain('scripts?.start');
+  // The command the pod runs to find the app, run here on a real folder.
+  const find = (files) => {
+    const root = mkdtempSync(join(tmpdir(), 'ship-'));
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, name)), { recursive: true });
+      writeFileSync(join(root, name), text);
+    }
+    const out = execFileSync('sh', ['-c', siteKindCommand().replace('cd "$HOME/app"', `cd "${root}"`)]).toString().trim();
+    rmSync(root, { recursive: true });
+    return out;
+  };
+  const json = (o) => JSON.stringify(o);
+
+  test('finds the app by its package.json, in a Flisk project too', () => {
+    const flisk = { '.flisk/project.json': '{}' };
+    expect(find({ ...flisk, 'package.json': json({ scripts: { start: 'x' } }) })).toBe('node .');
+    expect(find({ ...flisk, 'package.json': json({ workspaces: ['services/*/*'] }), 'services/main/hello/package.json': json({ scripts: { build: 'vite build' } }), 'services/main/hello/index.html': '' })).toBe('static services/main/hello');
+    expect(find({ 'package.json': '{}', 'services/main/api/package.json': json({ scripts: { start: 'x' } }) })).toBe('node services/main/api');
+    expect(find({ ...flisk, 'package.json': '{}' })).toBe('none');
+    expect(find({ 'README.md': '' })).toBe('none');
+  });
+
+  test('an app in a folder is built there and started there', () => {
+    expect(nodeBuildScript(null, 'services/main/api')).toContain('cd "$HOME/app/services/main/api"');
+    expect(nodeStartCommand('services/main/api')).toContain('cd "services/main/api" && (PORT=3000');
   });
 });
