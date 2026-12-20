@@ -14,6 +14,7 @@ import { projectList } from './overview.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
 import { startJob, wakeOnVisit } from './wake.js';
+import { startWatch } from './watch.js';
 import { fleetClient } from './fleet.js';
 
 const SECURITY_HEADERS = {
@@ -54,7 +55,10 @@ export async function handle(request, env, opts = {}) {
   // Deployed apps read public GitHub through ship, with a key per project; the real token stays in this Worker.
   if (path.startsWith('/gh/')) return githubProxy(env, request, url, opts.fetchImpl);
 
-  if (method === 'GET' && path === '/') return page(PAGE);
+  if (method === 'GET' && path === '/') {
+    await startWatch(env);
+    return page(PAGE);
+  }
 
   // The README button: <a href="https://ship.flisk.si/?repo=owner/name"><img src="https://ship.flisk.si/button.svg"></a>
   if (method === 'GET' && path === '/button.svg') return new Response(BUTTON_SVG, {
@@ -230,6 +234,7 @@ export async function handle(request, env, opts = {}) {
     if (cannot) return json({ error: cannot }, 400);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     await startJob(env, { project, deploymentId, login }, opts);
+    await startWatch(env);
     return json({ id: deploymentId }, 202);
   }
 

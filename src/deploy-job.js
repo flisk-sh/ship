@@ -8,6 +8,7 @@ import { loadSecrets } from './secrets.js';
 import { targetOf } from './targets.js';
 import { STOPPED } from './pod.js';
 import { stopAfterMinutes } from './overview.js';
+import { WATCH_EVERY_MS, checkPushes } from './watch.js';
 
 const CHECK_AFTER_MS = 15 * 60 * 1000;
 const RETRY_STOP_MS = 5 * 60 * 1000;
@@ -19,6 +20,12 @@ export class DeployJob {
   }
 
   async fetch(request) {
+    // The one object named 'watch' looks for pushes (ADR 0015).
+    if (new URL(request.url).pathname === '/watch') {
+      await this.state.storage.put('watch', true);
+      if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
+      return new Response(null, { status: 204 });
+    }
     const { project, deploymentId, login } = await request.json();
     await this.state.storage.put('job', { project, deploymentId, login, at: Date.now() });
     await this.state.storage.setAlarm(Date.now() + CHECK_AFTER_MS);
@@ -38,7 +45,13 @@ export class DeployJob {
 
   async alarm() {
     const job = await this.state.storage.get('job');
-    if (!job) return;
+    if (!job) {
+      if (!(await this.state.storage.get('watch'))) return;
+      // A check that fails must not end the watching.
+      const more = await checkPushes(this.env).catch(() => true);
+      if (more) await this.state.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
+      return;
+    }
     const row = await this.env.DB.prepare('SELECT status, pod_id, static FROM deployments WHERE id = ?').bind(job.deploymentId).first();
     const after = stopAfterMinutes(this.env) * 60 * 1000;
     if (row && row.status === 'live' && row.pod_id && !row.static && after) {

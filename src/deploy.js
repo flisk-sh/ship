@@ -14,6 +14,7 @@ export {
 
 // Re-validated here, so no caller can reach the shell with an unchecked name. The single quotes cannot be closed by a valid name.
 export const cloneCommand = (owner, repo) => `git clone --depth 1 -- 'https://github.com/${owner}/${repo}.git' "${APP_DIR}"`;
+export const headCommand = () => `git -C "${APP_DIR}" rev-parse HEAD`;
 // Written as base64, so no value can break out of the command.
 export const writeEnvCommand = (secrets) => `umask 077; echo ${btoa(unescape(encodeURIComponent(envFile(secrets))))} | base64 -d > "${ENV_FILE}"`;
 // An app that reads GITHUB_TOKEN and lets GITHUB_API_URL move its API base can use ship's GitHub read proxy (ADR 0002).
@@ -56,7 +57,10 @@ export async function deploy(project, deps) {
     await log(`pod ${pod.id} started`);
 
     await log(`clone ${parsed.owner}/${parsed.repo}`);
-    await pod.step(cloneCommand(parsed.owner, parsed.repo), 'clone', 120);
+    // The clone also says which commit it got, so a later push is noticed (ADR 0015).
+    const cloned = await pod.step(`${cloneCommand(parsed.owner, parsed.repo)} && ${headCommand()}`, 'clone', 120);
+    const sha = String(cloned?.stdout ?? '').trim();
+    if (/^[0-9a-f]{40}$/.test(sha)) await set({ sha });
 
     let secrets = deps.secrets || {};
     // The project's own GITHUB_TOKEN wins. Without one, an app that can move its API base reads through ship.

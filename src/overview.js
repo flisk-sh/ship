@@ -21,7 +21,7 @@ export function maxCost(pod, now) {
 
 export async function projectList(env, login, { fetchImpl, now = Date.now() } = {}) {
   const { results: projects = [] } = await env.DB.prepare('SELECT id, owner, repo, slug, target, provider FROM projects WHERE user_login = ? ORDER BY created_at DESC').bind(login).all();
-  const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.created_at FROM deployments d
+  const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.pushed, d.created_at FROM deployments d
     JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? ORDER BY d.created_at DESC, d.rowid DESC`).bind(login).all();
   // Fleet being away must not hide the projects; their pods then show as unknown.
   const listed = await fleetClient(env, login, fetchImpl).list().catch(() => ({ error: 'unreachable' }));
@@ -33,7 +33,8 @@ export async function projectList(env, login, { fetchImpl, now = Date.now() } = 
     podsKnown: !listed.error,
     projects: projects.map((p) => {
       const mine = rows.filter((r) => r.project_id === p.id);
-      const last = mine[0] || null;
+      // A push deploy that failed changed nothing: the one before it is still what runs.
+      const last = mine.find((r) => !(r.pushed && r.status === 'failed')) || mine[0] || null;
       const live = mine.find((r) => r.status === 'live') || null;
       // Every pod of this project that is still up, not only the latest one: each of them costs.
       const ids = [...new Set(mine.map((r) => r.pod_id).filter(Boolean))];
@@ -53,7 +54,8 @@ export async function projectList(env, login, { fetchImpl, now = Date.now() } = 
         status,
         static: isStatic,
         url: status === 'live' ? live?.url || null : null,
-        domain: status === 'live' || sleeping ? domainOf(p.slug) : null,
+        // The link stays while a push is being deployed: the old pod still answers it.
+        domain: status === 'live' || sleeping || (live && (status === 'queued' || status === 'running')) ? domainOf(p.slug) : null,
         runningPods: running.length,
         maxCost: ids.reduce((sum, id) => sum + (pods.has(id) ? maxCost(pods.get(id), now) || 0 : 0), 0),
         pod: pod && {
