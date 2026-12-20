@@ -1,0 +1,62 @@
+name: Deploy
+
+# Puts main on ship.flisk.si, and once a day picks up changes in Fleet's providers (ADR 0011).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # The secrets rotator starts this after it stores a new token, and goes red if it fails.
+  repository_dispatch:
+    types: [deploy-token-rotated]
+  schedule:
+    - cron: "17 4 * * *"
+
+permissions:
+  contents: write # the daily run commits the regenerated provider facts
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: flisk-sh/fleet
+          path: .fleet
+          persist-credentials: false
+
+      - name: Regenerate provider facts from Fleet
+        run: bun scripts/sync-providers.mjs .fleet
+
+      - name: Test
+        run: bun test test
+
+      - name: Commit changed provider facts
+        id: facts
+        run: |
+          if git diff --quiet -- src/fleet-providers.generated.js; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: provider facts from fleet" -- src/fleet-providers.generated.js
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Migrate the database and deploy
+        if: github.event_name != 'schedule' || steps.facts.outputs.changed == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::No CLOUDFLARE_API_TOKEN. See https://github.com/flisk-sh/secrets/blob/main/AGENTS.md"; exit 1; }
+          bunx wrangler@4 d1 migrations apply flisk-ship --remote
+          bunx wrangler@4 deploy

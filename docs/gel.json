@@ -9,6 +9,7 @@
   "adr_required": {
     "paths": [
       "src/deploy.js",
+      ".github/workflows/deploy.yml",
       "src/fleet-providers.js",
       "src/overview.js",
       "src/targets.js",
