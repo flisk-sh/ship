@@ -2,6 +2,10 @@
 
 ship.flisk.si: a Cloudflare Worker (bun, plain JS ESM, no build step). Run the tests with `bun test`.
 
+## Merging and deploying
+
+Only maintainers and the GEL bot merge to `main` or push `claude/*` branches. Others open and review pull requests. The deploy token is in the `production` environment, which only `main` can use. flisk-sh/secrets checks this (ADR-0031).
+
 ## Conventions
 
 - `src/worker.js` only re-exports `src/index.js`; helpers for tests are exported from index.js.
