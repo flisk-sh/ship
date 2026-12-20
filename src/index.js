@@ -121,6 +121,10 @@ export async function handle(request, env, opts = {}) {
     if (!TARGET_NAMES.includes(target)) return json({ error: `target must be one of: ${TARGET_NAMES.join(', ')}` }, 400);
     const cannot = await TARGETS[target].canUse(env, login);
     if (cannot) return json({ error: cannot }, 400);
+    // The same repo on the same target is one project: a second one would keep a second pod running.
+    const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
+      .bind(login, parsed.owner, parsed.repo, target).first();
+    if (had) return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
     const id = newId();
     const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, () => newId().slice(0, 6));
     await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, slug, created_at, target) VALUES (?, ?, ?, ?, ?, ?, ?)')
