@@ -2,7 +2,7 @@
 // Every step lands in the deployment row. On any failure the pod is stopped and the error is recorded.
 // How each kind of app is built and started is in src/app-kinds.js; running commands on the pod is src/pod.js.
 import { parseRepo } from './validate.js';
-import { envFile } from './secrets.js';
+import { byName, envFile } from './secrets.js';
 import { APP_DIR, ENV_FILE, PORT, STOPPED, fail, podSession } from './pod.js';
 import { detectKind } from './app-kinds.js';
 
@@ -67,7 +67,7 @@ export async function deploy(project, deps) {
     const names = Object.keys(secrets);
     if (names.length) {
       // Names only: values never reach the log.
-      await log(`write app secrets: ${names.sort().join(', ')}`);
+      await log(`write app secrets: ${names.sort(byName).join(', ')}`);
       const wrote = await fleet.run(pod.id, writeEnvCommand(secrets));
       if (wrote.error || (wrote.data?.exitCode ?? 0) !== 0) throw fail(`writing app secrets failed: ${wrote.error || 'exit ' + wrote.data?.exitCode}`);
     }

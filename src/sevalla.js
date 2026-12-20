@@ -4,6 +4,7 @@
 // Sevalla builds the repo with its own builder (a Dockerfile, or autodetect), not `flisk up`, and the app must listen
 // on $PORT (Sevalla sets it, 8080 by default). Every step lands in the deployment row, like deploy().
 import { parseRepo } from './validate.js';
+import { byName } from './secrets.js';
 
 export const API = 'https://api.sevalla.com/v3';
 // Frankfurt, like host's Sevalla connector. Any cluster will do if that one is gone.
@@ -108,7 +109,7 @@ export async function deploySevalla(project, deps) {
 
     // App secrets. ship remembers which names it set (sevalla_env_names), so a secret removed in ship is removed from
     // the app too; env vars someone set on Sevalla themselves are left alone. Names only: values never reach the log.
-    const names = Object.keys(secrets).sort();
+    const names = Object.keys(secrets).sort(byName);
     const managed = created ? [] : namesOf(row?.sevalla_env_names);
     const stale = managed.filter((n) => !names.includes(n));
     if (names.length || stale.length) {
@@ -116,7 +117,7 @@ export async function deploySevalla(project, deps) {
       const remember = (ns) => db.prepare('UPDATE projects SET sevalla_env_names = ? WHERE id = ? AND sevalla_app_id = ?')
         .bind(ns.length ? JSON.stringify(ns) : null, project.id, appId).run();
       // Recorded before they are set, so a half-done sync is cleaned up by the next deploy.
-      await remember([...new Set([...managed, ...names])].sort());
+      await remember([...new Set([...managed, ...names])].sort(byName));
       if (names.length) {
         await log(`set app secrets on Sevalla: ${names.join(', ')}`);
         for (const name of names) {
