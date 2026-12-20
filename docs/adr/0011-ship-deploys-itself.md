@@ -9,7 +9,7 @@ Ship was deployed by hand with `wrangler deploy`, database migrations were run b
 
 ## Decision
 
-`.github/workflows/deploy.yml` runs on every push to `main`: it regenerates the provider facts from Fleet, tests, applies `migrations/` with `wrangler d1 migrations apply`, and deploys. A daily run does the same when Fleet's providers changed, and commits the new facts. The Cloudflare token comes from flisk-sh/secrets' rotator, which finds the workflow by itself and starts it after storing a token.
+`.github/workflows/deploy.yml` runs on every push to `main`: it regenerates the provider facts from Fleet, tests, applies `migrations/` with `wrangler d1 migrations apply`, and deploys. A daily run does the same when Fleet's providers changed; it deploys the regenerated facts and commits nothing. The Cloudflare token comes from flisk-sh/secrets' rotator, which finds the workflow by itself and starts it after storing a token.
 
 ## Alternatives
 
@@ -20,4 +20,4 @@ Ship was deployed by hand with `wrangler deploy`, database migrations were run b
 
 - A merge is live without further action, so a bad merge is live too; tests run first.
 - A new column needs a file in `migrations/`. The migrations applied by hand before this are recorded as applied.
-- The daily run pushes to `main`, which must stay open to GitHub Actions.
+- The committed facts can lag behind what is deployed; the next merge deploys fresh ones either way.

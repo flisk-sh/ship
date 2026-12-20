@@ -12,7 +12,7 @@ on:
     - cron: "17 4 * * *"
 
 permissions:
-  contents: write # the daily run commits the regenerated provider facts
+  contents: read
 
 concurrency:
   group: deploy
@@ -22,6 +22,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: production # only main may use it; the rotator stores the Cloudflare token there (ADR 0012)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,15 +42,10 @@ jobs:
       - name: Test
         run: bun test test
 
-      - name: Commit changed provider facts
+      # Nothing is committed back: main takes changes only from trusted people (ADR 0012).
+      - name: See whether Fleet's providers changed
         id: facts
-        run: |
-          if git diff --quiet -- src/fleet-providers.generated.js; then exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: provider facts from fleet" -- src/fleet-providers.generated.js
-          git push origin HEAD:main
-          echo "changed=true" >> "$GITHUB_OUTPUT"
+        run: git diff --quiet -- src/fleet-providers.generated.js || echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Migrate the database and deploy
         if: github.event_name != 'schedule' || steps.facts.outputs.changed == 'true'
