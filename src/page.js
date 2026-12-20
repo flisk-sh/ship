@@ -122,6 +122,7 @@ const done = (st) => ['live', 'failed', 'stopped', 'replaced'].includes(st);
 function costLine(p) {
   if (p.static) return 'Static site on Ship: free, no pod';
   if (p.target === 'sevalla') return 'Sevalla: billed by Sevalla, about $10 a month';
+  if (p.sleeping) return 'Asleep and costs nothing; opening its link starts it. So far at most ' + money(p.maxCost);
   const pod = p.pod;
   if (!pod) return p.status === 'queued' || p.status === 'running' ? 'Starting a pod...' : 'No pod running';
   if (pod.status !== 'running') return 'No pod running. Cost so far: at most ' + money(p.maxCost);
@@ -130,7 +131,7 @@ function costLine(p) {
 }
 function actions(p) {
   if (p.status === 'queued' || p.status === 'running') return '';
-  const stop = p.runningPods ? '<button data-act="stop">Stop</button>' : '';
+  const stop = p.runningPods || p.sleeping ? '<button data-act="stop">' + (p.sleeping ? 'Keep off' : 'Stop') + '</button>' : '';
   return '<div class="acts">' + stop + '<button class="ghost" data-act="deploy">' + (p.status === 'live' ? 'Redeploy' : 'Start') + '</button><button class="ghost" data-act="delete">Delete</button></div>';
 }
 
@@ -290,8 +291,9 @@ function bindOpen(el) {
 function nodeHtml(p) {
   const st = p.status || 'queued';
   const label = { queued: 'Queued', running: 'Building', live: 'Live', failed: 'Failed', stopped: 'Stopped', replaced: 'Replaced' }[st] || st;
+  const shown = p.sleeping ? 'Sleeping' : label;
   const dom = p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:\\/\\//, '')) + '</a>' : '<span class="muted">' + (st === 'failed' ? 'No link' : 'Link appears when live') + '</span>';
-  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + label + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + actions(p) + '</div>';
+  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + shown + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + actions(p) + '</div>';
 }
 
 function renderGrid() {

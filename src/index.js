@@ -13,6 +13,7 @@ import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
 import { projectList } from './overview.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
+import { startJob, wakeOnVisit } from './wake.js';
 import { fleetClient } from './fleet.js';
 
 const SECURITY_HEADERS = {
@@ -45,7 +46,7 @@ export async function handle(request, env, opts = {}) {
 
   // A request forwarded by Founder's Worker for <slug>.app.flisk.si: serve the site that name belongs to.
   const siteSlug = slugOfHost(url.hostname);
-  if (siteSlug) return (await serveStatic(env, siteSlug, request)) || proxyToPod(env, request, siteSlug, opts.fetchImpl);
+  if (siteSlug) return (await serveStatic(env, siteSlug, request)) || (await wakeOnVisit(env, request, siteSlug, opts)) || proxyToPod(env, request, siteSlug, opts.fetchImpl);
 
   // A pod uploading the files of a site it just built (token per running deployment).
   if (path.startsWith('/api/upload/')) return (await uploadRoute(env, request, url)) || json({ error: 'not found' }, 404);
@@ -228,9 +229,7 @@ export async function handle(request, env, opts = {}) {
     const cannot = await target.canUse(env, login);
     if (cannot) return json({ error: cannot }, 400);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
-    const payload = { project, deploymentId, login };
-    if (opts.startJob) await opts.startJob(payload);
-    else await env.DEPLOY_JOB.get(env.DEPLOY_JOB.idFromName(deploymentId)).fetch('https://job/start', { method: 'POST', body: JSON.stringify(payload) });
+    await startJob(env, { project, deploymentId, login }, opts);
     return json({ id: deploymentId }, 202);
   }
 

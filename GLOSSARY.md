@@ -22,3 +22,5 @@ _Avoid_: box, server, sandbox
 **Static site**: A project that is only files. Ship serves it itself, with no pod.
 
 **Trusted person**: Someone who may change `main`, and so what is deployed.
+
+**Sleeping app**: An app ship stopped to save money. Opening its link starts it again. An app its owner stopped is not sleeping.

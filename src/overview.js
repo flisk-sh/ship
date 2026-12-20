@@ -21,7 +21,7 @@ export function maxCost(pod, now) {
 
 export async function projectList(env, login, { fetchImpl, now = Date.now() } = {}) {
   const { results: projects = [] } = await env.DB.prepare('SELECT id, owner, repo, slug, target, provider FROM projects WHERE user_login = ? ORDER BY created_at DESC').bind(login).all();
-  const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.created_at FROM deployments d
+  const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.created_at FROM deployments d
     JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? ORDER BY d.created_at DESC, d.rowid DESC`).bind(login).all();
   // Fleet being away must not hide the projects; their pods then show as unknown.
   const listed = await fleetClient(env, login, fetchImpl).list().catch(() => ({ error: 'unreachable' }));
@@ -42,8 +42,10 @@ export async function projectList(env, login, { fetchImpl, now = Date.now() } = 
       const isStatic = !!live?.static;
       let status = last?.status || null;
       if (status === 'live' && !isStatic && p.target !== 'sevalla' && pod && pod.status !== 'running') status = 'stopped';
+      const sleeping = status === 'stopped' && !!last?.slept && p.target !== 'sevalla';
       return {
         id: p.id,
+        sleeping,
         repo: `${p.owner}/${p.repo}`,
         target: p.target,
         provider: p.provider || null,
@@ -51,7 +53,7 @@ export async function projectList(env, login, { fetchImpl, now = Date.now() } = 
         status,
         static: isStatic,
         url: status === 'live' ? live?.url || null : null,
-        domain: status === 'live' ? domainOf(p.slug) : null,
+        domain: status === 'live' || sleeping ? domainOf(p.slug) : null,
         runningPods: running.length,
         maxCost: ids.reduce((sum, id) => sum + (pods.has(id) ? maxCost(pods.get(id), now) || 0 : 0), 0),
         pod: pod && {

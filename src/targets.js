@@ -54,6 +54,8 @@ const fleet = {
     // A site stored on ship (static) needs no pod and stays live.
     await env.DB.prepare("UPDATE deployments SET status = 'stopped', log = log || ? WHERE project_id = ? AND status = 'live' AND static = 0")
       .bind('pod stopped by you\n', project.id).run();
+    // Stopped by the owner: no visit may wake it (ADR 0014).
+    await env.DB.prepare('UPDATE deployments SET slept = 0, woken = 0 WHERE project_id = ?').bind(project.id).run();
     return null;
   },
 };
