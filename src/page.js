@@ -421,11 +421,6 @@ $('f').onsubmit = async (e) => {
   e.preventDefault();
   const repo = $('repo').value.trim();
   if (!repo) return msg('Enter a GitHub repository, like owner/repo.');
-  const normalized = repo.startsWith('https://github.com/') ? repo.slice('https://github.com/'.length).replace(/\/+$/, '') : repo;
-  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/.test(normalized) || normalized.endsWith('/.') || normalized.endsWith('/..') || normalized.endsWith('.git')) {
-    return msg('Repository must look like owner/repo or https://github.com/owner/repo.');
-  }
-  if ($('go').type === 'button') return askSignIn();
   const target = $('target').value;
   $('go').disabled = true;
   if (target === 'sevalla' && !$('svkey').hidden) {
