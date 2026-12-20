@@ -67,7 +67,7 @@ export async function deploy(project, deps) {
     const names = Object.keys(secrets);
     if (names.length) {
       // Names only: values never reach the log.
-      await log(`write app secrets: ${names.sort().join(', ')}`);
+      await log(`write app secrets: ${names.sort((a, b) => a.localeCompare(b)).join(', ')}`);
       const wrote = await fleet.run(pod.id, writeEnvCommand(secrets));
       if (wrote.error || (wrote.data?.exitCode ?? 0) !== 0) throw fail(`writing app secrets failed: ${wrote.error || 'exit ' + wrote.data?.exitCode}`);
     }
