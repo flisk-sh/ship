@@ -16,19 +16,19 @@ bad() { FAILED=1; echo "- $1" >> "$REPORT"; echo "FAIL: $1"; }
 ok() { echo "ok: $1"; }
 code() { curl -s -o "${2:-/dev/null}" -w '%{http_code}' --max-time 40 "${@:3}" "$1"; }
 
-[ "$(code "$SHIP/")" = 200 ] && ok "ship page" || bad "$SHIP/ did not answer 200"
+[[ "$(code "$SHIP/")" = 200 ]] && ok "ship page" || bad "$SHIP/ did not answer 200"
 c=$(code "$SITE/" /tmp/canary-site.html)
-if [ "$c" = 200 ] && grep -q '<title>hello' /tmp/canary-site.html; then ok "static test site"; else bad "$SITE/ answered $c, or is not the hello page"; fi
+if [[ "$c" = 200 ]] && grep -q '<title>hello' /tmp/canary-site.html; then ok "static test site"; else bad "$SITE/ answered $c, or is not the hello page"; fi
 
-if [ "$MODE" = full ]; then
+if [[ "$MODE" = full ]]; then
   # A visit that looks like a person opening the page wakes a sleeping app (ADR 0014).
   c=000
   for _ in $(seq 1 "$WAKE_TRIES"); do
     c=$(code "$APP/" /dev/null -H 'sec-fetch-mode: navigate')
-    [ "$c" = 200 ] && break
+    [[ "$c" = 200 ]] && break
     sleep 15
   done
-  if [ "$c" != 200 ]; then
+  if [[ "$c" != 200 ]]; then
     bad "$APP did not wake: last answer $c after $((WAKE_TRIES * 15 / 60)) minutes"
   else
     ok "app is up"
@@ -40,10 +40,10 @@ if [ "$MODE" = full ]; then
     t=$(token "$APP/account")
     p=$(curl -s -b "$J" -c "$J" --max-time 60 -o /dev/null -w '%{http_code}' --data-urlencode "_csrf=$t" --data-urlencode "email=$email" --data-urlencode "name=Canary Check" --data-urlencode "gender=other" --data-urlencode "location=Test" "$APP/account/profile")
     n=$(curl -s -b "$J" --max-time 40 "$APP/account" | grep -c 'value="Canary Check"')
-    if [ "$s" = 302 ] && [ "$p" = 302 ] && [ "$n" -ge 1 ]; then ok "signup and profile save"; else bad "$APP signup answered $s, profile save $p, saved name found $n times"; fi
+    if [[ "$s" = 302 ]] && [[ "$p" = 302 ]] && [[ "$n" -ge 1 ]]; then ok "signup and profile save"; else bad "$APP signup answered $s, profile save $p, saved name found $n times"; fi
     rm -f "$J"
   fi
 fi
 
-[ "$FAILED" = 0 ] && echo "all checks passed"
+[[ "$FAILED" = 0 ]] && echo "all checks passed"
 exit "$FAILED"
