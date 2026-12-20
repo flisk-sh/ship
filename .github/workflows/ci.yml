@@ -24,3 +24,11 @@ jobs:
 
       - name: Test
         run: bun test test
+
+      # Provider facts are generated from Fleet, never copied by hand (ADR 0010). Fleet is public.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: flisk-sh/fleet
+          path: .fleet
+      - name: Provider facts match Fleet
+        run: bun scripts/sync-providers.mjs .fleet --check

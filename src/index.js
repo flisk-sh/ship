@@ -11,6 +11,9 @@ import { appPath, sevallaClient } from './sevalla.js';
 
 import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
 import { projectList } from './overview.js';
+import { providerList, whyNot } from './fleet-providers.js';
+import { FACTS } from './fleet-providers.generated.js';
+import { fleetClient } from './fleet.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -90,6 +93,42 @@ export async function handle(request, env, opts = {}) {
   }
 
   let m;
+  // The person's own providers: which exist, which are connected, and adding or removing a key. Ship keeps no copy.
+  if (method === 'GET' && path === '/api/providers') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    const list = await providerList(env, login, opts.fetchImpl).catch(() => null);
+    return list ? json(list) : json({ error: 'could not read your providers from Fleet, try again' }, 502);
+  }
+  m = /^\/api\/providers\/([a-z0-9]+)$/.exec(path);
+  if (m && (method === 'PUT' || method === 'DELETE')) {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!Object.hasOwn(FACTS, m[1])) return json({ error: 'not found' }, 404);
+    const client = fleetClient(env, login, opts.fetchImpl);
+    let res;
+    if (method === 'DELETE') res = await client.disconnect(m[1]);
+    else {
+      const body = await request.json().catch(() => ({}));
+      const fields = Object.fromEntries(FACTS[m[1]].fields.map((f) => [f.id, String(body?.[f.id] ?? '').slice(0, 400)]));
+      res = await client.connect(m[1], fields);
+    }
+    if (res.error) return json({ error: res.error }, res.status === 400 ? 400 : 502);
+    return json({ ok: true });
+  }
+
+  // Which provider one project runs on; null is Automatic.
+  m = /^\/api\/projects\/([^/]+)\/provider$/.exec(path);
+  if (m && method === 'PUT') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const provider = (await request.json().catch(() => ({})))?.provider || null;
+    if (provider && whyNot(String(provider))) return json({ error: `ship cannot use it: it ${whyNot(String(provider))}` }, 400);
+    const res = await env.DB.prepare('UPDATE projects SET provider = ? WHERE id = ? AND user_login = ?').bind(provider, m[1], login).run();
+    return res?.meta?.changes ? json({ provider }) : json({ error: 'not found' }, 404);
+  }
+
   if (method === 'GET' && path === '/api/projects') {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
@@ -176,7 +215,7 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     // Only the person who created the project may deploy it.
-    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
     if (!project) return json({ error: 'not found' }, 404);
     const deploymentId = newId();
     const now = new Date().toISOString();

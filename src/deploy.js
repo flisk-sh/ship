@@ -33,7 +33,7 @@ export async function retireOldPods(db, fleet, projectId, keepId) {
 }
 
 export async function deploy(project, deps) {
-  const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null } = deps;
+  const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null, order = null } = deps;
   let pod = null;
   const log = async (line) => db.prepare(`UPDATE deployments SET log = log || ? WHERE id = ?`).bind(`${line}\n`, deploymentId).run();
   const set = async (fields) => {
@@ -46,8 +46,10 @@ export async function deploy(project, deps) {
     if (!parsed) throw fail('invalid repo name');
     await set({ status: 'running' });
 
+    // order: the providers this pod may start on. An empty one must not reach Fleet, which would then pick any.
+    if (order && !order.length) throw fail('no free provider to run on: open Providers and connect one (or set this project back to Automatic)');
     await log('start pod');
-    const made = await fleet.start();
+    const made = await fleet.start(order || []);
     if (made.error || !made.data?.id) throw fail(`start pod failed: ${made.error || 'no pod id'}`);
     pod = podSession({ fleet, id: made.data.id, sleep, jobPollMs: buildPollMs });
     await set({ pod_id: pod.id });
