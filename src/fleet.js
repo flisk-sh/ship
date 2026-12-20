@@ -32,5 +32,9 @@ export function fleetClient(env, login, fetchImpl = fetch) {
     stop: async (id) => call(...route('pod_stop', id)),
     // This login's pods, with provider, size, list price, start and stop times.
     list: async () => call('GET', '/v1/pods'),
+    // The login's provider keys, stored sealed by Fleet. It answers which are connected, never a key.
+    connections: async () => call('GET', '/v1/connections'),
+    connect: async (provider, fields) => call('PUT', `/v1/connections/${encodeURIComponent(provider)}`, fields),
+    disconnect: async (provider) => call('DELETE', `/v1/connections/${encodeURIComponent(provider)}`),
   };
 }

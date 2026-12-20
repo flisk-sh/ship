@@ -60,6 +60,8 @@ a{color:var(--accent)}
 .acts{display:flex;gap:8px;margin-top:12px}.acts button{padding:6px 12px;font-size:13px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14px}dt{color:var(--muted)}dd{margin:0;word-break:break-all}
 .total{color:var(--muted);font-size:12.5px}
+#providers{margin-bottom:22px}.prov{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;max-width:720px;background:var(--card)}
+.prov b{margin-right:8px}.prov form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.prov input{min-width:220px;flex:1}
 .ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
 @media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}}
@@ -70,6 +72,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
   <span class="crumb"><a href="#projects" style="color:inherit;text-decoration:none">Projects</a> / <b id="crumb">New project</b></span>
   <span class="spacer"></span>
   <span class="total" id="total"></span>
+  <button class="ghost" id="provbtn" type="button" style="padding:4px 12px;font-size:13px">Providers</button>
   <a class="muted" href="https://flisk.si" style="font-size:12px;text-decoration:none">flisk.si</a>
 </header>
 <div class="main">
@@ -80,12 +83,13 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
   <section class="canvas">
     <form class="bar" id="f">
       <input id="repo" aria-label="GitHub repository, owner/repo" placeholder="owner/repo, for example octo/hello" autocomplete="off" required>
-      <select id="target" aria-label="Where it runs"><option value="fleet">Fleet pod (flisk up)</option><option value="sevalla">Sevalla (your account)</option></select>
+      <select id="target" aria-label="Where it runs"><option value="fleet">Free pod (your providers)</option><option value="sevalla">Sevalla (your account)</option></select>
       <input id="svkey" type="password" aria-label="Sevalla API key" placeholder="Sevalla API key (svl_...)" autocomplete="off" hidden>
       <button id="go">Deploy</button>
     </form>
     <div class="muted" id="svnote" style="margin:-12px 0 14px;font-size:12.5px" hidden>Sevalla builds the repo with its own builder (a Dockerfile, or autodetect), not <code>flisk up</code>. The app must listen on <code>$PORT</code>. It runs on your Sevalla account (Frankfurt, S1, about $10 a month); deleting the project deletes the app there. Your key is stored sealed and never shown again. Not tried on a real Sevalla account yet.</div>
     <div class="status-line" id="msg"></div>
+    <div id="providers" hidden></div>
     <div class="grid" id="grid">
       <div class="empty" id="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live.</div>
     </div>
@@ -173,6 +177,70 @@ function bindActs(root, p) {
   root.querySelectorAll('[data-act]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); b.disabled = true; act(p, b.dataset.act); });
 }
 
+// The person's own providers. A key typed here goes to Fleet, which seals it; it is never shown again.
+let providerData = null;
+async function loadProviders() {
+  const res = await fetch('/api/providers').catch(() => null);
+  const data = res ? await res.json().catch(() => ({})) : {};
+  if (!res || !res.ok) { $('providers').innerHTML = '<p class="muted">' + esc(res && res.status === 401 ? 'Sign in to manage providers.' : data.error || 'Could not reach Ship.') + '</p>'; return; }
+  providerData = data;
+  renderProviders();
+}
+function providerHtml(v) {
+  const state = v.connected ? (v.whyNot ? 'Connected, not used: it ' + v.whyNot : 'Connected' + (v.hint ? ' (key ends ' + v.hint + ')' : '')) : v.whyNot ? 'Ship cannot use it: it ' + v.whyNot : '';
+  let h = '<div class="prov"><b>' + esc(v.label) + '</b><span class="muted">' + esc(v.credit) + '</span>';
+  if (state) h += '<div class="muted">' + esc(state) + '</div>';
+  if (v.connected) h += '<div class="acts"><button class="ghost" data-off="' + esc(v.id) + '">Disconnect</button></div>';
+  else if (!v.whyNot) {
+    h += '<form data-on="' + esc(v.id) + '">' + v.fields.map((f) => '<input name="' + esc(f.id) + '" aria-label="' + esc(v.label + ' ' + f.label) + '" placeholder="' + esc(f.label) + '" type="' + (f.secret ? 'password' : 'text') + '" autocomplete="off"' + (f.optional ? '' : ' required') + '>').join('') + '<button>Connect</button></form>';
+    if (v.keyPage) h += '<a href="' + esc(v.keyPage) + '" target="_blank" rel="noopener" style="font-size:12.5px">Get a key</a>';
+  }
+  return h + '</div>';
+}
+function renderProviders() {
+  const d = providerData;
+  const names = d.order.map((id) => (d.providers.find((v) => v.id === id) || {}).label || id);
+  $('providers').innerHTML = '<h3>Your providers</h3><p class="muted">Ship only starts pods on providers you connected that are free and can give a public link. '
+    + esc(names.length ? 'It tries them in this order: ' + names.join(', ') + '.' : 'None is connected yet, so apps that need a pod cannot deploy.') + '</p>'
+    + d.providers.map(providerHtml).join('');
+  $('providers').querySelectorAll('[data-off]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    const r = await fetch('/api/providers/' + b.dataset.off, { method: 'DELETE' }).catch(() => null);
+    msg(r && r.ok ? 'Disconnected.' : 'Could not disconnect it.');
+    loadProviders();
+  });
+  $('providers').querySelectorAll('form[data-on]').forEach((form) => form.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(form));
+    form.querySelector('button').disabled = true;
+    const r = await fetch('/api/providers/' + form.dataset.on, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    const data = r ? await r.json().catch(() => ({})) : {};
+    form.reset();
+    msg(r && r.ok ? 'Connected.' : data.error || 'Could not connect it.');
+    loadProviders();
+  });
+}
+$('provbtn').onclick = () => {
+  $('providers').hidden = !$('providers').hidden;
+  if (!$('providers').hidden) { $('providers').innerHTML = '<p class="muted">Loading...</p>'; loadProviders(); }
+};
+
+// Which provider this project starts on; the change counts from its next deploy.
+async function providerPick(p) {
+  if (p.static || p.target !== 'fleet') return;
+  if (!providerData) await fetch('/api/providers').then((r) => (r.ok ? r.json() : null)).then((d) => { providerData = d; }, () => {});
+  const el = $('pick');
+  if (!el || !providerData || current !== p) return;
+  const mine = providerData.providers.filter((v) => v.connected && !v.whyNot);
+  el.innerHTML = '<label class="muted">Provider for the next deploy<br><select id="picksel"><option value="">Automatic (free ones first)</option>'
+    + mine.map((v) => '<option value="' + esc(v.id) + '"' + (p.provider === v.id ? ' selected' : '') + '>' + esc(v.label) + '</option>').join('') + '</select></label>';
+  $('picksel').onchange = async () => {
+    const provider = $('picksel').value || null;
+    const r = await fetch('/api/projects/' + p.id + '/provider', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider }) }).catch(() => null);
+    if (r && r.ok) { p.provider = provider; save(); msg('Saved. It counts from the next deploy.'); } else msg('Could not save the provider.');
+  };
+}
+
 function renderDetails(p) {
   const pod = p.pod;
   const rows = [['Status', p.status], ['Runs on', p.static ? 'Ship (static files)' : p.target === 'sevalla' ? 'Your Sevalla account' : 'Fleet pod']];
@@ -185,8 +253,9 @@ function renderDetails(p) {
   rows.push(['Cost so far', p.static ? '$0.00' : 'at most ' + money(p.maxCost)]);
   $('body').innerHTML = '<dl>' + rows.map((r) => '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl>'
     + '<p class="muted">Cost is the list price for the whole time the pod was up, on your own provider key. Upstash bills only while the CPU works and has a free tier, so you pay this much or less.'
-    + (stopAfter ? ' Ship stops every pod ' + stopAfter + ' minutes after its deploy.' : '') + '</p>' + actions(p);
+    + (stopAfter ? ' Ship stops every pod ' + stopAfter + ' minutes after its deploy.' : '') + '</p><div id="pick"></div>' + actions(p);
   bindActs($('body'), p);
+  providerPick(p);
 }
 let current = null; // { id, repo, deployId, url, status, log }
 let tab = 'logs';

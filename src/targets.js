@@ -7,6 +7,7 @@
 //   stop(env, project, login, opts)     -> the same, but the project stays: nothing of it keeps running
 // 'fleet' (a Fleet pod, the default) and 'sevalla' (the owner's own Sevalla account) are the two targets.
 import { deploy, retireOldPods } from './deploy.js';
+import { connectedProviders, freeOrder } from './fleet-providers.js';
 import { fleetClient } from './fleet.js';
 import { STOPPED } from './pod.js';
 import { hasUserKey, loadUserKey } from './secrets.js';
@@ -32,7 +33,9 @@ const fleet = {
     const upload = env.SESSION_SECRET ? { origin: origin(env), token: await uploadToken(env, deploymentId) } : null;
     const github = env.SECRETS_KEY ? { key: await proxyKey(env, project.id), base: proxyBase(origin(env), project.id) } : null;
     const client = fleetClient(env, login);
-    await deploy(project, { db: env.DB, fleet: client, deploymentId, secrets, upload, github });
+    // Only the person's own free providers. When Fleet cannot say which are connected, nothing is started.
+    const order = freeOrder(await connectedProviders(env, login).catch(() => []), project.provider || null);
+    await deploy(project, { db: env.DB, fleet: client, deploymentId, secrets, upload, github, order });
     await retireOldPods(env.DB, client, project.id, deploymentId).catch(() => {});
   },
   // Every pod the project ever had; a pod that cannot be confirmed stopped keeps the project, so it can be retried.

@@ -8,6 +8,8 @@ The same path installs the newer Node that `engines.node` asks for, and when the
 
 Each card shows the pod's provider, price and cost so far, with Stop, Start and Delete. A pod is stopped 30 minutes after its deploy (`PODS_STOP_AFTER_MINUTES`), so none keeps costing unnoticed (ADR 0009).
 
+**Providers** (top right) connects your own pod providers. Ship starts pods only on ones that are free and can give a public link (ADR 0010). After Fleet changes a provider, run `bun scripts/sync-providers.mjs <fleet dir>`.
+
 Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
 
 ## Deploy button

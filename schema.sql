@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS projects (
   -- The Sevalla application id, once ship created one. Deleting the project deletes that app.
   sevalla_app_id TEXT,
   -- JSON array of the secret names ship set as env vars on that app, so a secret removed in ship is removed there too.
-  sevalla_env_names TEXT
+  sevalla_env_names TEXT,
+  -- The one provider this project's pods start on; NULL lets ship pick among the person's free ones (ADR 0010).
+  provider TEXT
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.
