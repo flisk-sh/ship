@@ -15,6 +15,10 @@ export const startupCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; cd "${APP_DIR}
 const flisk = {
   name: 'none',
   async run({ pod, log }) {
+    // A pod has no Flisk, so say what is missing instead of waiting for a port that never opens.
+    if ((await pod.read(`${PATH_EXPORT}; command -v flisk >/dev/null || echo missing`)) === 'missing') {
+      throw fail('nothing to run: ship starts a repo with a package.json start script, or builds one with a build script and an index.html, and this repo has neither');
+    }
     await log('flisk up');
     await pod.step(startupCommand(), 'flisk up');
     return { startup: startupCommand() };

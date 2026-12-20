@@ -38,6 +38,10 @@ describe('app kinds', () => {
     await expect(KINDS.static.run(ctx(fakePod(), { dir: '' }))).rejects.toThrow('index.html');
   });
 
+  test('a repo with nothing to run says so instead of timing out', async () => {
+    await expect(KINDS.none.run(ctx(fakePod({ reads: { 'command -v flisk': 'missing' } })))).rejects.toThrow('nothing to run');
+  });
+
   test('flisk runs flisk up', async () => {
     const pod = fakePod();
     expect(await KINDS.none.run(ctx(pod))).toEqual({ startup: startupCommand() });
