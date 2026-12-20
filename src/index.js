@@ -151,11 +151,16 @@ export async function handle(request, env, opts = {}) {
   }
 
   if (method === 'POST' && path === '/api/projects') {
-    const login = await readSession(env, request);
-    if (!login) return json({ error: 'sign in first' }, 401);
     const body = await request.json().catch(() => ({}));
-    const parsed = parseRepo(body?.repo);
-    if (!parsed) return json({ error: 'repo must look like owner/name' }, 400);
+    if (typeof body?.repo !== 'string' || !body.repo.trim()) {
+      return json({ error: 'Enter a GitHub repository, like owner/repo.' }, 400);
+    }
+    const parsed = parseRepo(body.repo);
+    if (!parsed) {
+      return json({ error: 'Repository must look like owner/repo or https://github.com/owner/repo.' }, 400);
+    }
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'Sign in first.' }, 401);
     const target = body?.target ?? 'fleet';
     if (!TARGET_NAMES.includes(target)) return json({ error: `target must be one of: ${TARGET_NAMES.join(', ')}` }, 400);
     const cannot = await TARGETS[target].canUse(env, login);
