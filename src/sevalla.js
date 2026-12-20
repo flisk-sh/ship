@@ -30,7 +30,7 @@ export function sevallaClient(key, fetchImpl = fetch) {
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
     if (!res.ok) {
-      const msg = data?.message || data?.error?.message || (typeof data?.error === 'string' ? data.error : '') || String(text).replace(/<[^>]*>/g, ' ').trim().slice(0, 160);
+      const msg = data?.message || data?.error?.message || (typeof data?.error === 'string' ? data.error : '') || String(text).split("<").map((part, i) => (!i ? part : /^[\s\d=-]/.test(part) ? "<" + part : ' ' + part.slice(part.indexOf(">") + 1))).join("").trim().slice(0, 160);
       throw Object.assign(new Error(`Sevalla answered ${res.status}${msg ? `: ${msg}` : ''}`), { status: res.status });
     }
     return data;
