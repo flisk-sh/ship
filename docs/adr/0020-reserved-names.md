@@ -11,7 +11,7 @@ Short names (ADR 0018) are on flisk.sh, Flisk's own domain. Whoever got `ship.fl
 
 Nobody can pick a reserved name, and Ship never suggests one. Reserved are:
 
-- **Every Flisk site.** Before each deploy, at least once a day, `scripts/keep-hosts.mjs` reads the Worker addresses on flisk.si and flisk.sh from Cloudflare and reserves their names. A new site needs no step here. Pages of Founder's customers are left out.
+- **Every Flisk site.** Before each deploy, at least once a day, `scripts/keep-hosts.mjs` reads the DNS records and Worker addresses of flisk.si and flisk.sh from Cloudflare and reserves their names. A new site needs no step here. Pages of Founder's customers are left out.
 - **Every public flisk-sh repository** as of this ADR, in `src/reserved.generated.js`, because it may get a site.
 - **Words that sound official:** `login`, `admin`, `support`, `billing`, `install` and others in `src/short-name.js`.
 - **Any name containing `flisk`.**
@@ -27,6 +27,5 @@ Reserving stops new claims only. A name a project already holds keeps working.
 ## Consequences
 
 - A new site's name can be taken until the next deploy, at most a day. Then a maintainer frees it by hand.
-- A Flisk site that does not run on a Worker is found only if it is in the committed list.
 - Lookalikes such as `sh1p` or `ship-login` are not caught, so a fake page can still appear and must be taken down by hand.
 - Somebody whose project is called `maps` or `games` cannot use the plain name and gets suggestions.

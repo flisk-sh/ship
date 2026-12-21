@@ -1,6 +1,7 @@
 // Runs before each deploy, for short names (<name>.flisk.sh, ADR 0018). Any failure stops the deploy.
-// 1. The wildcard route *.flisk.sh/* would run in front of every custom domain on flisk.sh. A more specific route with no
-//    Worker switches the wildcard off for that host, so each custom domain gets one.
+// 1. The wildcard route *.flisk.sh/* would run in front of every other site on flisk.sh: Worker custom domains, and sites
+//    elsewhere such as cmd.flisk.sh (GitHub Pages). A more specific route with no Worker switches the wildcard off for a host,
+//    so every host with a DNS record of its own gets one.
 // 2. The name of every site Flisk runs on flisk.si or flisk.sh is reserved, so nobody can take it (ADR 0020).
 import { RESERVED_HOSTS } from '../src/reserved.generated.js';
 
@@ -27,19 +28,22 @@ export async function keepHosts({ token, account, known = RESERVED_HOSTS, fetchI
   const routesOf = async (name) => {
     const id = (await cf(`/zones?name=${name}`))[0]?.id;
     if (!HEX.test(id || '')) throw new Error(`this token cannot see the zone ${name}`);
-    return { id, patterns: (await cf(`/zones/${id}/workers/routes`)).map((r) => r.pattern) };
+    const records = await cf(`/zones/${id}/dns_records?per_page=5000`);
+    return { id, patterns: (await cf(`/zones/${id}/workers/routes`)).map((r) => r.pattern), hosts: records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type)).map((r) => r.name) };
   };
   const zone = await routesOf(ZONE), sites = await routesOf(SITES);
   const domains = await cf(`/accounts/${encodeURIComponent(account)}/workers/domains`);
 
-  for (const { hostname } of domains.filter((d) => d.hostname.endsWith(`.${ZONE}`))) {
+  const own = new Set([...domains.map((d) => d.hostname), ...zone.hosts].filter((h) => h.endsWith(`.${ZONE}`) && !h.includes('*')));
+  for (const hostname of own) {
     const pattern = `${hostname}/*`;
     if (zone.patterns.includes(pattern)) { log(`${pattern}: already has its own route`); continue; }
     await cf(`/zones/${zone.id}/workers/routes`, { method: 'POST', body: JSON.stringify({ pattern }) });
     log(`${pattern}: kept out of the wildcard`);
   }
 
-  const hosts = [...domains.filter((d) => d.service !== NOT_OURS).map((d) => d.hostname), ...[...zone.patterns, ...sites.patterns].map((p) => p.split('/')[0])];
+  const customers = new Set(domains.filter((d) => d.service === NOT_OURS).map((d) => d.hostname));
+  const hosts = [...[...domains.map((d) => d.hostname), ...zone.hosts, ...sites.hosts].filter((h) => !customers.has(h)), ...[...zone.patterns, ...sites.patterns].map((p) => p.split('/')[0])];
   return [...new Set([...known, ...hosts.map(label).filter(Boolean)])].sort(byName);
 }
 

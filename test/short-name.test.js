@@ -118,6 +118,8 @@ describe('reserved names and keep-hosts', () => {
     const answers = {
       '/zones?name=flisk.sh': [{ id: Z }], '/zones?name=flisk.si': [{ id: S }],
       [`/zones/${Z}/workers/routes`]: [{ pattern: 'demo.flisk.sh/*' }, { pattern: '*.flisk.sh/*' }], [`/zones/${S}/workers/routes`]: [{ pattern: 'newcode.flisk.si/signin' }],
+      [`/zones/${Z}/dns_records?per_page=5000`]: [{ name: 'flisk.sh', type: 'A' }, { name: '*.flisk.sh', type: 'A' }, { name: 'cmd.flisk.sh', type: 'CNAME' }, { name: 'mcp.flisk.sh', type: 'AAAA' }, { name: '_atproto.flisk.sh', type: 'TXT' }],
+      [`/zones/${S}/dns_records?per_page=5000`]: [{ name: 'render.flisk.si', type: 'CNAME' }, { name: 'customer.flisk.si', type: 'AAAA' }],
       [`/accounts/${ACC}/workers/domains`]: [{ hostname: 'mcp.flisk.sh', service: 'x' }, { hostname: 'demo.flisk.sh', service: 'x' },
         { hostname: 'brandnew.flisk.si', service: 'x' }, { hostname: 'customer.flisk.si', service: 'flisk-founder-short' }], ...over };
     const result = answers[url.split('/v4')[1]];
@@ -125,14 +127,14 @@ describe('reserved names and keep-hosts', () => {
   };
   const run = (over, posts) => keepHosts({ token: 't', account: ACC, known: ['ship'], log() {}, fetchImpl: api(over, posts) });
 
-  test('every custom domain on flisk.sh without a route of its own gets one with no Worker', async () => {
+  test('every other site on flisk.sh, on a Worker or not, gets a route with no Worker unless it has a route', async () => {
     const posts = [];
     await run({}, posts);
-    expect(posts).toEqual([[`/zones/${Z}/workers/routes`, { pattern: 'mcp.flisk.sh/*' }]]);
+    expect(posts).toEqual([[`/zones/${Z}/workers/routes`, { pattern: 'mcp.flisk.sh/*' }], [`/zones/${Z}/workers/routes`, { pattern: 'cmd.flisk.sh/*' }]]);
   });
   test('the names of all live Flisk sites are reserved, not those of Founder customers', async () => {
     const names = await run({});
-    expect(names).toEqual(['brandnew', 'demo', 'mcp', 'newcode', 'ship']);
+    expect(names).toEqual(['brandnew', 'cmd', 'demo', 'mcp', 'newcode', 'render', 'ship']);
     expect(reservedFile(names)).toContain("export const RESERVED_HOSTS = [\n  'brandnew',");
   });
   test('it fails, which stops the deploy, when Cloudflare refuses or hides a zone', async () => {
