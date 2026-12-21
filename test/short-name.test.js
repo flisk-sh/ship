@@ -116,7 +116,7 @@ describe('reserved names and keep-hosts', () => {
   const api = (over, posts = []) => async (url, init) => {
     if (init.method === 'POST') { posts.push([url.split('/v4')[1], JSON.parse(init.body)]); return Response.json({ success: true, result: {} }); }
     const answers = {
-      '/zones?name=flisk.sh': [{ id: Z }], '/zones?name=flisk.si': [{ id: S }],
+      '/zones?name=flisk.sh': [{ id: Z, account: { id: ACC } }], '/zones?name=flisk.si': [{ id: S, account: { id: ACC } }],
       [`/zones/${Z}/workers/routes`]: [{ pattern: 'demo.flisk.sh/*' }, { pattern: '*.flisk.sh/*' }], [`/zones/${S}/workers/routes`]: [{ pattern: 'newcode.flisk.si/signin' }],
       [`/zones/${Z}/dns_records?per_page=5000`]: [{ name: 'flisk.sh', type: 'A' }, { name: '*.flisk.sh', type: 'A' }, { name: 'cmd.flisk.sh', type: 'CNAME' }, { name: 'mcp.flisk.sh', type: 'AAAA' }, { name: '_atproto.flisk.sh', type: 'TXT' }],
       [`/zones/${S}/dns_records?per_page=5000`]: [{ name: 'render.flisk.si', type: 'CNAME' }, { name: 'customer.flisk.si', type: 'AAAA' }],
@@ -125,7 +125,7 @@ describe('reserved names and keep-hosts', () => {
     const result = answers[url.split('/v4')[1]];
     return Response.json(result ? { success: true, result } : { success: false, errors: [{ message: 'no' }] });
   };
-  const run = (over, posts) => keepHosts({ token: 't', account: ACC, known: ['ship'], log() {}, fetchImpl: api(over, posts) });
+  const run = (over, posts) => keepHosts({ token: 't', known: ['ship'], log() {}, fetchImpl: api(over, posts) });
 
   test('every other site on flisk.sh, on a Worker or not, gets a route with no Worker unless it has a route', async () => {
     const posts = [];
@@ -140,7 +140,7 @@ describe('reserved names and keep-hosts', () => {
   test('it fails, which stops the deploy, when Cloudflare refuses or hides a zone', async () => {
     await expect(run({ '/zones?name=flisk.sh': [] })).rejects.toThrow('cannot see the zone flisk.sh');
     await expect(run({ [`/accounts/${ACC}/workers/domains`]: null })).rejects.toThrow('no');
-    await expect(keepHosts({ token: 't', account: '../x' })).rejects.toThrow('not an account id');
+    await expect(run({ '/zones?name=flisk.sh': [{ id: '../x', account: { id: ACC } }] })).rejects.toThrow('cannot see the zone');
   });
   test('Flisk names cannot be taken or suggested', async () => {
     const { call, db } = setup();

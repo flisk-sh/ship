@@ -17,8 +17,7 @@ export const reservedFile = (names) => `// Names of Flisk's own sites and reposi
 export const RESERVED_HOSTS = ${JSON.stringify([...new Set(names)].sort(byName), null, 2).replace(/"/g, "'").replace(/'\n\]/, "',\n]")};
 `;
 
-export async function keepHosts({ token, account, known = RESERVED_HOSTS, fetchImpl = fetch, log = console.log }) {
-  if (!HEX.test(account || '')) throw new Error('CLOUDFLARE_ACCOUNT_ID is not an account id');
+export async function keepHosts({ token, known = RESERVED_HOSTS, fetchImpl = fetch, log = console.log }) {
   const cf = async (path, init = {}) => {
     const r = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
     const j = await r.json().catch(() => ({}));
@@ -26,13 +25,13 @@ export async function keepHosts({ token, account, known = RESERVED_HOSTS, fetchI
     return j.result;
   };
   const routesOf = async (name) => {
-    const id = (await cf(`/zones?name=${name}`))[0]?.id;
-    if (!HEX.test(id || '')) throw new Error(`this token cannot see the zone ${name}`);
+    const found = (await cf(`/zones?name=${name}`))[0], id = found?.id, account = found?.account?.id;
+    if (!HEX.test(id || '') || !HEX.test(account || '')) throw new Error(`this token cannot see the zone ${name}`);
     const records = await cf(`/zones/${id}/dns_records?per_page=5000`);
-    return { id, patterns: (await cf(`/zones/${id}/workers/routes`)).map((r) => r.pattern), hosts: records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type)).map((r) => r.name) };
+    return { id, account, patterns: (await cf(`/zones/${id}/workers/routes`)).map((r) => r.pattern), hosts: records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type)).map((r) => r.name) };
   };
   const zone = await routesOf(ZONE), sites = await routesOf(SITES);
-  const domains = await cf(`/accounts/${encodeURIComponent(account)}/workers/domains`);
+  const domains = await cf(`/accounts/${zone.account}/workers/domains`);
 
   const own = new Set([...domains.map((d) => d.hostname), ...zone.hosts].filter((h) => h.endsWith(`.${ZONE}`) && !h.includes('*')));
   for (const hostname of own) {
@@ -49,7 +48,7 @@ export async function keepHosts({ token, account, known = RESERVED_HOSTS, fetchI
 
 if (import.meta.main) {
   try {
-    const names = await keepHosts({ token: process.env.CLOUDFLARE_API_TOKEN, account: process.env.CLOUDFLARE_ACCOUNT_ID });
+    const names = await keepHosts({ token: process.env.CLOUDFLARE_API_TOKEN });
     await Bun.write(new URL('../src/reserved.generated.js', import.meta.url), reservedFile(names));
     console.log(`${names.length} names of Flisk sites reserved`);
   } catch (e) {
