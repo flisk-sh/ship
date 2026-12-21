@@ -32,6 +32,6 @@ Ship names every project `<repo>-<owner>.app.flisk.si` by itself. Somebody deplo
 
 - flisk.sh needs one proxied wildcard DNS record, `*.flisk.sh`. Its certificate already covers one level of names.
 - Any made-up `*.flisk.sh` name now reaches this Worker and gets a 404, which uses the free plan's daily requests.
-- A new custom domain on flisk.sh is caught by the wildcard until Ship's next deploy, at most a day. If its name is reserved (ADR 0019), the Worker passes it on meanwhile.
+- A new custom domain on flisk.sh is caught by the wildcard until Ship's next deploy, at most a day. If its name is reserved (ADR 0020), the Worker passes it on meanwhile.
 - An app that builds links or sign-in callbacks from `BASE_URL` sends visitors from the short address to the long one.
 - People's apps share the flisk.sh domain with the product website, so flisk.sh must not keep sign-in cookies for the whole domain.

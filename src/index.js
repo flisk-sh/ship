@@ -47,10 +47,10 @@ export async function handle(request, env, opts = {}) {
   const origin = url.origin;
 
   // A request forwarded by Founder's Worker for <slug>.app.flisk.si: serve the site that name belongs to.
-  // Or a visit to a short name, <name>.flisk.sh. A reserved name is another Flisk site: the request goes on to it (ADR 0018).
+  // Or a visit to a short name, <name>.flisk.sh. A reserved name nobody holds is another Flisk site: the request goes on to it (ADR 0020).
   const short = shortNameOfHost(url.hostname);
-  if (short !== null && isReserved(short)) return (opts.fetchImpl || fetch)(request);
   const siteSlug = short === null ? slugOfHost(url.hostname) : await slugOfShort(env.DB, short);
+  if (short !== null && !siteSlug && isReserved(short)) return (opts.fetchImpl || fetch)(request);
   if (short !== null && !siteSlug) return new Response('No site has this name.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (siteSlug) return (await serveStatic(env, siteSlug, request)) || (await wakeOnVisit(env, request, siteSlug, opts)) || proxyToPod(env, request, siteSlug, opts.fetchImpl);
 

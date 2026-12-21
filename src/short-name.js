@@ -1,15 +1,19 @@
 // Short addresses: <name>.flisk.sh, picked by the project's owner (ADR 0018). Names are first come, first served, and a
 // taken one is answered with free suggestions (ADR 0019). The wildcard route *.flisk.sh/* brings them to this Worker.
+import { RESERVED_HOSTS } from './reserved.generated.js';
+
 export const SHORT_HOST = 'flisk.sh';
 export const SHORT_NAMES_PER_PERSON = 5;
 const MAX = 40;
 const NAME = /^(?=.{3,40}$)[a-z0-9]+(-[a-z0-9]+)*$/;
 
-// Names Flisk uses or may use, and names a visitor would take for Flisk itself.
-const RESERVED = new Set(('www app apps api mcp demo mail email smtp imap mx dns ftp admin root support help security status billing pay '
-  + 'payment payments login signin signup auth sso oauth account accounts password verify wallet install get cli download downloads '
-  + 'releases update updates docs blog news ship founder cabinet chat code fleet host hosts jobs bot gel analytics traces pages studio '
-  + 'inference ranker citable search library readme labs learn skills tools website store cdn static assets test staging dev canary').split(' '));
+// Never given out (ADR 0020): RESERVED_HOSTS are Flisk's own sites, renewed at each deploy; these are words a visitor would
+// take for Flisk itself, or that Flisk may need.
+const WORDS = ('www app apps api mail email smtp imap dns ftp admin root support help security status billing pay payment payments '
+  + 'login signin signup signout auth sso oauth account accounts password verify wallet install get cli download downloads update updates '
+  + 'docs blog news team jobs careers legal terms privacy abuse contact about pricing dashboard console store cdn static assets '
+  + 'test staging dev canary preview').split(' ');
+const RESERVED = new Set([...WORDS, ...RESERVED_HOSTS]);
 export const isReserved = (name) => RESERVED.has(name) || name.includes('flisk');
 
 export const shortDomainOf = (name) => (name ? `https://${name}.${SHORT_HOST}` : null);
@@ -29,8 +33,8 @@ export function checkName(name) {
 
 export const slugOfShort = async (db, name) => (await db.prepare('SELECT slug FROM projects WHERE short = ? LIMIT 1').bind(name).first())?.slug || null;
 
-const clean = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-const withEnd = (base, end) => (end ? `${base.slice(0, MAX - end.length - 1).replace(/-+$/, '')}-${end}` : base.slice(0, MAX).replace(/-+$/, ''));
+const clean = (s) => String(s).toLowerCase().split(/[^a-z0-9]/).filter(Boolean).join('-');
+const withEnd = (base, end) => (end ? `${clean(base.slice(0, MAX - end.length - 1))}-${end}` : clean(base.slice(0, MAX)));
 
 // The plain name of this repository when another project holds it, so the page can say so before anyone types.
 export async function takenName(db, repo, projectId) {

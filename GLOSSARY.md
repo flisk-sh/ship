@@ -28,6 +28,8 @@ _Avoid_: alias, custom domain
 
 **Taken**: A short name another project holds now.
 
+**Reserved**: A short name nobody can pick, because it is Flisk's or looks like Flisk's.
+
 **Trusted person**: Someone who may change `main`, and so what is deployed.
 
 **Sleeping app**: An app ship stopped to save money. Opening its link starts it again. An app its owner stopped is not sleeping.

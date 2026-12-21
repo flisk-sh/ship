@@ -16,7 +16,7 @@ Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person
 
 ## Addresses
 
-Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also pick a short one, `<name>.flisk.sh`, in the project's Share tab. Both work at the same time (ADR 0018). A taken name is refused, with free ones suggested (ADR 0019).
+Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also pick a short one, `<name>.flisk.sh`, in the project's Share tab. Both work at the same time (ADR 0018). A taken name is refused, with free ones suggested (ADR 0019). Flisk's own names are reserved; the name of a new Flisk site is added by the next deploy (ADR 0020).
 
 - `GET /api/projects/<id>/short` gives the short name and free suggestions (owner only).
 - `PUT /api/projects/<id>/short` with `{"name": "my-app"}` sets it, `{"name": null}` removes it. A taken name answers 409 with `suggestions`.

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { sessionCookie } from '../src/session.js';
 import { checkName, shortNameOfHost, suggestNames } from '../src/short-name.js';
-import { keepHosts } from '../scripts/keep-hosts.mjs';
+import { keepHosts, reservedFile } from '../scripts/keep-hosts.mjs';
 import { fakeD1 } from './d1.js';
 
 const SECRET = 'test-session-secret-0123456789abcdef';
@@ -111,21 +111,47 @@ describe('short names', () => {
   });
 });
 
-describe('keep-hosts', () => {
-  const api = (answers, posts) => async (url, init) => {
-    if (init.method === 'POST') { posts.push(JSON.parse(init.body)); return Response.json({ success: true, result: {} }); }
-    const key = Object.keys(answers).find((k) => url.includes(k));
-    return Response.json(answers[key] ? { success: true, result: answers[key] } : { success: false, errors: [{ message: 'no' }] });
+describe('reserved names and keep-hosts', () => {
+  const Z = 'a'.repeat(32), S = 'b'.repeat(32), ACC = 'c'.repeat(32);
+  const api = (over, posts = []) => async (url, init) => {
+    if (init.method === 'POST') { posts.push([url.split('/v4')[1], JSON.parse(init.body)]); return Response.json({ success: true, result: {} }); }
+    const answers = {
+      '/zones?name=flisk.sh': [{ id: Z }], '/zones?name=flisk.si': [{ id: S }],
+      [`/zones/${Z}/workers/routes`]: [{ pattern: 'demo.flisk.sh/*' }, { pattern: '*.flisk.sh/*' }], [`/zones/${S}/workers/routes`]: [{ pattern: 'newcode.flisk.si/signin' }],
+      [`/accounts/${ACC}/workers/domains`]: [{ hostname: 'mcp.flisk.sh', service: 'x' }, { hostname: 'demo.flisk.sh', service: 'x' },
+        { hostname: 'brandnew.flisk.si', service: 'x' }, { hostname: 'customer.flisk.si', service: 'flisk-founder-short' }], ...over };
+    const result = answers[url.split('/v4')[1]];
+    return Response.json(result ? { success: true, result } : { success: false, errors: [{ message: 'no' }] });
   };
-  test('every custom domain without a route of its own gets one with no Worker', async () => {
+  const run = (over, posts) => keepHosts({ token: 't', account: ACC, known: ['ship'], log() {}, fetchImpl: api(over, posts) });
+
+  test('every custom domain on flisk.sh without a route of its own gets one with no Worker', async () => {
     const posts = [];
-    await keepHosts({ token: 't', account: 'acc', log() {}, fetchImpl: api({
-      '/zones?name=': [{ id: 'z' }], '/workers/domains': [{ hostname: 'mcp.flisk.sh' }, { hostname: 'demo.flisk.sh' }], '/workers/routes': [{ pattern: 'demo.flisk.sh/*' }],
-    }, posts) });
-    expect(posts).toEqual([{ pattern: 'mcp.flisk.sh/*' }]);
+    await run({}, posts);
+    expect(posts).toEqual([[`/zones/${Z}/workers/routes`, { pattern: 'mcp.flisk.sh/*' }]]);
   });
-  test('it fails, which stops the deploy, when Cloudflare refuses or hides the zone', async () => {
-    await expect(keepHosts({ token: 't', account: 'a', log() {}, fetchImpl: api({ '/zones?name=': [] }, []) })).rejects.toThrow('cannot see the zone');
-    await expect(keepHosts({ token: 't', account: 'a', log() {}, fetchImpl: api({ '/zones?name=': [{ id: 'z' }] }, []) })).rejects.toThrow('no');
+  test('the names of all live Flisk sites are reserved, not those of Founder customers', async () => {
+    const names = await run({});
+    expect(names).toEqual(['brandnew', 'demo', 'mcp', 'newcode', 'ship']);
+    expect(reservedFile(names)).toContain("export const RESERVED_HOSTS = [\n  'brandnew',");
+  });
+  test('it fails, which stops the deploy, when Cloudflare refuses or hides a zone', async () => {
+    await expect(run({ '/zones?name=flisk.sh': [] })).rejects.toThrow('cannot see the zone flisk.sh');
+    await expect(run({ [`/accounts/${ACC}/workers/domains`]: null })).rejects.toThrow('no');
+    await expect(keepHosts({ token: 't', account: '../x' })).rejects.toThrow('not an account id');
+  });
+  test('Flisk names cannot be taken or suggested', async () => {
+    const { call, db } = setup();
+    for (const n of ['ship', 'chat', 'fleet', 'login', 'founder', 'host', 'code', 'pages', 'www', 'mcp', 'flisk', 'flisk-login']) {
+      expect((await call('ak-lmn', B, n)).status).toBe(400);
+      expect(await suggestNames(db, n, { owner: 'o', login: 'l' })).not.toContain(n);
+    }
+  });
+  test('a name somebody already holds keeps working when it becomes reserved later', async () => {
+    const { env, db } = setup();
+    db.raw.run(`UPDATE projects SET short = 'ship' WHERE id = '${B}'`);
+    let seen;
+    await handle(new Request('https://ship.flisk.sh/'), env, { fetchImpl: async (u) => { seen = u; return new Response('hi'); } });
+    expect(seen).toBe('https://d2.example.test/');
   });
 });

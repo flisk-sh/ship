@@ -13,7 +13,7 @@ Anyone may deploy any public repository. `odykyi` deployed `ak-lmn/githolo` firs
 - Asking for a taken name answers "taken" and up to three names that are free now: the name with the repository owner, with the person's login, then `-app`, `-site`, `-2`, `-3`. One click takes a suggestion.
 - The Share tab offers free names before the person types anything, the repository's own name first.
 - If the person's own other project holds the name, Ship says which one.
-- Names have 3 to 40 lower-case letters, digits and single hyphens. Names Flisk uses or could be mistaken for (`www`, `mcp`, `login`, `install`, anything with `flisk`) are reserved.
+- Names have 3 to 40 lower-case letters, digits and single hyphens. Flisk's own names cannot be taken (ADR 0020).
 - One short name per project, and 5 per person.
 - Long names stay automatic, with random letters when taken.
 

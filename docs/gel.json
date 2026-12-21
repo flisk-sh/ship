@@ -19,6 +19,7 @@
       "src/fleet.js",
       "src/domain.js",
       "src/short-name.js",
+      "scripts/keep-hosts.mjs",
       "src/github-proxy.js",
       "src/secrets.js",
       "src/sevalla.js",
