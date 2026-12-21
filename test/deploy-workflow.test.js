@@ -4,8 +4,8 @@ import { expect, test } from 'bun:test';
 const yml = await Bun.file(new URL('../.github/workflows/deploy.yml', import.meta.url)).text();
 const at = (s) => yml.indexOf(s);
 
-test('the deploy goes through the shared deploy-worker workflow, pinned to a commit', () => {
-  expect(yml).toMatch(/uses: flisk-sh\/\.github\/\.github\/workflows\/deploy-worker\.yml@[0-9a-f]{40}/);
+test('the deploy goes through the shared deploy-worker workflow at main, so its fixes arrive with nothing to re-pin', () => {
+  expect(yml).toMatch(/uses: flisk-sh\/\.github\/\.github\/workflows\/deploy-worker\.yml@main$/m);
 });
 
 test('the facts are regenerated from Fleet before the tests, and the migrations run before the deploy', () => {
