@@ -4,7 +4,11 @@ main = "src/worker.js"
 compatibility_date = "2026-10-01"
 
 # A custom domain, so Cloudflare creates the DNS record itself.
-routes = [{ pattern = "ship.flisk.si", custom_domain = true }]
+routes = [
+  { pattern = "ship.flisk.si", custom_domain = true },
+  # Short names people pick, <name>.flisk.sh (ADR 0018). scripts/keep-hosts.mjs keeps flisk.sh's other sites out of it.
+  { pattern = "*.flisk.sh/*", zone_name = "flisk.sh" },
+]
 
 [observability]
 enabled = true

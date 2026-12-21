@@ -11,7 +11,7 @@ test('the deploy goes through the shared deploy-worker workflow at main, so its 
 test('the facts are regenerated from Fleet before the tests, and the migrations run before the deploy', () => {
   expect(at('bun scripts/sync-providers.mjs .fleet')).toBeGreaterThan(0);
   expect(at('bun scripts/sync-providers.mjs .fleet')).toBeLessThan(at('bun test test'));
-  expect(yml).toContain('build: bunx wrangler@4 d1 migrations apply flisk-ship --remote');
+  expect(yml).toContain('build: bunx wrangler@4 d1 migrations apply flisk-ship --remote && bun scripts/keep-hosts.mjs');
   expect(yml).toMatch(/database: false/);
 });
 

@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS projects (
   sevalla_env_names TEXT,
   -- The one provider this project's pods start on; NULL lets ship pick among the person's free ones (ADR 0010).
   provider TEXT,
-  checked_at TEXT
+  checked_at TEXT,
+  -- The short address its owner picked, <short>.flisk.sh (ADR 0018). NULL means none.
+  short TEXT
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.
@@ -38,6 +40,8 @@ CREATE TABLE IF NOT EXISTS deployments (
 CREATE INDEX IF NOT EXISTS deployments_project ON deployments(project_id, created_at);
 
 CREATE INDEX IF NOT EXISTS projects_slug ON projects(slug);
+-- A short name belongs to one project at a time (ADR 0019).
+CREATE UNIQUE INDEX IF NOT EXISTS projects_short ON projects(short) WHERE short IS NOT NULL;
 
 -- Environment values a project's app needs (API keys, auth secrets). value_enc is AES-GCM sealed under the
 -- SECRETS_KEY Worker secret (src/secrets.js); only names are ever shown back.

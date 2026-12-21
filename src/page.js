@@ -143,7 +143,7 @@ async function refresh() {
   const old = new Map(projects.map((p) => [p.id, p]));
   projects = r.projects.filter((p) => p.status).map((p) => {
     // The same object is kept, because a running deploy poll is updating it.
-    return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.domain || p.url, direct: p.url });
+    return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.shortDomain || p.domain || p.url, long: p.domain || p.url, direct: p.url });
   });
   if (current) current = projects.find((p) => p.id === current.id) || null;
   save(); renderTotal(); renderProjects(); renderGrid();
@@ -314,13 +314,51 @@ function renderSide() {
   } else if (tab === 'secrets') {
     renderSecrets(current);
   } else {
-    const url = current.url;
+    const url = current.long || current.url;
     const direct = current.target === 'sevalla' && current.direct && current.direct !== url
       ? '<p>On Sevalla</p><p><a href="' + esc(current.direct) + '" target="_blank" rel="noopener">' + esc(current.direct) + '</a></p>' : '';
     $('body').innerHTML = url
-      ? '<p>Public link</p><p><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' + direct + '<p class="muted">Anyone with the link can open it.</p>'
-      : '<p class="muted">The link appears here once the site is live.</p>';
+      ? '<p>Long link</p><p><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' + direct + '<p class="muted">Ship made this one. It always works. Anyone with a link can open the site.</p>'
+      : '<p class="muted">The long link appears here once the site is live.</p>';
+    renderShort(current);
   }
+}
+
+// The short link, <name>.flisk.sh: the person picks the name. A taken one comes back with free names to click.
+async function renderShort(p) {
+  const box = document.createElement('div');
+  $('body').prepend(box);
+  const here = () => current === p && tab === 'share' && box.isConnected;
+  const api = (init) => fetch('/api/projects/' + p.id + '/short', init)
+    .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
+  let short = null;
+  const draw = (value, free, note) => {
+    if (!here()) return;
+    const link = short ? 'https://' + short + '.flisk.sh' : '';
+    box.innerHTML = '<p>Short link</p>' + (short ? '<p><a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(link) + '</a></p>' : '')
+      + '<form class="secf"><input aria-label="Short name" placeholder="my-app" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" required value="' + esc(value) + '"><span class="muted">.flisk.sh</span>'
+      + '<button>' + (short ? 'Change' : 'Use this name') + '</button></form>'
+      + '<div role="status" style="margin:8px 0">' + esc(note || '') + '</div>'
+      + (free.length ? '<div class="muted">Free names</div><div class="acts" style="flex-wrap:wrap;margin:6px 0 14px">' + free.map((n) => '<button type="button" class="ghost" data-name="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>' : '')
+      + (short ? '<div class="acts" style="margin-bottom:14px"><button type="button" class="ghost" data-remove>Remove short link</button></div>' : '');
+    box.querySelector('form').onsubmit = (e) => { e.preventDefault(); set(box.querySelector('input').value.trim().toLowerCase()); };
+    box.querySelectorAll('[data-name]').forEach((b) => b.onclick = () => set(b.dataset.name));
+    const rm = box.querySelector('[data-remove]');
+    if (rm) rm.onclick = () => { if (confirm('Remove ' + link + '? The name is then free for anyone.')) set(null); };
+  };
+  const set = async (name) => {
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const r = await api({ method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+    if (!r.ok) return draw(name || short || '', r.data.suggestions || [], r.status === 401 ? 'Sign in again to change the name.' : r.data.error || 'Could not save it.');
+    short = r.data.short;
+    draw(short || '', [], short ? 'Saved. Both links work.' : 'Removed.');
+    refresh();
+  };
+  const got = await api();
+  if (!got.ok) { if (here()) box.innerHTML = '<p>Short link</p><p class="muted">' + esc(got.data.error || 'Could not read the short name.') + '</p>'; return; }
+  short = got.data.short;
+  const free = got.data.suggestions || [];
+  draw(short || free[0] || '', short ? [] : free.slice(1), !short && got.data.taken ? got.data.taken + ' is taken.' : '');
 }
 
 // App secrets (an API key, a token): names only come back from Ship. They reach the app on the next deploy.
@@ -389,8 +427,8 @@ async function check(p) {
   const r = await res.json().catch(() => ({ error: 'unreadable answer' }));
   // Not signed in (or not this person's deploy): say so, instead of leaving the card at Queued with no message.
   if (r.error) { watching.delete(p.id); return msg(res.status === 401 ? 'Sign in again to see this deploy.' : 'This deploy is not on your account.'); }
-  p.status = r.status; p.url = r.domain || r.url || p.url; p.log = r.log; p.target = r.target || p.target; p.direct = r.url || p.direct;
-  save(); renderGrid(); if (current && current.id === p.id) { current = p; renderSide(); }
+  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.target = r.target || p.target; p.direct = r.url || p.direct;
+  save(); renderGrid(); if (current && current.id === p.id) { current = p; if (tab !== 'share' || done(r.status)) renderSide(); }
   if (!done(r.status)) again();
   else { watching.delete(p.id); msg(r.status === 'live' ? 'Live.' : r.status === 'failed' ? 'Deploy failed. See the logs.' : ''); refresh(); }
 }

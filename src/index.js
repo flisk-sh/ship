@@ -1,5 +1,6 @@
 import { parseRepo } from './validate.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
+import { isReserved, setShortName, shortDomainOf, shortNameOfHost, slugOfShort, suggestNames, takenName } from './short-name.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
 import { BUTTON_SVG } from './button.js';
@@ -46,7 +47,11 @@ export async function handle(request, env, opts = {}) {
   const origin = url.origin;
 
   // A request forwarded by Founder's Worker for <slug>.app.flisk.si: serve the site that name belongs to.
-  const siteSlug = slugOfHost(url.hostname);
+  // Or a visit to a short name, <name>.flisk.sh. A reserved name is another Flisk site: the request goes on to it (ADR 0018).
+  const short = shortNameOfHost(url.hostname);
+  if (short !== null && isReserved(short)) return (opts.fetchImpl || fetch)(request);
+  const siteSlug = short === null ? slugOfHost(url.hostname) : await slugOfShort(env.DB, short);
+  if (short !== null && !siteSlug) return new Response('No site has this name.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (siteSlug) return (await serveStatic(env, siteSlug, request)) || (await wakeOnVisit(env, request, siteSlug, opts)) || proxyToPod(env, request, siteSlug, opts.fetchImpl);
 
   // A pod uploading the files of a site it just built (token per running deployment).
@@ -277,15 +282,31 @@ export async function handle(request, env, opts = {}) {
     return json({ secrets: await secretNames(env.DB, project.id) });
   }
 
+  // The project's short name: GET tells it with free suggestions, PUT {"name": "githolo" | null} sets or removes it (ADR 0019).
+  m = /^\/api\/projects\/([^/]+)\/short$/.exec(path);
+  if (m && (method === 'GET' || method === 'PUT')) {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const project = await env.DB.prepare('SELECT id, owner, repo, short FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    if (!project) return json({ error: 'not found' }, 404);
+    if (method === 'GET') return json({ short: project.short, shortDomain: shortDomainOf(project.short), taken: await takenName(env.DB, project.repo, project.id), suggestions: await suggestNames(env.DB, project.repo, { owner: project.owner, login }) });
+    const body = await request.json().catch(() => null);
+    if (body?.name === undefined) return json({ error: 'name must be a text, or null to remove it' }, 400);
+    const set = await setShortName(env.DB, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name);
+    if (set.error) return json({ error: set.error, suggestions: set.suggestions }, set.status);
+    return json({ short: set.short, shortDomain: shortDomainOf(set.short) });
+  }
+
   m = /^\/api\/deployments\/([^/]+)$/.exec(path);
   if (method === 'GET' && m) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, p.slug, p.target FROM deployments d
+    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, p.slug, p.short, p.target FROM deployments d
       JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ?`).bind(m[1], login).first();
     if (!d) return json({ error: 'not found' }, 404);
-    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, log: tail(d.log) });
+    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log) });
   }
 
   if (method === 'GET' && path === '/favicon.ico') {

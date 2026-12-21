@@ -21,6 +21,13 @@ _Avoid_: box, server, sandbox
 
 **Static site**: A project that is only files. Ship serves it itself, with no pod.
 
+**Long address**: `<repo>-<owner>.app.flisk.si`, made by Ship for every project. It never changes.
+
+**Short address**: `<name>.flisk.sh`, with a name the project's owner picked. Optional.
+_Avoid_: alias, custom domain
+
+**Taken**: A short name another project holds now.
+
 **Trusted person**: Someone who may change `main`, and so what is deployed.
 
 **Sleeping app**: An app ship stopped to save money. Opening its link starts it again. An app its owner stopped is not sleeping.

@@ -35,7 +35,8 @@ jobs:
         bun scripts/sync-providers.mjs .fleet
         bun test test
       # migrations/ only, as before: the shared database step would also apply schema.sql.
-      build: bunx wrangler@4 d1 migrations apply flisk-ship --remote
+      # The other flisk.sh sites are kept out of the short-name wildcard before it goes live (ADR 0018).
+      build: bunx wrangler@4 d1 migrations apply flisk-ship --remote && bun scripts/keep-hosts.mjs
       database: false
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

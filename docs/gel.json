@@ -18,6 +18,7 @@
       "src/deploy-job.js",
       "src/fleet.js",
       "src/domain.js",
+      "src/short-name.js",
       "src/github-proxy.js",
       "src/secrets.js",
       "src/sevalla.js",
