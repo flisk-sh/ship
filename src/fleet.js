@@ -1,7 +1,7 @@
 // ship's view of fleet.flisk.si, adapted from flisk-sh/chat src/fleet.js.
-// Every call is signed for one person and one action (fs1, docs/adr/0027-sign-calls-to-fleet.md). The login only ever comes from an
+// Every call is signed for one person and one action (a JWT, docs/adr/0027-sign-calls-to-fleet.md). The login only ever comes from an
 // authenticated person. Until flisk-sh/secrets has given ship a key, the shared FLEET_SERVICE_SECRET is used instead.
-import { signingKey, signServiceToken } from './service-token.js';
+import { newestKey, signServiceJwt } from './service-jwt.js';
 
 const ROUTES = {
   pod_create: ['POST', '/v1/pods'],
@@ -17,10 +17,10 @@ const ROUTES = {
 };
 
 async function proof(env, base, login, action, why) {
-  const key = signingKey(env);
+  const key = newestKey(env);
   if (!key) return { authorization: `Bearer ${env.FLEET_SERVICE_SECRET}`, 'x-on-behalf-of': login };
-  const token = await signServiceToken({ iss: 'ship', kid: key.kid, aud: new URL(base).origin, login, action, why }, key.privateKey, Date.now() / 1000);
-  return { authorization: `Service ${token}` };
+  const token = await signServiceJwt({ iss: 'ship', kid: key.kid, aud: new URL(base).origin, login, action, why }, key.privateKey, Date.now() / 1000);
+  return { authorization: `Bearer ${token}` };
 }
 
 export function fleetClient(env, login, fetchImpl = fetch) {

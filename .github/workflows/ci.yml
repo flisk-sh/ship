@@ -24,11 +24,11 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      # No dependencies and no bun.lock: there is nothing to install. Re-add a
-      # `bun install --frozen-lockfile` step (with bun.lock committed) when that changes.
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Test
         run: bun test test
 
       - name: The service token file matches flisk-sh/connectors
-        run: bun scripts/sync-service-token.mjs --check
+        run: bun scripts/sync-service-jwt.mjs --check
