@@ -40,7 +40,7 @@ Put this in a repo's README (change `owner/name`). It opens ship with the repo f
 
     bunx wrangler@4 d1 create flisk-ship        # put the id in wrangler.toml
     bunx wrangler@4 d1 execute flisk-ship --remote --file schema.sql
-    bunx wrangler@4 secret put FLEET_SERVICE_SECRET   # same value as fleet's service secret
+    # FS1_KEY_<time> signs ship's calls to fleet: flisk-sh/secrets makes and replaces it, never set it by hand
     bunx wrangler@4 secret put SESSION_SECRET         # 32+ random characters, signs the session cookie
     bunx wrangler@4 secret put SECRETS_KEY            # 32+ random characters; changing it makes saved app secrets unreadable
     bunx wrangler@4 deploy
