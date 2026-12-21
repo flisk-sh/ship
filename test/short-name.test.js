@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { sessionCookie } from '../src/session.js';
@@ -316,4 +317,15 @@ describe('reserved names and keep-hosts', () => {
     db.raw.run(`INSERT INTO short_names (id, name, project_id, user_login, state, asked_at) VALUES ('1', 'ship', '${B}', 'ak-lmn', 'approved', '1')`);
     expect((await visit('ship.flisk.sh')).text).toBe('pod https://ak-lmn.example.test/');
   });
+});
+
+test('the migration makes the same table and indexes as schema.sql', async () => {
+  const shape = async (file) => {
+    const db = new Database(':memory:');
+    db.exec(await Bun.file(new URL(`../${file}`, import.meta.url)).text());
+    return { columns: db.query('PRAGMA table_info(short_names)').all(), indexes: db.query("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'short_names' ORDER BY name").all() };
+  };
+  const made = await shape('migrations/0009_short_name.sql');
+  expect(made.columns.length).toBe(12);
+  expect(made).toEqual(await shape('schema.sql'));
 });
