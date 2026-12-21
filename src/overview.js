@@ -2,6 +2,8 @@
 // Pod facts (provider, size, list price, start and stop times) come from Fleet, which records them per login.
 import { fleetClient } from './fleet.js';
 import { domainOf } from './domain.js';
+import { shortDomainOf } from './short-name.js';
+import { SHORT_OF_P } from './short-requests.js';
 
 export const DEFAULT_STOP_AFTER_MINUTES = 30;
 // Minutes a pod may run before ship stops it; 0 turns the automatic stop off.
@@ -20,7 +22,7 @@ export function maxCost(pod, now) {
 }
 
 export async function projectList(env, login, { fetchImpl, now = Date.now() } = {}) {
-  const { results: projects = [] } = await env.DB.prepare('SELECT id, owner, repo, slug, target, provider FROM projects WHERE user_login = ? ORDER BY created_at DESC').bind(login).all();
+  const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider FROM projects p WHERE p.user_login = ? ORDER BY p.created_at DESC`).bind(login).all();
   const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.pushed, d.created_at FROM deployments d
     JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? ORDER BY d.created_at DESC, d.rowid DESC`).bind(login).all();
   // Fleet being away must not hide the projects; their pods then show as unknown.
@@ -44,6 +46,8 @@ export async function projectList(env, login, { fetchImpl, now = Date.now() } = 
       let status = last?.status || null;
       if (status === 'live' && !isStatic && p.target !== 'sevalla' && pod && pod.status !== 'running') status = 'stopped';
       const sleeping = status === 'stopped' && !!last?.slept && p.target !== 'sevalla';
+      // The links stay while a push is being deployed: the old pod still answers them.
+      const linked = status === 'live' || sleeping || (live && (status === 'queued' || status === 'running'));
       return {
         id: p.id,
         sleeping,
@@ -54,8 +58,8 @@ export async function projectList(env, login, { fetchImpl, now = Date.now() } = 
         status,
         static: isStatic,
         url: status === 'live' ? live?.url || null : null,
-        // The link stays while a push is being deployed: the old pod still answers it.
-        domain: status === 'live' || sleeping || (live && (status === 'queued' || status === 'running')) ? domainOf(p.slug) : null,
+        domain: linked ? domainOf(p.slug) : null,
+        shortDomain: linked ? shortDomainOf(p.short) : null,
         runningPods: running.length,
         maxCost: ids.reduce((sum, id) => sum + (pods.has(id) ? maxCost(pods.get(id), now) || 0 : 0), 0),
         pod: pod && {

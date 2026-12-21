@@ -60,7 +60,7 @@ a{color:var(--accent)}
 .acts{display:flex;gap:8px;margin-top:12px}.acts button{padding:6px 12px;font-size:13px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14px}dt{color:var(--muted)}dd{margin:0;word-break:break-all}
 .total{color:var(--muted);font-size:12.5px}
-#providers{margin-bottom:22px}.prov{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;max-width:720px;background:var(--card)}
+#providers,#requests{margin-bottom:22px}.reqf{align-items:center}.prov{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;max-width:720px;background:var(--card)}
 .prov b{margin-right:8px}.prov form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.prov input{min-width:220px;flex:1}
 .ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
@@ -72,6 +72,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
   <span class="crumb"><a href="#projects" style="color:inherit;text-decoration:none">Projects</a> / <b id="crumb">New project</b></span>
   <span class="spacer"></span>
   <span class="total" id="total"></span>
+  <button class="ghost" id="reqbtn" type="button" style="padding:4px 12px;font-size:13px" hidden>Requests</button>
   <button class="ghost" id="provbtn" type="button" style="padding:4px 12px;font-size:13px">Providers</button>
   <a class="muted" href="https://flisk.si" style="font-size:12px;text-decoration:none">flisk.si</a>
 </header>
@@ -89,6 +90,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
     </form>
     <div class="muted" id="svnote" style="margin:-12px 0 14px;font-size:12.5px" hidden>Sevalla builds the repo with its own builder (a Dockerfile, or autodetect), not <code>flisk up</code>. The app must listen on <code>$PORT</code>. It runs on your Sevalla account (Frankfurt, S1, about $10 a month); deleting the project deletes the app there. Your key is stored sealed and never shown again. Not tried on a real Sevalla account yet.</div>
     <div class="status-line" id="msg"></div>
+    <div id="requests" hidden></div>
     <div id="providers" hidden></div>
     <div class="grid" id="grid">
       <div class="empty" id="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live.</div>
@@ -143,7 +145,7 @@ async function refresh() {
   const old = new Map(projects.map((p) => [p.id, p]));
   projects = r.projects.filter((p) => p.status).map((p) => {
     // The same object is kept, because a running deploy poll is updating it.
-    return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.domain || p.url, direct: p.url });
+    return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.shortDomain || p.domain || p.url, long: p.domain || p.url, direct: p.url });
   });
   if (current) current = projects.find((p) => p.id === current.id) || null;
   save(); renderTotal(); renderProjects(); renderGrid();
@@ -157,7 +159,7 @@ function renderTotal() {
 }
 
 async function act(p, what) {
-  if (what === 'delete' && !confirm('Delete ' + p.repo + '? Its pod is stopped and its link and logs are removed.')) return;
+  if (what === 'delete' && !confirm('Delete ' + p.repo + '? Its pod is stopped, its logs are removed, and these links stop: ' + ([...new Set([p.shortDomain, p.long, p.url])].filter(Boolean).join(', ') || 'none') + '.')) return;
   msg(what === 'stop' ? 'Stopping...' : what === 'delete' ? 'Deleting...' : 'Starting deploy...');
   if (what === 'deploy') {
     const d = await post('/api/projects/' + p.id + '/deploy');
@@ -224,6 +226,11 @@ function renderProviders() {
 $('provbtn').onclick = () => {
   $('providers').hidden = !$('providers').hidden;
   if (!$('providers').hidden) { $('providers').innerHTML = '<p class="muted">Loading...</p>'; loadProviders(); }
+};
+
+$('reqbtn').onclick = () => {
+  $('requests').hidden = !$('requests').hidden;
+  if (!$('requests').hidden) { $('requests').innerHTML = '<p class="muted">Loading...</p>'; loadRequests(); }
 };
 
 // Which provider this project starts on; the change counts from its next deploy.
@@ -314,13 +321,95 @@ function renderSide() {
   } else if (tab === 'secrets') {
     renderSecrets(current);
   } else {
-    const url = current.url;
+    const url = current.long || current.url;
     const direct = current.target === 'sevalla' && current.direct && current.direct !== url
       ? '<p>On Sevalla</p><p><a href="' + esc(current.direct) + '" target="_blank" rel="noopener">' + esc(current.direct) + '</a></p>' : '';
     $('body').innerHTML = url
-      ? '<p>Public link</p><p><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' + direct + '<p class="muted">Anyone with the link can open it.</p>'
-      : '<p class="muted">The link appears here once the site is live.</p>';
+      ? '<p>Long link</p><p><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' + direct + '<p class="muted">Ship made this one. It always works. Anyone with a link can open the site.</p>'
+      : '<p class="muted">The long link appears here once the site is live.</p>';
+    renderShort(current);
   }
+}
+
+// The short link, <name>.flisk.sh: the person asks for a name and an approver at Flisk decides.
+async function renderShort(p) {
+  const box = document.createElement('div');
+  $('body').prepend(box);
+  const here = () => current === p && tab === 'share' && box.isConnected;
+  const call = (method, body) => fetch('/api/projects/' + p.id + '/short', { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
+  let d = null;
+  const draw = (value, free, note) => {
+    if (!here()) return;
+    const waits = d.request && d.request.state === 'waiting', no = d.request && !waits ? d.request : null;
+    let h = '<p>Short link</p>';
+    if (d.short) h += '<p><a href="' + esc(d.shortDomain) + '" target="_blank" rel="noopener">' + esc(d.shortDomain) + '</a></p>';
+    if (d.leaving) h += '<p>Flisk takes this name back on ' + esc(new Date(d.leaving.until).toLocaleDateString()) + ': ' + esc(d.leaving.reason) + '</p><div class="acts" style="margin:6px 0 14px"><button type="button" data-name="' + esc(d.leaving.offer) + '">Use ' + esc(d.leaving.offer) + ' now</button></div>';
+    if (waits) h += '<p>You asked for <b>' + esc(d.request.name) + '.flisk.sh</b>. It works once Flisk approves it.</p><div class="acts" style="margin:6px 0 14px"><button type="button" class="ghost" data-cancel>Cancel request</button></div>';
+    else {
+      if (no) h += '<p>' + esc(no.name) + (no.state === 'blocked' ? ' was taken back: ' : ' was refused: ') + esc(no.reason) + '</p>';
+      h += '<form class="secf"><input aria-label="Short name" placeholder="my-app" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" required value="' + esc(value) + '"><span class="muted">.flisk.sh</span><button>' + (d.short ? 'Request a new name' : 'Request') + '</button></form>';
+    }
+    h += '<div role="status" style="margin:8px 0">' + esc(note || '') + '</div>';
+    if (!waits && free.length) h += '<div class="muted">Free names</div><div class="acts" style="flex-wrap:wrap;margin:6px 0 14px">' + free.map((n) => '<button type="button" class="ghost" data-pick="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>';
+    if (!waits) h += '<p class="muted">Flisk checks every request. It can take a name back with 30 days notice if it needs it, and at once if the site misleads people.</p>';
+    if (d.short) h += '<div class="acts" style="margin-bottom:14px"><button type="button" class="ghost" data-remove>Remove short link</button></div>';
+    box.innerHTML = h;
+    const form = box.querySelector('form');
+    if (form) form.onsubmit = (e) => { e.preventDefault(); send('PUT', { name: form.querySelector('input').value.trim().toLowerCase() }); };
+    box.querySelectorAll('[data-pick]').forEach((b) => b.onclick = () => { form.querySelector('input').value = b.dataset.pick; form.querySelector('button').focus(); });
+    const on = (sel, fn) => { const b = box.querySelector(sel); if (b) b.onclick = fn; };
+    on('[data-name]', () => send('PUT', { name: d.leaving.offer }));
+    on('[data-cancel]', () => send('DELETE'));
+    on('[data-remove]', () => { if (confirm('Remove ' + d.shortDomain + '? It stops at once. For 30 days only you can have it back.')) send('PUT', { name: null }); });
+  };
+  const send = async (method, body) => {
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const had = d.short, r = await call(method, body);
+    if (!r.ok) return draw((body && body.name) || '', r.data.suggestions || [], r.status === 401 ? 'Sign in again to change the name.' : r.data.error || 'Could not save it.');
+    d = r.data;
+    const waits = d.request && d.request.state === 'waiting';
+    draw('', [], method === 'DELETE' ? 'Request cancelled.' : waits ? 'Request sent.' : d.short && d.short !== had ? 'It works now.' : had && !d.short ? 'Removed.' : '');
+    if (d.short !== had) refresh();
+    if (isApprover) loadRequests();
+  };
+  const got = await call('GET');
+  if (!got.ok) { if (here()) box.innerHTML = '<p>Short link</p><p class="muted">' + esc(got.data.error || 'Could not read the short name.') + '</p>'; return; }
+  d = got.data;
+  const free = d.suggestions || [];
+  draw(d.short ? '' : free[0] || '', d.short ? [] : free.slice(1), !d.short && d.taken ? d.taken + ' is taken.' : '');
+}
+
+// For approvers only: what people asked for, and the names in use. The server checks who may see and decide.
+let isApprover = false;
+const countRequests = (n) => { $('reqbtn').hidden = !isApprover; $('reqbtn').textContent = n ? 'Requests (' + n + ')' : 'Requests'; };
+async function loadRequests(note) {
+  const res = await fetch('/api/requests').catch(() => null);
+  const r = res && res.ok ? await res.json().catch(() => null) : null;
+  if (!r) { $('requests').innerHTML = '<p class="muted">Could not read the requests. Reload the page.</p>'; return; }
+  countRequests(r.waiting.length);
+  const row = (x, acts) => '<div class="prov" data-id="' + esc(x.id) + '"><b>' + esc(x.name) + '.flisk.sh</b>'
+    + '<div class="muted">' + esc(x.login) + ' for ' + esc(x.repo) + (x.ownRepo ? '' : ' (not their own repository)') + (x.replaces ? ', instead of ' + esc(x.replaces) : '') + '</div>'
+    + (x.long ? '<div><a href="' + esc(x.long) + '" target="_blank" rel="noopener">Look at the app</a></div>' : '')
+    + (x.others.length ? '<div class="muted">Also has: ' + esc(x.others.join(', ')) + '</div>' : '')
+    + (x.clash ? '<div style="color:var(--warn)">Flisk now has a project or site with this name.</div>' : '')
+    + (x.until ? '<div class="muted">Taken back on ' + esc(new Date(x.until).toLocaleDateString()) + ': ' + esc(x.reason) + '</div>' : '')
+    + '<form class="reqf"><input aria-label="Reason for ' + esc(x.name) + '" placeholder="Reason, the person sees it" maxlength="300"><div class="acts" style="margin-top:0">' + acts(x) + '</div></form></div>';
+  const names = [...r.names].sort((a, b) => b.clash - a.clash);
+  $('requests').innerHTML = '<h3>Requests</h3><div role="status" class="muted">' + esc(note || '') + '</div>'
+    + (r.fliskKnown ? '' : '<p style="color:var(--warn)">GitHub did not answer, so clashes with Flisk projects may be missing here.</p>')
+    + (r.waiting.map((x) => row(x, () => '<button type="button" data-do="approve">Approve</button><button type="button" class="ghost" data-do="refuse">Refuse</button>')).join('') || '<p class="muted">Nothing is waiting.</p>')
+    + (names.length ? '<h3>Names in use</h3>' + names.map((x) => row(x, () => (x.until ? '' : '<button type="button" class="ghost" data-do="takeback">Take back in 30 days</button>') + '<button type="button" class="ghost" data-do="block">Stop now</button>')).join('') : '');
+  $('requests').querySelectorAll('form').forEach((f) => { f.onsubmit = (e) => e.preventDefault(); });
+  $('requests').querySelectorAll('[data-do]').forEach((b) => b.onclick = async () => {
+    const card = b.closest('[data-id]'), action = b.dataset.do, input = card.querySelector('input'), name = card.querySelector('b').textContent;
+    if (action !== 'approve' && !input.value.trim()) { input.placeholder = 'Write a reason first'; return input.focus(); }
+    if (action === 'block' && !confirm('Stop ' + name + ' now? Nobody can have this name again.')) return;
+    card.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    const d = await post('/api/requests/' + card.dataset.id, { action, reason: input.value });
+    await loadRequests(name + ': ' + (d.ok ? { approve: 'approved, it works now.', refuse: 'refused.', takeback: 'stops in 30 days.', block: 'stopped.' }[action] : d.data.error || 'Could not save it.'));
+    if (d.ok) refresh();
+  });
 }
 
 // App secrets (an API key, a token): names only come back from Ship. They reach the app on the next deploy.
@@ -389,8 +478,8 @@ async function check(p) {
   const r = await res.json().catch(() => ({ error: 'unreadable answer' }));
   // Not signed in (or not this person's deploy): say so, instead of leaving the card at Queued with no message.
   if (r.error) { watching.delete(p.id); return msg(res.status === 401 ? 'Sign in again to see this deploy.' : 'This deploy is not on your account.'); }
-  p.status = r.status; p.url = r.domain || r.url || p.url; p.log = r.log; p.target = r.target || p.target; p.direct = r.url || p.direct;
-  save(); renderGrid(); if (current && current.id === p.id) { current = p; renderSide(); }
+  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.target = r.target || p.target; p.direct = r.url || p.direct;
+  save(); renderGrid(); if (current && current.id === p.id) { current = p; if (tab !== 'share' || done(r.status)) renderSide(); }
   if (!done(r.status)) again();
   else { watching.delete(p.id); msg(r.status === 'live' ? 'Live.' : r.status === 'failed' ? 'Deploy failed. See the logs.' : ''); refresh(); }
 }
@@ -408,6 +497,7 @@ if (pending) $('repo').value = pending;
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si). Signed in: it deploys.
 fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((me) => {
   if (me && me.login) {
+    isApprover = !!me.approver; countRequests(me.waiting);
     msg(pending ? 'Signed in as ' + me.login + '. Press Deploy to put ' + pending + ' online.' : 'Signed in as ' + me.login + '.');
     if (pending) $('go').focus();
     fetch('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
