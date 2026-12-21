@@ -11,7 +11,7 @@ No list can tell whether a name will confuse visitors or clash with something Fl
 
 - In the Share tab the owner of a project presses **Request**. The name is held for that request, so nobody else can ask for it meanwhile.
 - Approvers sign in like everyone else. Ship shows them an extra **Requests** page and a count of what is waiting. There is no separate admin account.
-- The approvers are the GitHub logins in `SHIP_APPROVERS` in `wrangler.toml`, today `odykyi`. The server checks the list on every request; hiding the button is not the protection.
+- The approvers are the GitHub logins in `SHIP_APPROVERS` in `wrangler.toml`, only `odykyi`. The server checks the list on every request; hiding the button is not the protection.
 - Each request shows the name, the repository, the long link to look at, who asks, their other short names, and the result of the checks in ADR 0020 and 0025.
 - The approver presses **Approve** or **Refuse** with a short reason, which the person sees. The checks run again at that moment.
 - An approver's own request goes through the same step. They may approve it themselves.

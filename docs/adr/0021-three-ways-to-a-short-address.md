@@ -19,7 +19,7 @@ ICE scores each way by Impact, Confidence and Ease, 1 to 10 each, multiplied. Th
 
 - **Approval** is first: Ship already knows who is signed in, and a person sees every name.
 - **Own domain** has the most value and no risk for Flisk's names, but is the most work.
-- **Sponsoring** depends on people paying, and needs a new $1 tier first.
+- **Sponsoring** depends on people paying. The sponsor page already takes $1.
 - Each way is its own pull request. Until approval works, nobody can get a short name.
 - The rules for taken names (0019), reserved names (0020), new Flisk names (0025) and changes (0026) hold for both ways to a `flisk.sh` name.
 
