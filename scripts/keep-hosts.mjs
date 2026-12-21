@@ -9,10 +9,11 @@ const HEX = /^[0-9a-f]{32}$/;
 // Its custom domains are pages of Founder's customers, not Flisk sites.
 const NOT_OURS = 'flisk-founder-short';
 
+const byName = (a, b) => a.localeCompare(b);
 const label = (host) => /^([a-z0-9-]+)\.flisk\.(?:si|sh)$/.exec(host)?.[1];
 export const reservedFile = (names) => `// Names of Flisk's own sites and repositories, reserved as short names (ADR 0020). Before each deploy
 // scripts/keep-hosts.mjs adds the sites that are live then. A name added here by hand stays.
-export const RESERVED_HOSTS = ${JSON.stringify([...new Set(names)].sort(), null, 2).replace(/"/g, "'").replace(/'\n\]/, "',\n]")};
+export const RESERVED_HOSTS = ${JSON.stringify([...new Set(names)].sort(byName), null, 2).replace(/"/g, "'").replace(/'\n\]/, "',\n]")};
 `;
 
 export async function keepHosts({ token, account, known = RESERVED_HOSTS, fetchImpl = fetch, log = console.log }) {
@@ -29,7 +30,7 @@ export async function keepHosts({ token, account, known = RESERVED_HOSTS, fetchI
     return { id, patterns: (await cf(`/zones/${id}/workers/routes`)).map((r) => r.pattern) };
   };
   const zone = await routesOf(ZONE), sites = await routesOf(SITES);
-  const domains = await cf(`/accounts/${account}/workers/domains`);
+  const domains = await cf(`/accounts/${encodeURIComponent(account)}/workers/domains`);
 
   for (const { hostname } of domains.filter((d) => d.hostname.endsWith(`.${ZONE}`))) {
     const pattern = `${hostname}/*`;
@@ -39,7 +40,7 @@ export async function keepHosts({ token, account, known = RESERVED_HOSTS, fetchI
   }
 
   const hosts = [...domains.filter((d) => d.service !== NOT_OURS).map((d) => d.hostname), ...[...zone.patterns, ...sites.patterns].map((p) => p.split('/')[0])];
-  return [...new Set([...known, ...hosts.map(label).filter(Boolean)])].sort();
+  return [...new Set([...known, ...hosts.map(label).filter(Boolean)])].sort(byName);
 }
 
 if (import.meta.main) {
@@ -48,7 +49,7 @@ if (import.meta.main) {
     await Bun.write(new URL('../src/reserved.generated.js', import.meta.url), reservedFile(names));
     console.log(`${names.length} names of Flisk sites reserved`);
   } catch (e) {
-    console.error(`::error::${e.message}`);
+    console.error(`::error::${String(e.message).replace(/[^\w ./:*?=;-]/g, ' ')}`);
     process.exit(1);
   }
 }
