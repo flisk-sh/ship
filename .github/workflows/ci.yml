@@ -29,3 +29,6 @@ jobs:
 
       - name: Test
         run: bun test test
+
+      - name: The service token file matches flisk-sh/connectors
+        run: bun scripts/sync-service-token.mjs --check
