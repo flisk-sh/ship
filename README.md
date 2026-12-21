@@ -16,10 +16,13 @@ Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person
 
 ## Addresses
 
-Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also pick a short one, `<name>.flisk.sh`, in the project's Share tab. Both work at the same time (ADR 0018). A taken name is refused, with free ones suggested (ADR 0019). Flisk's own names are reserved; the name of a new Flisk site is added by the next deploy (ADR 0020).
+Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also ask for a short one, `<name>.flisk.sh`, in the project's Share tab. It works once an approver at Flisk says yes, and both then work at the same time (ADR 0018, 0022).
 
-- `GET /api/projects/<id>/short` gives the short name and free suggestions (owner only).
-- `PUT /api/projects/<id>/short` with `{"name": "my-app"}` sets it, `{"name": null}` removes it. A taken name answers 409 with `suggestions`.
+- `GET /api/projects/<id>/short` gives the short name, the request and free suggestions (owner only).
+- `PUT` with `{"name": "my-app"}` asks for a name, `{"name": null}` removes the working one, and `DELETE` cancels a request. A taken name answers 409 with `suggestions`.
+- Approvers are the GitHub logins in `SHIP_APPROVERS` (`wrangler.toml`). They get a Requests button, `GET /api/requests`, and `POST /api/requests/<id>` with `{"action": "approve" | "refuse" | "takeback" | "block", "reason": "..."}`. Everything but approve needs a reason, which the person sees.
+- Flisk's own names are refused: those of its sites at the last deploy (ADR 0020), and any flisk-sh repository or flisk.si address that exists at that moment (ADR 0025).
+- An old name sends visitors to the new one for 30 days. Deleting a project stops all its addresses (ADR 0026).
 
 flisk.sh needs one proxied DNS record, `*.flisk.sh` (A, `192.0.2.1`).
 

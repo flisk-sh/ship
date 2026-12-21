@@ -18,6 +18,8 @@ head_sampling_rate = 1
 FLEET_URL = "https://fleet.flisk.si"
 # A pod is stopped this many minutes after its deploy, so none keeps costing unnoticed. "0" turns that off.
 PODS_STOP_AFTER_MINUTES = "30"
+# GitHub logins that approve short names (ADR 0022), separated by commas. The server checks it on every request.
+SHIP_APPROVERS = "odykyi"
 # Sign-in: login.flisk.si signs people in with GitHub; this public key checks its tokens (the same key chat uses).
 LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 

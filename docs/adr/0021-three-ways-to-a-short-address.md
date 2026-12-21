@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # Three ways to a short address, and their order
 

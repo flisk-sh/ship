@@ -19,6 +19,8 @@
       "src/fleet.js",
       "src/domain.js",
       "src/short-name.js",
+      "src/short-requests.js",
+      "src/flisk-names.js",
       "scripts/keep-hosts.mjs",
       "src/github-proxy.js",
       "src/secrets.js",

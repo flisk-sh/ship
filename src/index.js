@@ -1,6 +1,7 @@
 import { parseRepo } from './validate.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
-import { isFliskSite, setShortName, shortDomainOf, shortNameOfHost, slugOfShort, suggestNames, takenName } from './short-name.js';
+import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
+import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, releaseProject, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
 import { BUTTON_SVG } from './button.js';
@@ -49,7 +50,10 @@ export async function handle(request, env, opts = {}) {
   // A request forwarded by Founder's Worker for <slug>.app.flisk.si: serve the site that name belongs to.
   // Or a visit to a short name, <name>.flisk.sh. A reserved name nobody holds is another Flisk site: the request goes on to it (ADR 0020).
   const short = shortNameOfHost(url.hostname);
-  const siteSlug = short === null ? slugOfHost(url.hostname) : await slugOfShort(env.DB, short);
+  const found = short === null ? null : await resolveShort(env.DB, short);
+  // A name that was changed goes on to the new one for a while (ADR 0026). 307, so no browser keeps it for good.
+  if (found?.redirect) return new Response(null, { status: 307, headers: { location: found.redirect + path + url.search, 'cache-control': 'no-store' } });
+  const siteSlug = short === null ? slugOfHost(url.hostname) : found?.slug;
   if (short !== null && !siteSlug && isFliskSite(short)) return (opts.fetchImpl || fetch)(request);
   if (short !== null && !siteSlug) return new Response('No site has this name.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (siteSlug) return (await serveStatic(env, siteSlug, request)) || (await wakeOnVisit(env, request, siteSlug, opts)) || proxyToPod(env, request, siteSlug, opts.fetchImpl);
@@ -99,6 +103,7 @@ export async function handle(request, env, opts = {}) {
   }
   if (method === 'GET' && path === '/api/me') {
     const login = await readSession(env, request);
+    if (isApprover(env, login)) return json({ login, approver: true, waiting: await waitingCount(env.DB) });
     return login ? json({ login }) : json({ error: 'not signed in' }, 401);
   }
 
@@ -260,6 +265,7 @@ export async function handle(request, env, opts = {}) {
     await env.DB.prepare('DELETE FROM site_files WHERE deployment_id IN (SELECT id FROM deployments WHERE project_id = ?)').bind(project.id).run();
     await env.DB.prepare('DELETE FROM deployments WHERE project_id = ?').bind(project.id).run();
     await env.DB.prepare('DELETE FROM project_secrets WHERE project_id = ?').bind(project.id).run();
+    await releaseProject(env.DB, project.id);
     await env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(project.id).run();
     return new Response(null, { status: 204 });
   }
@@ -282,20 +288,36 @@ export async function handle(request, env, opts = {}) {
     return json({ secrets: await secretNames(env.DB, project.id) });
   }
 
-  // The project's short name: GET tells it with free suggestions, PUT {"name": "githolo" | null} sets or removes it (ADR 0019).
+  // The project's short name (ADR 0022). GET tells it, the request and free suggestions; PUT {"name": "githolo"} asks for one,
+  // {"name": null} removes the working one; DELETE takes back a request that waits.
   m = /^\/api\/projects\/([^/]+)\/short$/.exec(path);
-  if (m && (method === 'GET' || method === 'PUT')) {
+  if (m && ['GET', 'PUT', 'DELETE'].includes(method)) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, owner, repo, short FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
     if (!project) return json({ error: 'not found' }, 404);
-    if (method === 'GET') return json({ short: project.short, shortDomain: shortDomainOf(project.short), taken: await takenName(env.DB, project.repo, project.id), suggestions: await suggestNames(env.DB, project.repo, { owner: project.owner, login }) });
-    const body = await request.json().catch(() => null);
-    if (body?.name === undefined) return json({ error: 'name must be a text, or null to remove it' }, 400);
-    const set = await setShortName(env.DB, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name);
-    if (set.error) return json({ error: set.error, suggestions: set.suggestions }, set.status);
-    return json({ short: set.short, shortDomain: shortDomainOf(set.short) });
+    if (method === 'DELETE') await cancelRequest(env.DB, project.id);
+    if (method === 'PUT') {
+      const body = await request.json().catch(() => null);
+      if (body?.name === undefined) return json({ error: 'name must be a text, or null to remove it' }, 400);
+      if (body.name === null) await removeName(env.DB, project.id);
+      else {
+        const asked = await askName(env, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name, opts);
+        if (asked.error) return json({ error: asked.error, suggestions: asked.suggestions }, asked.status);
+      }
+    }
+    return json(await shortInfo(env.DB, project, login));
+  }
+
+  // The approver's page. Everyone else gets the same answer as for a path that does not exist.
+  m = /^\/api\/requests(?:\/([0-9a-f]{16}))?$/.exec(path);
+  if (m && (m[1] ? method === 'POST' : method === 'GET')) {
+    const login = await readSession(env, request);
+    if (!isApprover(env, login)) return json({ error: 'not found' }, 404);
+    if (!m[1]) return json(await approverList(env, opts));
+    const done = await decide(env, m[1], (await request.json().catch(() => null)) || {}, login, opts);
+    return done.error ? json({ error: done.error }, done.status) : json(done);
   }
 
   m = /^\/api\/deployments\/([^/]+)$/.exec(path);
@@ -303,7 +325,7 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, p.slug, p.short, p.target FROM deployments d
+    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
       JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ?`).bind(m[1], login).first();
     if (!d) return json({ error: 'not found' }, 404);
     return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log) });

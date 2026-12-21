@@ -23,10 +23,15 @@ _Avoid_: box, server, sandbox
 
 **Long address**: `<repo>-<owner>.app.flisk.si`, made by Ship for every project. It never changes.
 
-**Short address**: `<name>.flisk.sh`, with a name the project's owner picked. Optional.
+**Short address**: `<name>.flisk.sh`, with a name the project's owner asked for. Optional.
 _Avoid_: alias, custom domain
 
-**Taken**: A short name another project holds now.
+**Request**: One person asking for one short name. It waits until an approver decides.
+
+**Approver**: A person at Flisk who decides requests.
+_Avoid_: admin
+
+**Taken**: A short name somebody asked for, uses, or left less than 30 days ago.
 
 **Reserved**: A short name nobody can pick, because it is Flisk's or looks like Flisk's.
 

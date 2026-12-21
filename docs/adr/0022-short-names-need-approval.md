@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # A short name is asked for, and an approver decides
 

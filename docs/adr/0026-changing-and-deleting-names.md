@@ -22,7 +22,7 @@ People share links. If an old name is free at once, a stranger can take it a sec
 - Deleting an app also ends its waiting requests. The question before deleting lists every address that will stop.
 - If Cloudflare cannot remove an own domain, the app is kept and the person can try again, as for pods. A daily check removes leftovers.
 - Stopping an app, or letting it sleep, changes no name.
-- Redirects are temporary ones (302), because browsers remember permanent ones after the 30 days.
+- Redirects are temporary ones (307), because browsers remember permanent ones after the 30 days.
 
 ## Alternatives
 

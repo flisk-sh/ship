@@ -17,14 +17,14 @@ Two things can go wrong:
 **1. Flisk was first: check at that moment.** When a name is asked for, approved or taken with a sponsorship, Ship asks:
 
 - GitHub: is there a repository `flisk-sh/<name>`?
-- DNS: does `<name>.flisk.si` or `<name>.flisk.sh` exist?
+- DNS: does `<name>.flisk.si` exist? (With the wildcard record every `flisk.sh` name exists, so sites there come from the reserved list.)
 
 Yes to any means refused. No answer means "try again in a minute", never a free name. The lookalike rules of ADR 0020 use the same names.
 
 **2. The person was first: Flisk may take it back.**
 
 - Before asking, the person reads: "Flisk can take this name back with 30 days' notice if it needs it."
-- The daily deploy compares new Flisk names with names people hold, and shows each clash on the Requests page.
+- Each time an approver opens the Requests page, Ship compares the names in use with Flisk's repositories and reserved names, and marks each clash.
 - An approver decides: let the person keep it, or take it back. Taking back starts the 30 days, shows the person a notice, and offers `<name>-<login>` without a new request. The old address then sends visitors to the new one for 30 more days.
 - Nothing is taken back without an approver.
 
