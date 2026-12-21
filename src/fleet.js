@@ -1,40 +1,52 @@
 // ship's view of fleet.flisk.si, adapted from flisk-sh/chat src/fleet.js.
-// The service secret stays on the server; x-on-behalf-of is only ever set from an authenticated login.
+// Every call is signed for one person and one action (fs1, docs/adr/0027-sign-calls-to-fleet.md). The login only ever comes from an
+// authenticated person. Until flisk-sh/secrets has given ship a key, the shared FLEET_SERVICE_SECRET is used instead.
+import { signingKey, signServiceToken } from './service-token.js';
+
 const ROUTES = {
   pod_create: ['POST', '/v1/pods'],
+  pod_list: ['GET', '/v1/pods'],
   pod_run: ['POST', '/v1/pods/{id}/run'],
   pod_write_file: ['PUT', '/v1/pods/{id}/files'],
+  // A 501 means the provider cannot give a port a public URL.
+  pod_share: ['POST', '/v1/pods/{id}/public'],
   pod_stop: ['DELETE', '/v1/pods/{id}'],
+  connections: ['GET', '/v1/connections'],
+  connect_provider: ['PUT', '/v1/connections/{id}'],
+  disconnect_provider: ['DELETE', '/v1/connections/{id}'],
 };
 
-function route(action, id) {
-  const [method, path] = ROUTES[action];
-  return [method, path.replace('{id}', () => encodeURIComponent(id))];
+async function proof(env, base, login, action, why) {
+  const key = signingKey(env);
+  if (!key) return { authorization: `Bearer ${env.FLEET_SERVICE_SECRET}`, 'x-on-behalf-of': login };
+  const token = await signServiceToken({ iss: 'ship', kid: key.kid, aud: new URL(base).origin, login, action, why }, key.privateKey, Date.now() / 1000);
+  return { authorization: `Service ${token}` };
 }
 
 export function fleetClient(env, login, fetchImpl = fetch) {
   const base = (env.FLEET_URL || 'https://fleet.flisk.si').replace(/\/$/, '');
-  const call = async (method, path, body) => {
-    const res = await fetchImpl(`${base}${path}`, {
+  const call = async (action, id, body, why = 'person') => {
+    const [method, path] = ROUTES[action];
+    const res = await fetchImpl(`${base}${path.replace('{id}', () => encodeURIComponent(id))}`, {
       method,
-      headers: { authorization: `Bearer ${env.FLEET_SERVICE_SECRET}`, 'x-on-behalf-of': login, 'content-type': 'application/json', 'user-agent': 'flisk-ship' },
+      headers: { ...(await proof(env, base, login, action, why)), 'content-type': 'application/json', 'user-agent': 'flisk-ship' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
     return { status: res.status, data, error: res.status >= 400 ? data.error || `fleet answered ${res.status}` : null };
   };
   return {
-    start: async (order = []) => call(...route('pod_create'), { cpu: 2, ram: 4, public: true, ...(order.length ? { order } : {}) }),
-    run: async (id, command, timeout = 60) => call(...route('pod_run', id), { command, timeout }),
-    write: async (id, path, content) => call(...route('pod_write_file', id), { path, content }),
-    // A 501 means the provider cannot give a port a public URL.
-    share: async (id, port, startup) => call('POST', `/v1/pods/${encodeURIComponent(id)}/public`, { port, startup }),
-    stop: async (id) => call(...route('pod_stop', id)),
+    start: async (order = []) => call('pod_create', '', { cpu: 2, ram: 4, public: true, ...(order.length ? { order } : {}) }),
+    run: async (id, command, timeout = 60) => call('pod_run', id, { command, timeout }),
+    write: async (id, path, content) => call('pod_write_file', id, { path, content }),
+    share: async (id, port, startup) => call('pod_share', id, { port, startup }),
+    // why: 'cleanup' when ship stops a pod by itself and no person asked.
+    stop: async (id, why) => call('pod_stop', id, undefined, why),
     // This login's pods, with provider, size, list price, start and stop times.
-    list: async () => call('GET', '/v1/pods'),
+    list: async () => call('pod_list'),
     // The login's provider keys, stored sealed by Fleet. It answers which are connected, never a key.
-    connections: async () => call('GET', '/v1/connections'),
-    connect: async (provider, fields) => call('PUT', `/v1/connections/${encodeURIComponent(provider)}`, fields),
-    disconnect: async (provider) => call('DELETE', `/v1/connections/${encodeURIComponent(provider)}`),
+    connections: async () => call('connections'),
+    connect: async (provider, fields) => call('connect_provider', provider, fields),
+    disconnect: async (provider) => call('disconnect_provider', provider),
   };
 }

@@ -57,14 +57,14 @@ export class DeployJob {
     if (row && row.status === 'live' && row.pod_id && !row.static && after) {
       const due = (job.at || 0) + after;
       if (Date.now() < due) return this.state.storage.setAlarm(due);
-      const res = await fleetClient(this.env, job.login).stop(row.pod_id).catch(() => ({ status: 0 }));
+      const res = await fleetClient(this.env, job.login).stop(row.pod_id, 'cleanup').catch(() => ({ status: 0 }));
       // Not confirmed stopped: try again rather than leave it running.
       if (!STOPPED.includes(res.status)) return this.state.storage.setAlarm(Date.now() + RETRY_STOP_MS);
       await this.env.DB.prepare("UPDATE deployments SET status = 'stopped', slept = 1, log = log || ? WHERE id = ?")
         .bind(`pod stopped after ${stopAfterMinutes(this.env)} minutes so it stops costing; opening its link starts it again\n`, job.deploymentId).run();
     }
     if (row && (row.status === 'queued' || row.status === 'running')) {
-      if (row.pod_id) await fleetClient(this.env, job.login).stop(row.pod_id).catch(() => {});
+      if (row.pod_id) await fleetClient(this.env, job.login).stop(row.pod_id, 'cleanup').catch(() => {});
       await this.env.DB.prepare("UPDATE deployments SET status = 'failed', log = log || ? WHERE id = ?")
         .bind('timed out, pod stop requested\n', job.deploymentId).run();
     }
