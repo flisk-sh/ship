@@ -25,8 +25,9 @@ export async function keepHosts({ token, known = RESERVED_HOSTS, fetchImpl = fet
     return j.result;
   };
   const routesOf = async (name) => {
-    const found = (await cf(`/zones?name=${name}`))[0], id = found?.id, account = found?.account?.id;
-    if (!HEX.test(id || '') || !HEX.test(account || '')) throw new Error(`this token cannot see the zone ${name}`);
+    const found = (await cf(`/zones?name=${name}`))[0];
+    const id = encodeURIComponent(found?.id ?? ''), account = encodeURIComponent(found?.account?.id ?? '');
+    if (!HEX.test(id) || !HEX.test(account)) throw new Error(`this token cannot see the zone ${name}`);
     const records = await cf(`/zones/${id}/dns_records?per_page=5000`);
     return { id, account, patterns: (await cf(`/zones/${id}/workers/routes`)).map((r) => r.pattern), hosts: records.filter((r) => ['A', 'AAAA', 'CNAME'].includes(r.type)).map((r) => r.name) };
   };
