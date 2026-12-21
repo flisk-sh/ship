@@ -15,6 +15,10 @@ Nobody can pick a reserved name, and Ship never suggests one. Reserved are:
 - **Every public flisk-sh repository** as of this ADR, in `src/reserved.generated.js`, because it may get a site.
 - **Words that sound official:** `login`, `admin`, `support`, `billing`, `install` and others in `src/short-name.js`.
 - **Any name containing `flisk`.**
+- **Lookalikes:**
+  - the same name written with similar characters or extra hyphens: `sh1p`, `shlp`, `s-h-i-p`;
+  - any name with a sign-in, money or support word as a part: `ship-login`, `my-billing`;
+  - a Flisk name joined only with official-sounding words or other Flisk names: `ship-app`, `chat-official`.
 
 Reserving stops new claims only. A name a project already holds keeps working.
 
@@ -22,10 +26,12 @@ Reserving stops new claims only. A name a project already holds keeps working.
 
 - **A list kept by hand.** The next new service would be missing from it.
 - **Check Cloudflare when somebody asks for a name.** The running Worker would need a Cloudflare token.
+- **Refuse every name with a Flisk word in it.** `chat`, `code` and `maps` are ordinary words, so `my-chat` would be lost.
 - **Approve every name by hand.** Slow, and a step for a person.
 
 ## Consequences
 
 - A new site's name can be taken until the next deploy, at most a day. Then a maintainer frees it by hand.
-- Lookalikes such as `sh1p` or `ship-login` are not caught, so a fake page can still appear and must be taken down by hand.
+- Misspellings such as `shipp` are not caught, because the same check would refuse real words like `shop`. The name also says nothing about what a page shows. A fake page can still appear and must be taken down by hand.
+- Honest projects lose some names: `auth-demo` is refused. Refusals come with free names from the repository.
 - Somebody whose project is called `maps` or `games` cannot use the plain name and gets suggestions.

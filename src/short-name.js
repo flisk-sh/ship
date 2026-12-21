@@ -14,7 +14,25 @@ const WORDS = ('www app apps api mail email smtp imap dns ftp admin root support
   + 'docs blog news team jobs careers legal terms privacy abuse contact about pricing dashboard console store cdn static assets '
   + 'test staging dev canary preview').split(' ');
 const RESERVED = new Set([...WORDS, ...RESERVED_HOSTS]);
-export const isReserved = (name) => RESERVED.has(name) || name.includes('flisk');
+// A visit to one of these that no project holds goes on to the Flisk site behind it.
+export const isFliskSite = (name) => RESERVED_HOSTS.includes(name);
+
+// Lookalikes (ADR 0020). Letters and digits that read alike become one, and hyphens go: sh1p, shlp and s-h-i-p all read as ship.
+const ALIKE = { 0: 'o', 1: 'i', l: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };
+const fold = (s) => s.replaceAll('-', '').replaceAll('rn', 'm').replaceAll('vv', 'w').replace(/[01l34578]/g, (c) => ALIKE[c]);
+const FOLDED = new Set([...RESERVED].map(fold));
+// Words of a page that asks for a password or money: refused as any part of a name, as in ship-login.
+const SENSITIVE = new Set(('login logon signin signup signout auth sso oauth account accounts password passwords verify verification secure '
+  + 'security wallet billing pay payment payments checkout invoice support helpdesk admin').split(' ').map(fold));
+// Words that make a Flisk name look official: ship-app, chat-official.
+const OFFICIAL = new Set('app apps web site website online official portal home hq team help dashboard console cloud status api www'.split(' ').map(fold));
+
+export function isReserved(name) {
+  const parts = name.split('-').map(fold);
+  if (FOLDED.has(fold(name)) || fold(name).includes(fold('flisk'))) return true;
+  if (parts.some((p) => SENSITIVE.has(p))) return true;
+  return parts.length > 1 && parts.some((p) => FOLDED.has(p)) && parts.every((p) => FOLDED.has(p) || OFFICIAL.has(p));
+}
 
 export const shortDomainOf = (name) => (name ? `https://${name}.${SHORT_HOST}` : null);
 
@@ -27,7 +45,7 @@ export function shortNameOfHost(hostname) {
 // Why a name cannot be used, or null when it can.
 export function checkName(name) {
   if (typeof name !== 'string' || !NAME.test(name)) return 'Use 3 to 40 lower-case letters, digits and single hyphens, like my-app.';
-  if (isReserved(name)) return `${name} is reserved by Flisk.`;
+  if (isReserved(name)) return `${name} is reserved, or looks too much like a Flisk address.`;
   return null;
 }
 
@@ -60,7 +78,11 @@ export async function setShortName(db, project, login, name) {
     return { short: null };
   }
   const bad = checkName(name);
-  if (bad) return { status: 400, error: bad, suggestions: typeof name === 'string' ? await suggestNames(db, name.slice(0, 100), { owner: project.owner, login }) : [] };
+  if (bad) {
+    const who = { owner: project.owner, login };
+    const free = typeof name === 'string' ? await suggestNames(db, name.slice(0, 100), who) : [];
+    return { status: 400, error: bad, suggestions: free.length ? free : await suggestNames(db, project.repo, who) };
+  }
   const taken = async () => {
     const mine = await db.prepare('SELECT owner, repo FROM projects WHERE short = ? AND user_login = ?').bind(name, login).first();
     return {

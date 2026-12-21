@@ -1,6 +1,6 @@
 import { parseRepo } from './validate.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
-import { isReserved, setShortName, shortDomainOf, shortNameOfHost, slugOfShort, suggestNames, takenName } from './short-name.js';
+import { isFliskSite, setShortName, shortDomainOf, shortNameOfHost, slugOfShort, suggestNames, takenName } from './short-name.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
 import { BUTTON_SVG } from './button.js';
@@ -50,7 +50,7 @@ export async function handle(request, env, opts = {}) {
   // Or a visit to a short name, <name>.flisk.sh. A reserved name nobody holds is another Flisk site: the request goes on to it (ADR 0020).
   const short = shortNameOfHost(url.hostname);
   const siteSlug = short === null ? slugOfHost(url.hostname) : await slugOfShort(env.DB, short);
-  if (short !== null && !siteSlug && isReserved(short)) return (opts.fetchImpl || fetch)(request);
+  if (short !== null && !siteSlug && isFliskSite(short)) return (opts.fetchImpl || fetch)(request);
   if (short !== null && !siteSlug) return new Response('No site has this name.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (siteSlug) return (await serveStatic(env, siteSlug, request)) || (await wakeOnVisit(env, request, siteSlug, opts)) || proxyToPod(env, request, siteSlug, opts.fetchImpl);
 

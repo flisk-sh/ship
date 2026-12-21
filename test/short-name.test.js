@@ -86,7 +86,7 @@ describe('short names', () => {
   test('bad and reserved names are refused', async () => {
     for (const n of ['ab', '-abc', 'abc-', 'a.b', 'xn--abc', 'x'.repeat(41), 'mcp', 'login', 'my-flisk', 7, {}]) expect(checkName(n)).not.toBeNull();
     const { call } = setup();
-    expect(await call('ak-lmn', B, 'login')).toMatchObject({ status: 400, error: 'login is reserved by Flisk.', suggestions: ['login-ak-lmn', 'login-app', 'login-site'] });
+    expect(await call('ak-lmn', B, 'login')).toMatchObject({ status: 400, error: 'login is reserved, or looks too much like a Flisk address.', suggestions: ['githolo', 'githolo-ak-lmn', 'githolo-app'] });
     expect((await call('ak-lmn', B, { a: 1 })).status).toBe(400);
   });
 
@@ -148,6 +148,19 @@ describe('reserved names and keep-hosts', () => {
       expect((await call('ak-lmn', B, n)).status).toBe(400);
       expect(await suggestNames(db, n, { owner: 'o', login: 'l' })).not.toContain(n);
     }
+  });
+  test('names that imitate Flisk are refused', () => {
+    for (const n of ['ship-login', 'login-ship', 'githolo-login', 'my-l0gin', 'sh1p', 'shlp', 's-h-i-p', 'log-in', 'f1isk', 'fl-isk-app', 'ship-app', 'chat-official', 'secure-ship', 'ship-support', 'founder-pay', 'adrnin'])
+      expect([n, checkName(n)]).toEqual([n, expect.stringContaining('looks too much like')]);
+  });
+  test('ordinary names that only share a word with Flisk stay free', () => {
+    for (const n of ['githolo', 'githolo-app', 'githolo-ak-lmn', 'my-chat', 'maps-ak-lmn', 'space-ship', 'shipping', 'shop', 'chip', 'author', 'payload', 'code-golf'])
+      expect([n, checkName(n)]).toEqual([n, null]);
+  });
+  test('a lookalike nobody holds is a 404, not passed on', async () => {
+    const { env } = setup();
+    const none = { fetchImpl: async () => { throw new Error('should not be called'); } };
+    expect((await handle(new Request('https://ship-login.flisk.sh/'), env, none)).status).toBe(404);
   });
   test('a name somebody already holds keeps working when it becomes reserved later', async () => {
     const { env, db } = setup();
