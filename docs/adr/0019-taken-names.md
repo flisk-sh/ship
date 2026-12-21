@@ -9,7 +9,8 @@ Anyone may deploy any public repository. `odykyi` deployed `ak-lmn/githolo` firs
 
 ## Decision
 
-- First come, first served. A short name belongs to one project until its owner changes it, removes it or deletes the project; then it is free at once. The database enforces this with a unique index, so two people asking at the same moment cannot both get it.
+- A short name belongs to one project at a time. The first to ask holds it while the request waits (ADR 0022). The database enforces this with a unique index, so two people asking at the same moment cannot both get it.
+- What happens to a name that is changed or removed is ADR 0026.
 - Asking for a taken name answers "taken" and up to three names that are free now: the name with the repository owner, with the person's login, then `-app`, `-site`, `-2`, `-3`. One click takes a suggestion.
 - The Share tab offers free names before the person types anything, the repository's own name first.
 - If the person's own other project holds the name, Ship says which one.
@@ -25,7 +26,6 @@ Anyone may deploy any public repository. `odykyi` deployed `ak-lmn/githolo` firs
 
 ## Consequences
 
-- Somebody can deploy another person's repository and hold its plain name. A maintainer has to free it by hand.
-- A freed name can go to somebody else, so an old short link may later show another app.
+- Somebody can deploy another person's repository and ask for its plain name first. The approver sees whose repository it is.
 - A name stays held while its app is asleep or stopped.
 - A suggestion can be taken between showing it and the click; the person then gets new ones.

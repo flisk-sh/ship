@@ -20,7 +20,7 @@ Nobody can pick a reserved name, and Ship never suggests one. Reserved are:
   - any name with a sign-in, money or support word as a part: `ship-login`, `my-billing`;
   - a Flisk name joined only with official-sounding words or other Flisk names: `ship-app`, `chat-official`.
 
-Reserving stops new claims only. A name a project already holds keeps working.
+Reserving stops new claims only. A name a project already holds keeps working. Names Flisk creates between two deploys, or wants later, are ADR 0025.
 
 ## Alternatives
 
@@ -31,7 +31,6 @@ Reserving stops new claims only. A name a project already holds keeps working.
 
 ## Consequences
 
-- A new site's name can be taken until the next deploy, at most a day. Then a maintainer frees it by hand.
 - Misspellings such as `shipp` are not caught, because the same check would refuse real words like `shop`. The name also says nothing about what a page shows. A fake page can still appear and must be taken down by hand.
 - Honest projects lose some names: `auth-demo` is refused. Refusals come with free names from the repository.
 - Somebody whose project is called `maps` or `games` cannot use the plain name and gets suggestions.

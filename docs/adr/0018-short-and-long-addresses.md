@@ -12,8 +12,8 @@ Ship names every project `<repo>-<owner>.app.flisk.si` by itself. Somebody deplo
 | | Long | Short |
 | --- | --- | --- |
 | Address | `<repo>-<owner>.app.flisk.si` | `<name>.flisk.sh` |
-| Who picks it | Ship, when the project is made | The owner, in the Share tab |
-| Can change | No | Yes, or be removed, at any time |
+| Who picks it | Ship, when the project is made | The owner asks for one in the Share tab (ADR 0021) |
+| Can change | No | Yes (ADR 0026) |
 
 - Both serve the same app; the short one does not redirect. A short name also wakes a sleeping app (ADR 0014).
 - The long address always works, so a link already shared never breaks when a short name changes.
