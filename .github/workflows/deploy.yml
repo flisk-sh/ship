@@ -1,6 +1,8 @@
 name: Deploy
 
-# Puts main on ship.flisk.si, and once a day picks up changes in Fleet's providers (ADR 0011).
+# Puts main on ship.flisk.si, and once a day picks up changes in Fleet's providers (ADR 0011), through the shared deploy-worker
+# workflow (flisk-sh/.github): it fails when the Cloudflare token is missing, deploys with the commit as the version tag, checks
+# the live site and rolls back a deploy that broke it (ADR-0001). The daily run deploys even when the facts did not change.
 on:
   push:
     branches: [main]
@@ -20,44 +22,21 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: production # only main may use it; the rotator stores the Cloudflare token there (ADR 0012)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: flisk-sh/fleet
-          path: .fleet
-          persist-credentials: false
-
-      - name: Regenerate provider facts from Fleet
-        run: bun scripts/sync-providers.mjs .fleet
-
-      - name: Test
-        run: bun test test
-
-      # Nothing is committed back: main takes changes only from trusted people (ADR 0012).
-      - name: See whether Fleet's providers changed
-        id: facts
-        run: git diff --quiet -- src/fleet-providers.generated.js || echo "changed=true" >> "$GITHUB_OUTPUT"
-
-      - name: Migrate the database and deploy
-        if: github.event_name != 'schedule' || steps.facts.outputs.changed == 'true'
-        # Checks the live site and rolls back a deploy that broke it (flisk-sh/.github ADR-0001). Added by flisk-sh/gel.
-        uses: flisk-sh/.github/actions/safe-deploy@72b0d873614fe6a918f9e5b9025a7320661fd190 # v1.5.0 (+72b0d87)
-        with:
-          url: https://ship.flisk.si
-          wrangler: bunx wrangler@4
-          deploy: |
-            [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::No CLOUDFLARE_API_TOKEN. See https://github.com/flisk-sh/secrets/blob/main/AGENTS.md"; exit 1; }
-            bunx wrangler@4 d1 migrations apply flisk-ship --remote
-            bunx wrangler@4 deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    uses: flisk-sh/.github/.github/workflows/deploy-worker.yml@2adb57a5d9b69ae58ec7520e6cb7c474c292720d # main
+    with:
+      url: https://ship.flisk.si
+      # only main may use it; the rotator stores the Cloudflare token there (ADR 0012)
+      environment: production
+      bun_version: 1.4.4
+      # The provider facts are regenerated from Fleet first, so the tests check what is deployed. Nothing is committed back:
+      # main takes changes only from trusted people (ADR 0012).
+      test: |
+        git clone --quiet --depth 1 https://github.com/flisk-sh/fleet .fleet
+        bun scripts/sync-providers.mjs .fleet
+        bun test test
+      # migrations/ only, as before: the shared database step would also apply schema.sql.
+      build: bunx wrangler@4 d1 migrations apply flisk-ship --remote
+      database: false
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -9,7 +9,7 @@ Ship was deployed by hand with `wrangler deploy`, database migrations were run b
 
 ## Decision
 
-`.github/workflows/deploy.yml` runs on every push to `main`: it regenerates the provider facts from Fleet, tests, applies `migrations/` with `wrangler d1 migrations apply`, and deploys. A daily run does the same when Fleet's providers changed; it deploys the regenerated facts and commits nothing. The Cloudflare token comes from flisk-sh/secrets' rotator, which finds the workflow by itself and starts it after storing a token.
+`.github/workflows/deploy.yml` runs on every push to `main`: it regenerates the provider facts from Fleet, tests, applies `migrations/` with `wrangler d1 migrations apply`, and deploys. A daily run does the same, so it deploys the regenerated facts and commits nothing. Since the move to the shared deploy-worker workflow (flisk-sh/.github) it deploys every day, also when the facts did not change: that workflow cannot skip its own deploy. The Cloudflare token comes from flisk-sh/secrets' rotator, which finds the workflow by itself and starts it after storing a token.
 
 ## Alternatives
 
