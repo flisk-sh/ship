@@ -1,4 +1,5 @@
 import { parseRepo } from './validate.js';
+import { ICON_SVG } from './icon.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
 import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, releaseProject, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
@@ -366,10 +367,7 @@ export async function handle(request, env, opts = {}) {
   }
 
   if (method === 'GET' && path === '/favicon.ico') {
-    return new Response(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#6d5ce8"><path d="M16 3v16H5L16 3zm2 4 8 12h-8V7zM3 21h26l-4 7H7l-4-7z"/></svg>',
-      { headers: { 'content-type': 'image/svg+xml' } },
-    );
+    return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml' } });
   }
   if (!path.startsWith('/api/')) {
     return page(`<!doctype html>
