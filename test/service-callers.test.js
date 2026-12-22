@@ -4,6 +4,7 @@ import { actionOf, CALLERS } from '../src/service-callers.js';
 import { signServiceJwt } from '../src/service-jwt.js';
 import { sessionCookie } from '../src/session.js';
 import { fakeD1 } from './d1.js';
+import { keyEnv } from './fleet-key.js';
 
 const KID = '202612220900';
 const AUD = 'https://ship.flisk.si';
@@ -16,7 +17,7 @@ const makePair = async () => {
 };
 beforeAll(async () => { [pair, other] = [await makePair(), await makePair()]; });
 
-const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', [`FS1_PUB_PLATFORM_${KID}`]: pair.pub });
+const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv, [`FS1_PUB_PLATFORM_${KID}`]: pair.pub });
 const token = (action, over = {}, key = pair.priv, now = Date.now() / 1000) => signServiceJwt({ iss: 'platform', kid: KID, aud: AUD, login: 'octo', action, why: 'person', ...over }, key, now);
 const call = (env, method, path, jwt, { body, headers = {} } = {}) => handle(new Request(`${AUD}${path}`, { method, headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }), env, { fetchImpl: async () => Response.json({ pods: [], connections: {} }) });
 const add = async (env, login = 'octo') => (await call(env, 'POST', '/api/projects', await token('project_create', { login }), { body: { repo: 'octo/hello' } })).json();
