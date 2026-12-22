@@ -20,6 +20,7 @@ import { deployError, deployStep } from './deploy-steps.js';
 import { startJob, wakeOnVisit } from './wake.js';
 import { startWatch } from './watch.js';
 import { fleetClient } from './fleet.js';
+import { checkKey, serviceCall } from './service-callers.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -65,6 +66,16 @@ export async function handle(request, env, opts = {}) {
 
   // Deployed apps read public GitHub through ship, with a key per project; the real token stays in this Worker.
   if (path.startsWith('/gh/')) return githubProxy(env, request, url, opts.fetchImpl);
+
+  // Another Flisk service calling for a person (ADR 0030). A token opens only the routes in service-callers.js; it is refused on
+  // every other one, also when a cookie comes with it.
+  if (method === 'GET' && path === '/fs1/check') return new Response(null, { status: (await checkKey(env, request)) ? 204 : 401 });
+  const service = await serviceCall(env, request, path);
+  if (service?.refused) {
+    console.log(JSON.stringify({ service_refused: service.refused, path }));
+    return json({ error: 'this service token is not accepted here' }, 401);
+  }
+  const person = async () => (service ? service.login : readSession(env, request));
 
   if (method === 'GET' && path === '/') {
     await startWatch(env);
@@ -151,7 +162,7 @@ export async function handle(request, env, opts = {}) {
   }
 
   if (method === 'GET' && path === '/api/projects') {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     return json(await projectList(env, login, { fetchImpl: opts.fetchImpl }));
   }
@@ -159,7 +170,7 @@ export async function handle(request, env, opts = {}) {
   // Stop what a project runs on and keep the project. Refused while a deploy is still running.
   m = /^\/api\/projects\/([^/]+)\/stop$/.exec(path);
   if (method === 'POST' && m) {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     const project = await env.DB.prepare('SELECT id, target FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
@@ -180,7 +191,7 @@ export async function handle(request, env, opts = {}) {
     if (!parsed) {
       return json({ error: 'Repository must look like owner/repo or https://github.com/owner/repo.' }, 400);
     }
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'Sign in first.' }, 401);
     const target = body?.target ?? 'fleet';
     if (!TARGET_NAMES.includes(target)) return json({ error: `target must be one of: ${TARGET_NAMES.join(', ')}` }, 400);
@@ -237,7 +248,7 @@ export async function handle(request, env, opts = {}) {
 
   m = /^\/api\/projects\/([^/]+)\/deploy$/.exec(path);
   if (method === 'POST' && m) {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     // Only the person who created the project may deploy it.
@@ -330,7 +341,7 @@ export async function handle(request, env, opts = {}) {
 
   m = /^\/api\/deployments\/([^/]+)$/.exec(path);
   if (method === 'GET' && m) {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d

@@ -1,0 +1,95 @@
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { handle } from '../src/index.js';
+import { actionOf, CALLERS } from '../src/service-callers.js';
+import { signServiceJwt } from '../src/service-jwt.js';
+import { sessionCookie } from '../src/session.js';
+import { fakeD1 } from './d1.js';
+
+const KID = '202612220900';
+const AUD = 'https://ship.flisk.si';
+const b64u = (buf) => Buffer.from(buf).toString('base64url');
+let pair;
+let other;
+const makePair = async () => {
+  const p = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
+  return { priv: b64u(await crypto.subtle.exportKey('pkcs8', p.privateKey)), pub: b64u(await crypto.subtle.exportKey('raw', p.publicKey)) };
+};
+beforeAll(async () => { [pair, other] = [await makePair(), await makePair()]; });
+
+const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', [`FS1_PUB_PLATFORM_${KID}`]: pair.pub });
+const token = (action, over = {}, key = pair.priv, now = Date.now() / 1000) => signServiceJwt({ iss: 'platform', kid: KID, aud: AUD, login: 'octo', action, why: 'person', ...over }, key, now);
+const call = (env, method, path, jwt, { body, headers = {} } = {}) => handle(new Request(`${AUD}${path}`, { method, headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }), env, { fetchImpl: async () => Response.json({ pods: [], connections: {} }) });
+const add = async (env, login = 'octo') => (await call(env, 'POST', '/api/projects', await token('project_create', { login }), { body: { repo: 'octo/hello' } })).json();
+
+describe('calls from the console', () => {
+  test('a person adds a project and finds it in the list', async () => {
+    const env = env0();
+    const made = await add(env);
+    expect(made.owner).toBe('octo');
+    const list = await (await call(env, 'GET', '/api/projects', await token('project_list'))).json();
+    expect(list.projects.map((p) => p.id)).toEqual([made.id]);
+  });
+  test('another person sees nothing of it and cannot deploy or stop it', async () => {
+    const env = env0();
+    const { id } = await add(env);
+    const list = await (await call(env, 'GET', '/api/projects', await token('project_list', { login: 'eve' }))).json();
+    expect(list.projects).toEqual([]);
+    expect((await call(env, 'POST', `/api/projects/${id}/deploy`, await token('project_deploy', { login: 'eve' }))).status).toBe(404);
+    expect((await call(env, 'POST', `/api/projects/${id}/stop`, await token('project_stop', { login: 'eve' }))).status).toBe(404);
+  });
+  test('a deploy reaches the same checks as on the page', async () => {
+    const env = env0();
+    const { id } = await add(env);
+    const res = await call(env, 'POST', `/api/projects/${id}/deploy`, await token('project_deploy'));
+    expect(res.status).toBe(409);
+    expect((await res.json()).needs).toBe('provider');
+  });
+  test('a token for a change works once', async () => {
+    const env = env0();
+    const jwt = await token('project_create');
+    expect((await call(env, 'POST', '/api/projects', jwt, { body: { repo: 'octo/hello' } })).status).toBe(201);
+    expect((await call(env, 'POST', '/api/projects', jwt, { body: { repo: 'octo/other' } })).status).toBe(401);
+  });
+});
+
+describe('what is refused', () => {
+  test('a token for another action, service, caller or key, an old one, and one from a browser page', async () => {
+    const env = env0();
+    const status = async (jwt, opts) => (await call(env, 'GET', '/api/projects', await jwt, opts)).status;
+    expect(await status(token('project_list'))).toBe(200);
+    expect(await status(token('deployment_read'))).toBe(401);
+    expect(await status(token('project_list', { aud: 'https://fleet.flisk.si' }))).toBe(401);
+    expect(await status(token('project_list', { iss: 'chat' }))).toBe(401);
+    expect(await status(token('project_list', { why: 'cleanup' }))).toBe(401);
+    expect(await status(token('project_list', {}, other.priv))).toBe(401);
+    expect(await status(token('project_list', {}, pair.priv, Date.now() / 1000 - 61))).toBe(401);
+    expect(await status(token('project_list'), { headers: { origin: 'https://evil.example' } })).toBe(401);
+  });
+  test('every route outside the list, even with a good cookie next to the token', async () => {
+    const env = env0();
+    const { id } = await add(env);
+    const cookie = (await sessionCookie(env, 'octo')).split(';')[0];
+    for (const [method, path] of [['DELETE', `/api/projects/${id}`], ['GET', `/api/projects/${id}/secrets`], ['PUT', `/api/projects/${id}/secrets`], ['GET', '/api/keys'], ['PUT', '/api/keys/sevalla'], ['GET', '/api/providers'], ['PUT', '/api/providers/upstash'], ['PUT', `/api/projects/${id}/short`], ['GET', '/api/requests'], ['GET', '/api/me']]) {
+      expect(actionOf(method, path)).toBeNull();
+      for (const action of CALLERS.platform.actions) {
+        const res = await call(env, method, path, await token(action), { headers: { cookie }, body: method === 'PUT' ? {} : undefined });
+        expect([method, path, res.status]).toEqual([method, path, 401]);
+      }
+    }
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM projects').first()).toEqual({ n: 1 });
+  });
+  test('without the public key nobody gets in', async () => {
+    const env = { ...env0(), [`FS1_PUB_PLATFORM_${KID}`]: undefined };
+    expect((await call(env, 'GET', '/api/projects', await token('project_list'))).status).toBe(401);
+  });
+});
+
+test('the key check answers 204 for a good key only, and its token opens nothing else', async () => {
+  const env = env0();
+  const check = (over, key) => token('check', { why: 'cleanup', login: 'flisk-rotator', ...over }, key);
+  expect((await call(env, 'GET', '/fs1/check', await check())).status).toBe(204);
+  expect((await call(env, 'GET', '/fs1/check', await check({}, other.priv))).status).toBe(401);
+  expect((await call(env, 'GET', '/fs1/check', await token('project_list'))).status).toBe(401);
+  expect((await handle(new Request(`${AUD}/fs1/check`), env)).status).toBe(401);
+  expect((await call(env, 'GET', '/api/projects', await check())).status).toBe(401);
+});
