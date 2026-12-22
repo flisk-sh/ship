@@ -9,7 +9,8 @@ Only maintainers and the GEL bot merge to `main` or push `claude/*` branches. Ot
 ## Conventions
 
 - `src/worker.js` only re-exports `src/index.js`; helpers for tests are exported from index.js.
-- All Fleet traffic goes through `fleetClient(env, login, fetchImpl)` in `src/fleet.js`. It signs every call with `FS1_KEY_<time>` for one login and one action (ADR 0027); the login comes only from an authenticated person. `src/service-token.js` is a copy from flisk-sh/connectors: never edit it here.
+- All Fleet traffic goes through `fleetClient(env, login, fetchImpl)` in `src/fleet.js`. It signs every call with `FS1_KEY_<time>` for one login and one action (ADR 0027); the login comes only from an authenticated person. `src/service-jwt.js` is a copy from flisk-sh/connectors: never edit it here.
+- Other Flisk services may call ship only for the actions in `src/service-callers.js` (ADR 0030).
 - Never put unvalidated input in a shell command. Repo names pass `parseRepo` (`src/validate.js`) and `deploy` checks them again.
 - `deploy()` takes injected `db`, `fleet`, `sleep`; it records every step in the deployment row and stops the pod on failure.
 - Tests: `bun:test`, no mock library. `test/d1.js` is D1 over bun:sqlite using the real `schema.sql`; `test/fleet-fake.js` is a recording fleet client.
