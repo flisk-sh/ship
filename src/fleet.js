@@ -1,6 +1,6 @@
 // ship's view of fleet.flisk.si, adapted from flisk-sh/chat src/fleet.js.
 // Every call is signed for one person and one action (a JWT, docs/adr/0027-sign-calls-to-fleet.md). The login only ever comes from an
-// authenticated person. Until flisk-sh/secrets has given ship a key, the shared FLEET_SERVICE_SECRET is used instead.
+// authenticated person. Until flisk-sh/secrets has given ship a key, fleet features answer "not set up" and no call is made.
 import { newestKey, signServiceJwt } from './service-jwt.js';
 
 const ROUTES = {
@@ -16,9 +16,11 @@ const ROUTES = {
   disconnect_provider: ['DELETE', '/v1/connections/{id}'],
 };
 
+const NOT_SET_UP = 'fleet is not set up on this copy of Ship yet';
+
 async function proof(env, base, login, action, why) {
   const key = newestKey(env);
-  if (!key) return { authorization: `Bearer ${env.FLEET_SERVICE_SECRET}`, 'x-on-behalf-of': login };
+  if (!key) return null;
   const token = await signServiceJwt({ iss: 'ship', kid: key.kid, aud: new URL(base).origin, login, action, why }, key.privateKey, Date.now() / 1000);
   return { authorization: `Bearer ${token}` };
 }
@@ -27,9 +29,11 @@ export function fleetClient(env, login, fetchImpl = fetch) {
   const base = (env.FLEET_URL || 'https://fleet.flisk.si').replace(/\/$/, '');
   const call = async (action, id, body, why = 'person') => {
     const [method, path] = ROUTES[action];
+    const proven = await proof(env, base, login, action, why);
+    if (!proven) return { status: 503, data: {}, error: NOT_SET_UP };
     const res = await fetchImpl(`${base}${path.replace('{id}', () => encodeURIComponent(id))}`, {
       method,
-      headers: { ...(await proof(env, base, login, action, why)), 'content-type': 'application/json', 'user-agent': 'flisk-ship' },
+      headers: { ...proven, 'content-type': 'application/json', 'user-agent': 'flisk-ship' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));

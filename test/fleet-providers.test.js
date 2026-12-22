@@ -4,6 +4,7 @@ import { TARGETS } from '../src/targets.js';
 import { handle } from '../src/index.js';
 import { sessionCookie } from '../src/session.js';
 import { fakeD1 } from './d1.js';
+import { keyEnv } from './fleet-key.js';
 
 // A Fleet that records calls and answers the connections given.
 function fakeFleet(connections = {}, { putStatus = 200 } = {}) {
@@ -17,7 +18,7 @@ function fakeFleet(connections = {}, { putStatus = 200 } = {}) {
   };
   return { calls, fetchImpl };
 }
-const env = () => ({ DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: 'AAAA', FLEET_SERVICE_SECRET: 's' });
+const env = () => ({ DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv });
 const call = async (e, fleet, method, path, body, login = 'octo') => {
   const cookie = (await sessionCookie(e, login)).split(';')[0];
   const res = await handle(new Request(`https://ship.test${path}`, { method, headers: { cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }), e, { fetchImpl: fleet.fetchImpl });
@@ -84,7 +85,7 @@ describe('a deploy asked for by the person', () => {
 
 describe('the providers screen', () => {
   test('lists connected first, never a key', async () => {
-    const r = await providerList({ FLEET_SERVICE_SECRET: 's' }, 'octo', fakeFleet({ e2b: { hint: 'abcd' } }).fetchImpl);
+    const r = await providerList({ ...keyEnv }, 'octo', fakeFleet({ e2b: { hint: 'abcd' } }).fetchImpl);
     expect(r.providers[0]).toMatchObject({ id: 'e2b', connected: true, hint: 'abcd', whyNot: null });
     expect(r.order).toEqual(['e2b']);
   });

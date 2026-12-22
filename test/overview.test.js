@@ -3,6 +3,7 @@ import { maxCost, projectList, stopAfterMinutes } from '../src/overview.js';
 import { TARGETS } from '../src/targets.js';
 import { DeployJob } from '../src/deploy-job.js';
 import { fakeD1 } from './d1.js';
+import { keyEnv } from './fleet-key.js';
 import { handle } from '../src/index.js';
 import { sessionCookie } from '../src/session.js';
 
@@ -15,7 +16,7 @@ function db({ isStatic = 0, status = 'live' } = {}) {
   return d;
 }
 const fleet = (pods, status = 200) => async () => new Response(JSON.stringify({ pods }), { status });
-const env = (d, over = {}) => ({ DB: d, FLEET_SERVICE_SECRET: 's', ...over });
+const env = (d, over = {}) => ({ DB: d, ...keyEnv, ...over });
 const row = (d) => d.raw.query("SELECT status, log FROM deployments WHERE id = 'd1'").get();
 
 describe('cost and pods', () => {
