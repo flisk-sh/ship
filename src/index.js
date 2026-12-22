@@ -7,9 +7,8 @@ import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
 import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
-import { verifyLoginToken } from './login-token.js';
 import { OWNS, claimRows, owns } from './people.js';
-import { COOKIE, LOGIN, STATE_COOKIE, clearCookie, readAccount, readSession, sessionCookie } from './session.js';
+import { auth, readAccount, readSession, siteOf } from './session.js';
 import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, keyHeldByAnother, saveSecrets, saveUserKey, secretNames } from './secrets.js';
 import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
@@ -45,7 +44,6 @@ const page = (html, status = 200) => new Response(html, {
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const ID = /^[0-9a-f]{16}$/;
 const tail = (log, n = 30) => String(log || '').split('\n').filter(Boolean).slice(-n).join('\n');
-const LOGIN_ORIGIN = 'https://login.flisk.si';
 
 export async function handle(request, env, opts = {}) {
   const url = new URL(request.url);
@@ -111,37 +109,21 @@ export async function handle(request, env, opts = {}) {
     headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=86400', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", ...SECURITY_HEADERS },
   });
 
-  // Sign-in: identity comes from login.flisk.si (the same GitHub app as chat). A state value ties the return to this browser.
+  // Sign-in: identity comes from login.flisk.si (the same GitHub app as chat), through the shared file flisk-session.js.
+  // ?switch=1 opens GitHub's own picker, and ?as=<name> suggests the account in it (flisk-sh/connectors ADR 0133).
   if (method === 'GET' && path === '/auth/start') {
-    if (!env.SESSION_SECRET || !env.LOGIN_PUBLIC_KEY) return page('<p>Sign-in is not set up on this copy of Ship yet.</p>', 503);
-    const state = newId() + newId();
-    const back = new URL('/auth/done', origin);
-    back.searchParams.set('s', state);
-    const start = new URL(`${env.LOGIN_ORIGIN || LOGIN_ORIGIN}/start`);
-    start.searchParams.set('return', back.href);
-    // Switch account: GitHub's own picker, with the name to suggest when a link asked for one (flisk-sh/connectors ADR 0133).
-    if (url.searchParams.get('switch') === '1') start.searchParams.set('prompt', 'select_account');
-    if (LOGIN.test(url.searchParams.get('as') || '')) start.searchParams.set('login_hint', url.searchParams.get('as'));
-    const headers = new Headers({ location: start.href });
-    headers.append('set-cookie', `${STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
-    return new Response(null, { status: 302, headers });
+    if (!auth.ready(env)) return page('<p>Sign-in is not set up on this copy of Ship yet.</p>', 503);
+    return auth.start(request, siteOf(env, request), { next: '/' });
   }
   if (method === 'GET' && path === '/auth/done') {
-    const cookie = /(?:^|;\s*)__Host-ship_state=([^;]+)/.exec(request.headers.get('cookie') || '')?.[1] || '';
-    const st = url.searchParams.get('s') || '';
-    const who = env.LOGIN_PUBLIC_KEY && st && st === cookie
-      ? await verifyLoginToken(url.searchParams.get('flisk_token'), env.LOGIN_PUBLIC_KEY, origin)
-      : null;
+    const { user: who } = auth.ready(env) ? await auth.done(request, siteOf(env, request)) : { user: null };
     if (!who) return page('<p>The sign-in link expired. <a href="/auth/start">Start again</a>.</p>', 400);
     await claimRows(env, who, opts);
-    const headers = new Headers({ location: '/' });
-    headers.append('set-cookie', await sessionCookie(env, who));
-    headers.append('set-cookie', clearCookie(STATE_COOKIE));
-    return new Response(null, { status: 303, headers });
+    return auth.finish(siteOf(env, request), who, '/');
   }
   if (method === 'POST' && path === '/auth/logout') {
     const headers = new Headers({ location: '/' });
-    headers.append('set-cookie', clearCookie(COOKIE));
+    headers.append('set-cookie', auth.signOut(siteOf(env, request)));
     return new Response(null, { status: 303, headers });
   }
   if (method === 'GET' && path === '/api/me') {

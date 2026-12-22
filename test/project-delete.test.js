@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 
 const SECRET = 'test-session-secret-0123456789abcdef';

@@ -12,7 +12,7 @@ Each card shows the pod's provider, price and cost so far, with Stop, Start and 
 
 Every merge to `main` deploys, database migrations included, and a daily run picks up Fleet's provider changes. Nothing is run by hand (ADR 0011).
 
-Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
+Sign-in is GitHub through login.flisk.si, with the shared `src/flisk-session.js` (cookies `__Host-flisk_ship` and `__Host-flisk_ship_state`, 7 days). A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
 
 ## Addresses
 

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { actionOf, CALLERS } from '../src/service-callers.js';
 import { signServiceJwt } from '../src/service-jwt.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 import { keyEnv } from './fleet-key.js';
 

@@ -43,7 +43,7 @@ export function newShip() {
     port: 0, hostname: '127.0.0.1',
     async fetch(req) {
       const url = new URL(req.url);
-      if (url.pathname === '/login/start') {
+      if (url.pathname === '/start') {
         asked.push(Object.fromEntries([...url.searchParams].filter(([k]) => k !== 'return')));
         const back = new URL(url.searchParams.get('return'));
         back.searchParams.set('flisk_token', await loginToken(back.origin, person));
@@ -54,7 +54,7 @@ export function newShip() {
     },
   });
   const origin = `http://127.0.0.1:${server.port}`;
-  Object.assign(env, { PUBLIC_ORIGIN: origin, LOGIN_ORIGIN: `${origin}/login`, FLEET_URL: origin });
+  Object.assign(env, { PUBLIC_ORIGIN: origin, LOGIN_ORIGIN: origin, FLEET_URL: origin });
   const deploys = () => env.DB.raw.query('SELECT status, url, log FROM deployments').all();
   return { origin, person, asked, db: env.DB.raw, pods, deploys, stop: () => server.stop(true) };
 }
