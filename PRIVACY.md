@@ -1,8 +1,6 @@
 # Privacy
 
-<!-- gel:privacy facts=8d2f3a28 -->
-
-This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows. Where GEL could not read a fact, the page says so.
+This page says what ship.flisk.si stores and who it talks to. It was started by GEL from what the code does, and the cookie and service lists below were checked against the code by hand. It is not legal advice.
 
 ## What is stored
 
@@ -25,11 +23,18 @@ In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRep
 
 ## Cookies
 
-GEL found no cookie names in the code it can read. This does not mean no cookie is set: a name built at run time is unread.
+| Name | What it holds |
+| --- | --- |
+| `__Host-flisk_ship` | A cookie that keeps you signed in for 30 days |
+| `__Host-flisk_ship_state` | A cookie that protects the sign-in while it happens, for 10 minutes |
 
 ## Other services
 
-GEL found nothing here in the code it can read.
+- login.flisk.si, to sign you in with GitHub.
+- GitHub, to read a public repository and public account details such as a login name.
+- Cloudflare DNS (cloudflare-dns.com), to check whether a short name is free.
+- The place that runs your app: Sevalla with your own key, or a sandbox provider from the list in the app (such as Upstash Box, E2B, Daytona or Morph).
+- fleet.flisk.si, for sandboxes that Flisk starts for you.
 
 ## Signing in
 
@@ -37,7 +42,7 @@ Sign-in goes through login.flisk.si (GitHub).
 
 ## What is public
 
-GEL found nothing here in the code it can read.
+The link of an app you deploy is public: anyone who has it can open the app. Secrets you save are stored encrypted and are not shown on that link.
 
 ## Contact
 
