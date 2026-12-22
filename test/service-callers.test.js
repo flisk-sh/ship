@@ -16,12 +16,12 @@ const makePair = async () => {
 };
 beforeAll(async () => { [pair, other] = [await makePair(), await makePair()]; });
 
-const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', [`FS1_PUB_CONSOLE_${KID}`]: pair.pub });
-const token = (action, over = {}, key = pair.priv, now = Date.now() / 1000) => signServiceJwt({ iss: 'console', kid: KID, aud: AUD, login: 'octo', action, why: 'person', ...over }, key, now);
+const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', [`FS1_PUB_PLATFORM_${KID}`]: pair.pub });
+const token = (action, over = {}, key = pair.priv, now = Date.now() / 1000) => signServiceJwt({ iss: 'platform', kid: KID, aud: AUD, login: 'octo', action, why: 'person', ...over }, key, now);
 const call = (env, method, path, jwt, { body, headers = {} } = {}) => handle(new Request(`${AUD}${path}`, { method, headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }), env, { fetchImpl: async () => Response.json({ pods: [], connections: {} }) });
 const add = async (env, login = 'octo') => (await call(env, 'POST', '/api/projects', await token('project_create', { login }), { body: { repo: 'octo/hello' } })).json();
 
-describe('calls from the console', () => {
+describe('calls from the platform', () => {
   test('a person adds a project and finds it in the list', async () => {
     const env = env0();
     const made = await add(env);
@@ -71,7 +71,7 @@ describe('what is refused', () => {
     const cookie = (await sessionCookie(env, 'octo')).split(';')[0];
     for (const [method, path] of [['DELETE', `/api/projects/${id}`], ['GET', `/api/projects/${id}/secrets`], ['PUT', `/api/projects/${id}/secrets`], ['GET', '/api/keys'], ['PUT', '/api/keys/sevalla'], ['GET', '/api/providers'], ['PUT', '/api/providers/upstash'], ['PUT', `/api/projects/${id}/short`], ['GET', '/api/requests'], ['GET', '/api/me']]) {
       expect(actionOf(method, path)).toBeNull();
-      for (const action of CALLERS.console.actions) {
+      for (const action of CALLERS.platform.actions) {
         const res = await call(env, method, path, await token(action), { headers: { cookie }, body: method === 'PUT' ? {} : undefined });
         expect([method, path, res.status]).toEqual([method, path, 401]);
       }
@@ -79,7 +79,7 @@ describe('what is refused', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM projects').first()).toEqual({ n: 1 });
   });
   test('without the public key nobody gets in', async () => {
-    const env = { ...env0(), [`FS1_PUB_CONSOLE_${KID}`]: undefined };
+    const env = { ...env0(), [`FS1_PUB_PLATFORM_${KID}`]: undefined };
     expect((await call(env, 'GET', '/api/projects', await token('project_list'))).status).toBe(401);
   });
 });
