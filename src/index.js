@@ -2,7 +2,7 @@ import { parseRepo } from './validate.js';
 import { ICON_SVG } from './icon.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
-import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, releaseProject, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
+import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
 import { OG_PNG } from './og.generated.js';
@@ -22,6 +22,7 @@ import { deployError, deployStep } from './deploy-steps.js';
 import { startJob, wakeOnVisit } from './wake.js';
 import { startWatch } from './watch.js';
 import { fleetClient } from './fleet.js';
+import { deleteProjectRows, personRoute } from './person.js';
 import { checkKey, serviceCall } from './service-callers.js';
 
 const SECURITY_HEADERS = {
@@ -72,6 +73,9 @@ export async function handle(request, env, opts = {}) {
   // Another Flisk service calling for a person (ADR 0030). A token opens only the routes in service-callers.js; it is refused on
   // every other one, also when a cookie comes with it.
   if (method === 'GET' && path === '/fs1/check') return new Response(null, { status: (await checkKey(env, request)) ? 204 : 401 });
+  // account.flisk.si, for a person who downloads or deletes their data (ADR 0033). It has a caller list of its own.
+  const personAnswer = await personRoute(env, request, opts);
+  if (personAnswer) return personAnswer;
   const service = await serviceCall(env, request, path);
   if (service?.refused) {
     console.log(JSON.stringify({ service_refused: service.refused, path }));
@@ -307,11 +311,7 @@ export async function handle(request, env, opts = {}) {
     // What the project runs on goes first (pods, or the app on the owner's Sevalla account); if that fails, it is kept.
     const left = await targetOf(project).remove(env, project, login, opts);
     if (left) return json({ error: left.error }, left.status);
-    await env.DB.prepare('DELETE FROM site_files WHERE deployment_id IN (SELECT id FROM deployments WHERE project_id = ?)').bind(project.id).run();
-    await env.DB.prepare('DELETE FROM deployments WHERE project_id = ?').bind(project.id).run();
-    await env.DB.prepare('DELETE FROM project_secrets WHERE project_id = ?').bind(project.id).run();
-    await releaseProject(env.DB, project.id);
-    await env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(project.id).run();
+    await deleteProjectRows(env.DB, project.id);
     return new Response(null, { status: 204 });
   }
 
