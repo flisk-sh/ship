@@ -25,6 +25,16 @@ describe('cost and pods', () => {
     expect(maxCost(pod({ pricePerHour: null }), NOW)).toBeNull();
   });
 
+  test('a pod its provider ended costs nothing after Fleet noticed; one that may still run keeps counting', async () => {
+    const gone = pod({ status: 'gone', gone: '2026-01-01T00:30:00Z' });
+    expect(maxCost(gone, NOW)).toBeCloseTo(0.05);
+    expect(maxCost(gone, NOW + 86400000)).toBeCloseTo(0.05);
+    expect(maxCost(pod({ status: 'likely-stopped', gone: null }), NOW)).toBeCloseTo(0.1);
+    const r = await projectList(env(db()), 'octo', { fetchImpl: fleet([gone]), now: NOW + 86400000 });
+    expect(r.projects[0].maxCost).toBeCloseTo(0.05);
+    expect(r.projects[0].pod.maxCost).toBeCloseTo(0.05);
+  });
+
   test('a project shows its pod, what it cost and when it stops by itself', async () => {
     const r = await projectList(env(db()), 'octo', { fetchImpl: fleet([pod()]), now: NOW });
     const [p] = r.projects;
