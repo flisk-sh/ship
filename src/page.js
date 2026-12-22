@@ -198,6 +198,7 @@ live</pre></section>
     <div class="tabbody" id="body"></div>
   </aside>
 </div>
+<footer class="muted" style="font-size:12px;padding:8px 14px;text-align:center"><a href="/privacy">Privacy</a> · <a href="https://flisk.si/terms/">Terms</a></footer>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
