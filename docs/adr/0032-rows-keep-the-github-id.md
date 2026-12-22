@@ -16,7 +16,7 @@ Ship knew a person only by GitHub login name. A login can pass to someone else, 
 - A marked row is not found for anyone, in lists, keys, names and service calls too. Nothing wakes or redeploys a marked project. A row with an id that is not the signed-in person's is also not found. A row not looked up yet is matched by login, as before.
 - A saved key with another id or the mark is never replaced or removed: ship may still need it to delete a running Sevalla app. The new holder is told to ask Flisk.
 - Old rows are also filled once by the Worker: a few logins at a time, on the alarm that already watches repositories. A login GitHub does not know leaves its rows empty. `id_lookups` remembers what was asked. The log names nobody.
-- Service calls (ADR 0030) carry only the login, so they are matched by login until flisk-sh/connectors adds the id to its tokens.
+- Service calls (ADR 0030) are matched by login. flisk-sh/connectors now has an optional id claim in its tokens; Ship does not read it yet.
 
 ## Alternatives
 
