@@ -1,6 +1,7 @@
 // App secrets: environment values a project needs at run time (an API key, an auth secret).
 // They are sealed with AES-GCM under SECRETS_KEY (a Worker secret) before they reach D1, so the database
 // alone never shows them. Only their names are ever returned by the API or written to a deployment log.
+import { OWNS, owns } from './people.js';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 export const NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
@@ -84,25 +85,25 @@ export const checkUserKey = (value) =>
 // refuses while a deploy for that provider is queued or running (it may be creating an app with the old key) or when an
 // app appeared that `verifiedApps` does not list. So the saved key always reaches every app ship must later delete.
 // Returns true when saved.
-export async function saveUserKey(env, login, provider, value, { verifiedApps = [], now = new Date().toISOString() } = {}) {
-  const res = await env.DB.prepare(`INSERT INTO user_keys (user_login, provider, key_enc, updated_at)
-    SELECT ?, ?, ?, ?
+export async function saveUserKey(env, login, provider, value, { id = null, verifiedApps = [], now = new Date().toISOString() } = {}) {
+  const res = await env.DB.prepare(`INSERT INTO user_keys (user_login, user_id, provider, key_enc, updated_at)
+    SELECT ?, ?, ?, ?, ?
     WHERE NOT EXISTS (SELECT 1 FROM deployments d JOIN projects p ON p.id = d.project_id
-        WHERE p.user_login = ? AND p.target = ? AND d.status IN ('queued', 'running'))
-      AND NOT EXISTS (SELECT 1 FROM projects WHERE user_login = ? AND sevalla_app_id IS NOT NULL
+        WHERE p.user_login = ? AND ${owns('p.')} AND p.target = ? AND d.status IN ('queued', 'running'))
+      AND NOT EXISTS (SELECT 1 FROM projects WHERE user_login = ? AND ${OWNS} AND sevalla_app_id IS NOT NULL
         AND sevalla_app_id NOT IN (SELECT value FROM json_each(?)))
-    ON CONFLICT(user_login, provider) DO UPDATE SET key_enc = excluded.key_enc, updated_at = excluded.updated_at`)
-    .bind(login, provider, await seal(env, userScope(login), provider, value), now, login, provider, login, JSON.stringify(verifiedApps)).run();
+    ON CONFLICT(user_login, provider) DO UPDATE SET user_id = excluded.user_id, key_enc = excluded.key_enc, updated_at = excluded.updated_at`)
+    .bind(login, id, provider, await seal(env, userScope(login), provider, value), now, login, id, id, provider, login, id, id, JSON.stringify(verifiedApps)).run();
   return (res?.meta?.changes ?? 0) > 0;
 }
 
-export async function hasUserKey(db, login, provider) {
-  return !!(await db.prepare('SELECT 1 AS ok FROM user_keys WHERE user_login = ? AND provider = ?').bind(login, provider).first());
+export async function hasUserKey(db, login, provider, id = null) {
+  return !!(await db.prepare('SELECT 1 AS ok FROM user_keys WHERE user_login = ? AND provider = ? AND ' + OWNS).bind(login, provider, id, id).first());
 }
 
 // The opened key, or null when none is saved.
-export async function loadUserKey(env, login, provider) {
-  const row = await env.DB.prepare('SELECT key_enc FROM user_keys WHERE user_login = ? AND provider = ?').bind(login, provider).first();
+export async function loadUserKey(env, login, provider, id = null) {
+  const row = await env.DB.prepare('SELECT key_enc FROM user_keys WHERE user_login = ? AND provider = ? AND ' + OWNS).bind(login, provider, id, id).first();
   return row ? open(env, userScope(login), provider, row.key_enc) : null;
 }
 

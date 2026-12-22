@@ -1,5 +1,6 @@
 // Who holds which short name (table short_names). A person asks, an approver decides (ADR 0022). A name that was in use is
 // held for its person for 30 days, and after a change it sends visitors to the new one (ADR 0026).
+import { OWNS } from './people.js';
 import { HELD, checkName, isFliskSite, nameWithLogin, plainName, shortDomainOf, suggestNames } from './short-name.js';
 import { fliskRepos, fliskUses } from './flisk-names.js';
 import { domainOf } from './domain.js';
@@ -40,7 +41,7 @@ export async function resolveShort(db, name, now = Date.now()) {
 }
 
 const current = (db, projectId) => db.prepare("SELECT id, name, until, reason FROM short_names WHERE project_id = ? AND state = 'approved'").bind(projectId).first();
-const holder = (db, name) => db.prepare(`SELECT id, name, project_id, user_login, state, reclaim FROM short_names WHERE name = ? AND state IN ${HELD}`).bind(name).first();
+const holder = (db, name) => db.prepare(`SELECT id, name, project_id, user_login, user_id, state, reclaim FROM short_names WHERE name = ? AND state IN ${HELD}`).bind(name).first();
 
 // What the Share tab shows for one project.
 export async function shortInfo(db, project, login, now = Date.now()) {
@@ -87,15 +88,18 @@ export async function askName(env, project, login, name, opts = {}, now = Date.n
   const has = await holder(db, name), have = await current(db, project.id);
   if (has?.project_id === project.id && has.state === 'approved') return { state: 'approved' };
   if (has?.project_id === project.id && has.state === 'waiting') return { state: 'waiting' };
-  const mine = has?.state === 'old' && has.user_login === login && has.reclaim === 1;
+  // The same login under another GitHub id is another person.
+  const id = opts.id ?? null;
+  const theirs = !!has && has.user_login === login && (id === null || has.user_id === null || has.user_id === id);
+  const mine = theirs && has.state === 'old' && has.reclaim === 1;
   if (has && !mine) {
-    const other = has.user_login === login && has.state !== 'blocked' && has.project_id !== project.id
+    const other = theirs && has.state !== 'blocked' && has.project_id !== project.id
       && await db.prepare('SELECT owner, repo FROM projects WHERE id = ?').bind(has.project_id).first();
     return no(409, other ? `Your project ${other.owner}/${other.repo} already uses or asked for ${name}.` : `${name} is taken.`);
   }
 
   const counts = await db.prepare(`SELECT COUNT(DISTINCT project_id) AS names, COALESCE(SUM(state = 'waiting'), 0) AS waiting FROM short_names
-    WHERE user_login = ? AND project_id <> ? AND state IN ('waiting', 'approved')`).bind(login, project.id).first();
+    WHERE user_login = ? AND ${OWNS} AND project_id <> ? AND state IN ('waiting', 'approved')`).bind(login, id, id, project.id).first();
   if (counts.names >= NAMES_PER_PERSON) return { status: 409, error: `You already have ${NAMES_PER_PERSON} short names. Remove one first.`, suggestions: [] };
 
   const uses = await fliskUses(env, name, opts.fetchImpl);
@@ -108,18 +112,18 @@ export async function askName(env, project, login, name, opts = {}, now = Date.n
   // Flisk is taking this project's name back: the offered replacement needs no new approval (ADR 0025).
   const offered = !!have?.until && name === nameWithLogin(have.name, login);
   if (!offered && counts.waiting >= WAITING_PER_PERSON) return { status: 409, error: `You already have ${WAITING_PER_PERSON} requests waiting.`, suggestions: [] };
-  const id = newId();
+  const requestId = newId();
   try {
     await db.batch([
       db.prepare("UPDATE short_names SET state = 'ended' WHERE project_id = ? AND state = 'waiting'").bind(project.id),
-      db.prepare("INSERT INTO short_names (id, name, project_id, user_login, state, asked_at) VALUES (?, ?, ?, ?, 'waiting', ?)").bind(id, name, project.id, login, iso(now)),
+      db.prepare("INSERT INTO short_names (id, name, project_id, user_login, user_id, state, asked_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)").bind(requestId, name, project.id, login, id, iso(now)),
     ]);
   } catch (e) {
     // The unique index decides between two people asking at the same moment.
     if (/unique/i.test(String(e?.message))) return no(409, `${name} is taken.`);
     throw e;
   }
-  if (offered && await grant(db, id, project.id, 'waiting', 'ship', now)) return { state: 'approved' };
+  if (offered && await grant(db, requestId, project.id, 'waiting', 'ship', now)) return { state: 'approved' };
   return { state: 'waiting' };
 }
 
