@@ -27,6 +27,9 @@ describe('the page', () => {
     // Anything else goes to the server as typed, which refuses it.
     expect(repoName('https://example.com/octo/shop')).toBe('https://example.com/octo/shop');
   });
+  test('nothing on the page is only promised', () => {
+    expect(PAGE).not.toContain('Coming soon');
+  });
   test('a repo typed before sign-in is kept', () => {
     expect(PAGE).toContain("keepRepo($('repo').value); location.href = '/auth/start'");
   });

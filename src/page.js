@@ -1,8 +1,7 @@
 // Signed out, <body class="out"> shows the start page (what Ship is, how it works, the limits) around the same form;
 // the server drops the class for a signed-in person, so neither sees the other's page flash by.
 // The Ship page: a dark project canvas in the style of Railway's demo. One service card per deployed repo,
-// a status pill on each, and a side panel with logs and the public link. Database and add-service are shown
-// as "coming soon" until they exist.
+// a status pill on each, and a side panel with the deploy's steps, its log and the public link.
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ship: paste a GitHub repo, get a live link</title>
 <meta name="description" content="Ship builds a public GitHub repo and puts it online with its own link. It runs on your own free provider account.">
@@ -48,8 +47,6 @@ select{min-height:40px;min-width:0}
 .grid{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
 .node{width:300px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer;min-width:0}
 .node:hover,.node.on{border-color:var(--accent)}
-.node.soon{border-style:dashed;cursor:default;color:var(--muted);background:transparent}
-.node.soon:hover{border-color:var(--line)}
 .node:focus-visible,.proj:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .node h3{margin:0 0 4px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;word-break:break-all}
 .dom{color:var(--muted);font-size:12.5px;word-break:break-all;min-height:18px}
@@ -81,6 +78,22 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .prov.first{border-color:var(--accent)}.prov ol{margin:8px 0;padding-left:20px}#providers summary{cursor:pointer;min-height:40px;line-height:40px}
 .ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
+/* One deploy: its steps while it runs, then the link or what went wrong. */
+.run h2{font-size:20px;letter-spacing:-.01em;margin:4px 0 4px;overflow-wrap:anywhere}.run>p{margin:0 0 14px;overflow-wrap:anywhere}
+.steps{list-style:none;margin:16px 0;padding:0}
+.steps li{display:flex;align-items:center;gap:12px;min-height:40px;color:var(--muted)}
+.steps i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:700 12px/1 system-ui,sans-serif}
+.steps .ok,.steps .now,.steps .bad{color:var(--fg)}
+.steps .ok i{background:var(--ok);border-color:var(--ok);color:#06281a}.steps .bad i{background:var(--bad);border-color:var(--bad);color:#2b0606}
+.steps .now i{border-color:var(--warn);border-right-color:transparent;animation:turn 1s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+.won{width:44px;height:44px;border-radius:50%;background:var(--ok);color:#06281a;display:grid;place-items:center;font-size:24px;font-weight:700;margin:6px 0 12px;animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.visit{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:8px;background:var(--btn);color:#fff;font-weight:600;font-size:16px;text-decoration:none;margin-bottom:8px}
+.wide{width:100%;margin-bottom:8px}
+.run details{margin-top:14px}.run summary{cursor:pointer;min-height:40px;line-height:40px;color:var(--muted)}
+.run .why{border:1px solid var(--bad);border-radius:8px;padding:10px 12px;margin:0 0 12px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){.steps i,.won,.dot{animation:none!important}}
 /* The start page, for people who are not signed in. */
 .start{display:none}
 .out .start{display:block}
@@ -168,7 +181,7 @@ live</pre></section>
   </main>
   <aside class="side" id="side">
     <div class="tabs">
-      <button class="tab on" data-tab="logs">Logs</button>
+      <button class="tab on" data-tab="logs">Deploy</button>
       <button class="tab" data-tab="details">Details</button>
       <button class="tab" data-tab="share">Share</button>
       <button class="tab" data-tab="secrets">Secrets</button>
@@ -212,14 +225,17 @@ async function refresh() {
   const r = await fetch('/api/projects').then((x) => (x.ok ? x.json() : null), () => null);
   if (!r || !r.projects) return;
   stopAfter = r.stopAfterMinutes;
+  const was = current && { ...current };
   const old = new Map(projects.map((p) => [p.id, p]));
   projects = r.projects.filter((p) => p.status).map((p) => {
     // The same object is kept, because a running deploy poll is updating it.
     return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.shortDomain || p.domain || p.url, long: p.domain || p.url, direct: p.url });
   });
+  const looks = (p) => p && p.status + !!p.sleeping, before = looks(was);
   if (current) current = projects.find((p) => p.id === current.id) || null;
   save(); renderTotal(); renderProjects(); renderGrid();
-  if (tab === 'details') renderSide();
+  // Drawn again only when it changed, so a button there keeps its focus.
+  if (tab === 'details' || (tab === 'logs' && looks(current) !== before)) renderSide();
   projects.filter((p) => !done(p.status)).forEach(poll);
 }
 function renderTotal() {
@@ -227,6 +243,9 @@ function renderTotal() {
   const cost = projects.reduce((n, p) => n + (p.maxCost || 0), 0);
   $('total').textContent = up + (up === 1 ? ' pod' : ' pods') + ' running, at most ' + money(cost) + ' so far';
 }
+
+// A new deploy starts from nothing: the steps and the error of the last one go.
+function newRun(p) { Object.assign(p, { status: 'queued', log: '', step: 0, reason: null, startedAt: new Date().toISOString(), sleeping: false }); save(); }
 
 async function act(p, what) {
   if (what === 'delete' && !confirm('Delete ' + p.repo + '? Its pod is stopped, its logs are removed, and these links stop: ' + ([...new Set([p.shortDomain, p.long, p.url])].filter(Boolean).join(', ') || 'none') + '.')) return;
@@ -238,7 +257,7 @@ async function act(p, what) {
       if (d.data.needs === 'provider') { providerData = null; return askProvider(() => act(p, 'deploy'), d.data.error); }
       return msg(d.data.error || 'Deploy did not start.');
     }
-    p.deployId = d.data.id; p.status = 'queued'; p.log = ''; save(); renderGrid(); return poll(p);
+    p.deployId = d.data.id; newRun(p); tab = 'logs'; return openProject(p.id);
   }
   const url = '/api/projects/' + p.id + (what === 'stop' ? '/stop' : '');
   const res = await fetch(url, { method: what === 'stop' ? 'POST' : 'DELETE' }).catch(() => null);
@@ -403,17 +422,50 @@ function bindOpen(el) {
 
 function nodeHtml(p) {
   const st = p.status || 'queued';
-  const label = { queued: 'Queued', running: 'Building', live: 'Live', failed: 'Failed', stopped: 'Stopped', replaced: 'Replaced' }[st] || st;
+  const label = { queued: 'Queued', running: STEPS[p.step || 0][1], live: 'Live', failed: 'Failed', stopped: 'Stopped', replaced: 'Replaced' }[st] || st;
   const shown = p.sleeping ? 'Sleeping' : label;
   const dom = p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:\\/\\//, '')) + '</a>' : '<span class="muted">' + (st === 'failed' ? 'No link' : 'Link appears when live') + '</span>';
   return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + shown + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + actions(p) + '</div>';
 }
 
 function renderGrid() {
-  const soon = '<div class="node soon"><h3>Database</h3><div class="dom">Coming soon</div></div><div class="node soon"><h3>Add service</h3><div class="dom">Coming soon</div></div>';
   const cards = projects.map((p) => (p.status ? nodeHtml(p) : '')).join('');
-  $('grid').innerHTML = (cards ? cards : '<div class="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live. Public repos only.</div>') + (cards ? soon : '');
+  $('grid').innerHTML = cards || '<div class="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live. Public repos only.</div>';
   $('grid').querySelectorAll('.node[data-id]').forEach((el) => { bindOpen(el); bindActs(el, projects.find((p) => p.id === el.dataset.id)); });
+}
+
+// A deploy in people's words: what is done, what runs now, and what went wrong where. The server says which step.
+const STEPS = [['Start a machine', 'Starting'], ['Get the code', 'Getting code'], ['Build', 'Building'], ['Go online', 'Going online']];
+let logOpen = false;
+const since = (at) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
+function stepsHtml(p) {
+  const at = p.step || 0;
+  return '<ol class="steps">' + STEPS.map(([name], i) => {
+    const st = i < at ? 'ok' : i > at ? '' : p.status === 'failed' ? 'bad' : 'now';
+    return '<li class="' + st + '"><i aria-hidden="true">' + ({ ok: '✓', bad: '!' }[st] || '') + '</i><span>' + name + ({ ok: '', bad: ': failed here', now: '...' }[st] || '') + '</span></li>';
+  }).join('') + '</ol>';
+}
+function renderRun(p) {
+  const link = p.url ? '<p><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:[/][/]/, '')) + '</a></p>' : '';
+  const open = (label) => (p.url ? '<a class="visit" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + label + '</a><button type="button" class="ghost wide" id="copy">Copy link</button>' : '');
+  let h;
+  if (p.sleeping) h = '<h2>' + esc(p.repo) + ' is asleep</h2><p class="muted">It costs nothing now. The next visit wakes it, which takes a few minutes.</p>' + open('Wake it');
+  else if (p.status === 'live') {
+    const stays = p.static || p.target === 'sevalla' ? 'It stays online.' : stopAfter ? 'It goes to sleep after ' + stopAfter + ' minutes. The next visit wakes it.' : '';
+    h = '<div class="won" aria-hidden="true">✓</div><h2>' + esc(p.repo) + ' is live</h2>' + link + open('Open your site') + '<p class="muted">Anyone with the link can open it. ' + stays + '</p>';
+  } else if (p.status === 'failed') {
+    h = '<h2>The deploy failed</h2>' + stepsHtml(p) + (p.reason ? '<p class="why">' + esc(p.reason) + '</p>' : '') + '<button type="button" class="wide" data-act="deploy">Try again</button>';
+  } else if (p.status === 'stopped' || p.status === 'replaced') {
+    h = '<h2>' + esc(p.repo) + ' is stopped</h2><p class="muted">Its link does not work now.</p><button type="button" class="wide" data-act="deploy">Start it</button>';
+  } else h = '<h2>Putting ' + esc(p.repo) + ' online</h2><p class="muted">' + (p.startedAt ? since(p.startedAt) + ' so far. ' : '') + 'You can close this page; the deploy goes on.</p>' + stepsHtml(p);
+  $('body').innerHTML = '<div class="run">' + h + '<details' + (logOpen ? ' open' : '') + '><summary>Full log</summary><pre>' + esc(p.log || 'No log yet.') + '</pre></details></div>';
+  $('body').querySelector('details').ontoggle = (e) => { logOpen = e.target.open; };
+  bindActs($('body'), p);
+  if ($('copy')) $('copy').onclick = async () => {
+    const ok = await navigator.clipboard.writeText(p.url).then(() => true, () => false);
+    $('copy').textContent = ok ? 'Copied' : 'Could not copy. Select the link instead.';
+    setTimeout(() => { if ($('copy')) $('copy').textContent = 'Copy link'; }, 2500);
+  };
 }
 
 function renderSide() {
@@ -421,7 +473,7 @@ function renderSide() {
   $('side').classList.add('open');
   document.querySelectorAll('.tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (tab === 'logs') {
-    $('body').innerHTML = '<pre>' + esc(current.log || 'No log yet.') + '</pre>';
+    renderRun(current);
   } else if (tab === 'details') {
     renderDetails(current);
   } else if (tab === 'secrets') {
@@ -553,8 +605,8 @@ async function renderSecrets(p) {
     $('redeploy').disabled = true;
     const d = await post('/api/projects/' + p.id + '/deploy');
     if (!d.ok) { $('redeploy').disabled = false; if (d.data.needs === 'provider') { providerData = null; askProvider(() => act(p, 'deploy'), d.data.error); } return say(d.data.error || 'Deploy did not start.'); }
-    p.deployId = d.data.id; p.status = 'queued'; p.log = '';
-    save(); tab = 'logs'; renderGrid(); renderSide(); poll(p);
+    p.deployId = d.data.id; newRun(p);
+    tab = 'logs'; openProject(p.id);
   };
 }
 
@@ -565,7 +617,7 @@ function openProject(id) {
   $('crumb').textContent = p.repo;
   renderProjects(); renderGrid(); renderSide();
   // A project made in another browser has no log here yet, so it is read once.
-  if (p.deployId && (!done(p.status) || !p.log)) poll(p);
+  if (p.deployId && (!done(p.status) || !p.log || p.step === undefined)) poll(p);
 }
 
 // Starts following one deploy; a second call for the same project does not start another loop.
@@ -576,8 +628,14 @@ function poll(p) {
 }
 
 // Quick for the first minute, then slower, and rare in a hidden tab or when Ship does not answer.
+// The check each running deploy waits for, so coming back to the tab can do it at once.
+const nextCheck = new Map();
 async function check(p, since) {
-  const again = (failed) => setTimeout(() => check(p, since), document.hidden || failed ? 20000 : Date.now() - since < 60000 ? 3000 : 8000);
+  const again = (failed) => {
+    const run = () => { clearTimeout(timer); nextCheck.delete(p.id); check(p, since); };
+    const timer = setTimeout(run, document.hidden || failed ? 20000 : Date.now() - since < 60000 ? 3000 : 8000);
+    nextCheck.set(p.id, run);
+  };
   const res = await fetch('/api/deployments/' + p.deployId).catch(() => null);
   if (!res) { msg('Lost the connection. Retrying...'); again(true); return; }
   // A server error is not a missing deploy: keep following it (only 401 and 404 mean access).
@@ -585,10 +643,10 @@ async function check(p, since) {
   const r = await res.json().catch(() => ({ error: 'unreadable answer' }));
   // Not signed in (or not this person's deploy): say so, instead of leaving the card at Queued with no message.
   if (r.error) { watching.delete(p.id); return msg(res.status === 401 ? 'Sign in again to see this deploy.' : 'This deploy is not on your account.'); }
-  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.target = r.target || p.target; p.direct = r.url || p.direct;
+  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.step = r.step; p.reason = r.reason; p.static = r.static; p.startedAt = r.startedAt; p.target = r.target || p.target; p.direct = r.url || p.direct;
   save(); renderGrid(); if (current && current.id === p.id) { current = p; if (tab !== 'share' || done(r.status)) renderSide(); }
-  if (!done(r.status)) again();
-  else { watching.delete(p.id); msg(r.status === 'live' ? 'Live.' : r.status === 'failed' ? 'Deploy failed. See the logs.' : ''); refresh(); }
+  if (!done(r.status)) { msg(STEPS[r.step || 0][1] + '...'); again(); }
+  else { watching.delete(p.id); msg(r.status === 'live' ? p.repo + ' is live.' : r.status === 'failed' ? 'The deploy of ' + p.repo + ' failed.' : ''); refresh(); }
 }
 
 // A Deploy to Flisk Ship button links here with ?repo=owner/name. The repo is kept for this tab across the GitHub
@@ -640,6 +698,7 @@ async function keepFresh() {
   setTimeout(keepFresh, 15000);
 }
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) [...nextCheck.values()].forEach((run) => run());
   if (!document.hidden && asked && Date.now() - asked >= 60000) { asked = Date.now(); refresh(); }
 });
 
@@ -686,7 +745,7 @@ async function deployRepo() {
     if (created.status === 401) return askSignIn();
     return msg(created.data.error || 'Could not create the project.');
   }
-  const p = { id: created.data.id, repo: created.data.owner + '/' + created.data.repo, target: created.data.target, status: 'queued', log: '' };
+  const p = { id: created.data.id, repo: created.data.owner + '/' + created.data.repo, target: created.data.target, status: 'queued', log: '', step: 0, startedAt: new Date().toISOString() };
   msg('Starting deploy...');
   const d = await post('/api/projects/' + p.id + '/deploy');
   $('go').disabled = false;
@@ -700,8 +759,8 @@ async function deployRepo() {
   try { sessionStorage.removeItem(PENDING); } catch {}
   // An already known repo keeps its one card.
   projects = [p, ...projects.filter((x) => x.id !== p.id)]; save(); $('repo').value = '';
+  tab = 'logs';
   openProject(p.id);
-  poll(p);
 }
 
 // Sevalla: the note is always shown with it; the key field only until a key is saved for this account.

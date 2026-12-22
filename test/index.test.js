@@ -94,6 +94,19 @@ describe('routes', () => {
     const dep = await (await handle(req(`/api/deployments/${(await d.json()).id}`, null, { cookie }), env, {})).json();
     expect(dep).toMatchObject({ status: 'live', url: 'https://app-3000.example.test' });
     expect(dep.log).toContain('live at');
+    expect(dep).toMatchObject({ step: 3, reason: null, static: false });
+    expect(Date.parse(dep.startedAt)).toBeGreaterThan(0);
+  });
+
+  test('a failed deploy says why in its own field; error means the request itself failed', async () => {
+    const env = env0();
+    const cookie = await cookieFor('octo', env);
+    const { id } = await (await handle(req('/api/projects', { repo: 'octo/hello' }, { cookie }), env, {})).json();
+    const dep = (await (await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {}, fetchImpl })).json()).id;
+    env.DB.raw.run("UPDATE deployments SET status = 'failed', log = 'clone octo/hello\nerror: no start script\n' WHERE id = ?", [dep]);
+    const got = await (await handle(req(`/api/deployments/${dep}`, null, { cookie }), env, {})).json();
+    expect(got).toMatchObject({ status: 'failed', step: 1, reason: 'no start script' });
+    expect(got.error).toBeUndefined();
   });
 
   test('another signed-in person cannot deploy or read the project', async () => {
