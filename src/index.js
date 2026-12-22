@@ -86,9 +86,9 @@ export async function handle(request, env, opts = {}) {
       return json({ error: opened ? `You switched to ${mine.login} in another tab. Reload this page to go on.` : 'This page is out of date. Reload it to go on.', needs: 'reload' }, 409);
     }
   }
-  // The GitHub id of the signed-in person. A service call carries only the login (ADR 0032), so its id is null: rows are then
-  // matched by login as before.
-  const account = service ? { login: service.login, id: null } : await readAccount(env, request);
+  // The GitHub id of the signed-in person. A service call may come without it (ADR 0032): the id is then null, and rows are
+  // matched by login.
+  const account = service ? { login: service.login, id: service.id } : await readAccount(env, request);
   const myId = account?.id ?? null;
   const person = async () => account?.login ?? null;
 

@@ -43,7 +43,8 @@ async function firstUse(db, { jti, exp }, now) {
   return res.meta.changes === 1;
 }
 
-// null when the request carries no service token. Else {login}, the person it is for, or {refused: reason}.
+// null when the request carries no service token. Else {login, id}, the person it is for (id is their GitHub id, or null when the
+// caller did not send it), or {refused: reason}.
 export async function serviceCall(env, request, path, now = seconds()) {
   try {
     const jwt = serviceJwtOf(request);
@@ -51,7 +52,7 @@ export async function serviceCall(env, request, path, now = seconds()) {
     const got = await verifyServiceJwt(jwt, { callers: callersWithKeys(CALLERS, env), aud: audience(env), action: actionOf(request.method, path), now });
     if (request.method !== 'GET' && !(await firstUse(env.DB, got, now))) return { refused: 'used' };
     console.log(JSON.stringify({ service: got.iss, login: got.login, action: got.action, why: got.why, jti: got.jti }));
-    return { login: got.login };
+    return { login: got.login, id: got.githubId ?? null };
   } catch (err) {
     return refusal(err);
   }
