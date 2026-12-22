@@ -38,7 +38,7 @@ export function newShip() {
     return Response.json({ stdout, stderr: '', exitCode: 0 });
   };
   const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv };
-  const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login); };
+  const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login).catch((e) => console.error('the deploy job broke', e)); };
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
     async fetch(req) {
