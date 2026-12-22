@@ -34,10 +34,10 @@ describe('the page', () => {
     const unread = new Function(PAGE.match(/const unread = [^\n]+/)[0] + ' return unread;')();
     const saved = JSON.parse(JSON.stringify(unread({ id: 'p1', deployId: 'd1', status: 'failed', log: 'old', step: 1, reason: 'old' })));
     expect(saved).toEqual({ id: 'p1', deployId: 'd1', status: 'failed', log: '' });
-    expect(PAGE).toContain('JSON.stringify(projects.map(unread))');
+    expect(PAGE).toContain('JSON.stringify({ account, projects: projects.map(unread) })');
   });
   test('a repo typed before sign-in is kept', () => {
-    expect(PAGE).toContain("keepRepo($('repo').value); location.href = '/auth/start'");
+    expect(PAGE).toContain("keepRepo($('repo').value); location.href = signIn");
   });
   test('the provider a new person is pointed to is one Ship can use', () => {
     expect(PAGE).toContain("const FIRST = 'upstash'");
@@ -102,7 +102,7 @@ describe('the page', () => {
   });
   test('a project has a Secrets tab that saves values through the secrets API and can redeploy', () => {
     expect(PAGE).toContain('data-tab="secrets"');
-    expect(PAGE).toContain("fetch('/api/projects/' + p.id + '/secrets', { method: 'PUT'");
+    expect(PAGE).toContain("api('/api/projects/' + p.id + '/secrets', { method: 'PUT'");
     expect(PAGE).toContain("post('/api/projects/' + p.id + '/deploy')");
     expect(PAGE).toContain('type="password" aria-label="Secret value"');
   });

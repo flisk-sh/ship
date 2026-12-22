@@ -10,10 +10,10 @@ import { keyEnv } from './fleet-key.js';
 const SECRET = 'test-session-secret-0123456789abcdef';
 const req = (path, body, opts = {}) => new Request(`https://ship.test${path}`, {
   method: opts.method || (body ? 'POST' : 'GET'),
-  headers: { ...(opts.cookie ? { cookie: opts.cookie } : {}), 'content-type': 'application/json' },
+  headers: { ...(opts.cookie ? { cookie: opts.cookie, 'x-flisk-account': '7' } : {}), 'content-type': 'application/json' },
   body: body ? JSON.stringify(body) : undefined,
 });
-const cookieFor = async (login, env = { SESSION_SECRET: SECRET }) => (await sessionCookie(env, login)).split(';')[0];
+const cookieFor = async (login, env = { SESSION_SECRET: SECRET }) => (await sessionCookie(env, { login, id: 7 })).split(';')[0];
 const fast = { sleep: async () => {}, maxPolls: 2 };
 // Fleet's answer for a person who connected one free provider.
 const fetchImpl = async () => new Response(JSON.stringify({ connections: { upstash: { hint: '1234' } } }));
@@ -35,7 +35,7 @@ describe('sessions', () => {
     const good = await cookieFor('octo', env);
     const forged = good.replace('octo.', 'evil.');
     expect(await readSession(env, new Request('https://ship.test/', { headers: { cookie: forged } }))).toBeNull();
-    const old = await sessionCookie(env, 'octo', Date.now() - 10 * 24 * 3600 * 1000);
+    const old = await sessionCookie(env, { login: 'octo', id: 7 }, Date.now() - 10 * 24 * 3600 * 1000);
     expect(await readSession(env, new Request('https://ship.test/', { headers: { cookie: old.split(';')[0] } }))).toBeNull();
   });
 });
@@ -59,7 +59,7 @@ describe('sign-in', () => {
     const out = await (await handle(req('/'), env)).text();
     const mine = await (await handle(req('/', null, { cookie: await cookieFor('octo', env) }), env)).text();
     expect(out).toContain('<body class="out">');
-    expect(mine).toContain('<body>');
+    expect(mine).toContain('<body data-account="7">');
     expect(mine).not.toContain('<body class="out">');
   });
   test('the picture for shared links is a 1200 by 630 PNG', async () => {

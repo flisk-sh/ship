@@ -4,8 +4,8 @@ import { sessionCookie } from '../src/session.js';
 import { fakeD1 } from './d1.js';
 
 const SECRET = 'test-session-secret-0123456789abcdef';
-const cookieFor = async (login) => (await sessionCookie({ SESSION_SECRET: SECRET }, login)).split(';')[0];
-const del = (id, cookie) => new Request(`https://ship.test/api/projects/${id}`, { method: 'DELETE', headers: cookie ? { cookie } : {} });
+const cookieFor = async (login) => (await sessionCookie({ SESSION_SECRET: SECRET }, { login, id: 7 })).split(';')[0];
+const del = (id, cookie) => new Request(`https://ship.test/api/projects/${id}`, { method: 'DELETE', headers: cookie ? { cookie, 'x-flisk-account': '7' } : {} });
 
 // A project of octo with one live static deploy (files, a pod row) and one secret, plus one of bob's projects.
 function seeded() {

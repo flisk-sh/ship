@@ -1,65 +1,7 @@
-// A brand-new person's first deploy, in a real browser: signed out, no provider, one repo. Ship's own code runs as it is,
-// from sign-in to the deploy itself. Only login.flisk.si and Fleet are played, by the local server here.
+// A brand-new person's first deploy, in a real browser: signed out, no provider, one repo.
 import { expect, test } from 'bun:test';
-import { DeployJob } from '../src/deploy-job.js';
-import { handle } from '../src/index.js';
 import { chromePath, openChrome } from './chrome.js';
-import { fakeD1 } from './d1.js';
-import { keyEnv, privateKey, publicKey } from './fleet-key.js';
-
-const GOOD_KEY = 'box_only_for_this_test';
-
-async function loginToken(aud) {
-  const payload = Buffer.from(JSON.stringify({ aud, login: 'newcomer', id: 7, exp: Math.floor(Date.now() / 1000) + 60 })).toString('base64url');
-  const key = await crypto.subtle.importKey('pkcs8', Buffer.from(privateKey, 'base64url'), 'Ed25519', false, ['sign']);
-  return `${payload}.${Buffer.from(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(payload))).toString('base64url')}`;
-}
-
-function newShip() {
-  const connections = {};
-  const pods = [];
-  // Fleet: one key is right, and every command on a pod works.
-  const fleet = async (req, path) => {
-    const body = await req.json().catch(() => ({}));
-    if (path === '/v1/connections') return Response.json({ connections });
-    if (req.method === 'PUT' && path === '/v1/connections/upstash') {
-      if (!Object.values(body).includes(GOOD_KEY)) return Response.json({ error: 'upstash did not accept this key.' }, { status: 400 });
-      connections.upstash = { hint: 'test' };
-      return Response.json({ ok: true });
-    }
-    if (path === '/v1/pods' && req.method === 'GET') return Response.json({ pods });
-    if (path === '/v1/pods') {
-      pods.unshift({ id: 'pod1', provider: 'upstash', cpu: 2, ram: 4, pricePerHour: 0.1, started: new Date().toISOString(), stopped: null, gone: null, status: 'running', order: body.order });
-      return Response.json({ id: 'pod1', provider: 'upstash' }, { status: 201 });
-    }
-    if (path.endsWith('/public')) return Response.json({ url: 'https://pod1.example.test' });
-    const cmd = body.command || '';
-    const stdout = /_config\.yml/.test(cmd) ? 'node' : /build\.exit/.test(cmd) && /DONE/.test(cmd) ? 'DONE:0' : /http_code/.test(cmd) ? '200' : '';
-    return Response.json({ stdout, stderr: '', exitCode: 0 });
-  };
-  const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv };
-  const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login); };
-  const server = Bun.serve({
-    port: 0, hostname: '127.0.0.1',
-    async fetch(req) {
-      const url = new URL(req.url);
-      if (url.pathname === '/login/start') {
-        const back = new URL(url.searchParams.get('return'));
-        back.searchParams.set('flisk_token', await loginToken(back.origin));
-        return Response.redirect(back.href, 302);
-      }
-      if (url.pathname.startsWith('/v1/')) return fleet(req, url.pathname);
-      return handle(req, env, { startJob });
-    },
-  });
-  const origin = `http://127.0.0.1:${server.port}`;
-  Object.assign(env, { PUBLIC_ORIGIN: origin, LOGIN_ORIGIN: `${origin}/login`, FLEET_URL: origin });
-  const deploys = () => env.DB.raw.query('SELECT status, url, log FROM deployments').all();
-  return { origin, pods, deploys, stop: () => server.stop(true) };
-}
-
-const says = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
-const fits = 'document.documentElement.scrollWidth <= innerWidth';
+import { fits, GOOD_KEY, newShip, says } from './local-ship.js';
 
 async function firstDeploy(screen, arrive) {
   const ship = newShip();
