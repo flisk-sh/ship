@@ -21,7 +21,7 @@ const claims = ({ headers }, action) =>
 describe('calls to fleet', () => {
   test('each one is signed for its own action and person, and carries no shared secret', async () => {
     const { sent, fetchImpl } = recorder();
-    const c = fleetClient({ [`FS1_KEY_${KID}`]: priv, FLEET_SERVICE_SECRET: 'shared', FLEET_URL: `${FLEET}/` }, 'octo', fetchImpl);
+    const c = fleetClient({ [`FS1_KEY_${KID}`]: priv, FLEET_URL: `${FLEET}/` }, 'octo', fetchImpl);
     const calls = [
       [() => c.start(['e2b']), 'pod_create', 'POST', '/v1/pods'],
       [() => c.list(), 'pod_list', 'GET', '/v1/pods'],
@@ -40,7 +40,6 @@ describe('calls to fleet', () => {
       expect([req.method, req.url]).toEqual([method, FLEET + path]);
       expect(await claims(req, action)).toMatchObject({ iss: 'ship', login: 'octo', why: 'person' });
       expect(req.headers['x-on-behalf-of']).toBeUndefined();
-      expect(JSON.stringify(req)).not.toContain('shared');
     }
     expect(new Set(sent.map((r) => r.headers.authorization)).size).toBe(sent.length);
   });
@@ -51,9 +50,10 @@ describe('calls to fleet', () => {
     expect((await claims(sent[0], 'pod_stop')).why).toBe('cleanup');
   });
 
-  test('without a key it uses the shared secret', async () => {
+  test('without a key it says not set up and sends nothing', async () => {
     const { sent, fetchImpl } = recorder();
-    await fleetClient({ FLEET_SERVICE_SECRET: 'shared' }, 'octo', fetchImpl).list();
-    expect(sent[0].headers).toMatchObject({ authorization: 'Bearer shared', 'x-on-behalf-of': 'octo' });
+    const res = await fleetClient({}, 'octo', fetchImpl).list();
+    expect(res).toMatchObject({ status: 503, error: 'fleet is not set up on this copy of Ship yet' });
+    expect(sent).toEqual([]);
   });
 });

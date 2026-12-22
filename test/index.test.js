@@ -5,6 +5,7 @@ import { deploy } from '../src/deploy.js';
 import { readSession, sessionCookie } from '../src/session.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
+import { keyEnv } from './fleet-key.js';
 
 const SECRET = 'test-session-secret-0123456789abcdef';
 const req = (path, body, opts = {}) => new Request(`https://ship.test${path}`, {
@@ -16,7 +17,7 @@ const cookieFor = async (login, env = { SESSION_SECRET: SECRET }) => (await sess
 const fast = { sleep: async () => {}, maxPolls: 2 };
 // Fleet's answer for a person who connected one free provider.
 const fetchImpl = async () => new Response(JSON.stringify({ connections: { upstash: { hint: '1234' } } }));
-const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: SECRET, LOGIN_PUBLIC_KEY: 'AAAA' });
+const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: SECRET, LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv });
 
 describe('parseRepo', () => {
   test.each(['octo/hello', 'a-b/c.d_e', 'A1/x'])('accepts %s', (v) => expect(parseRepo(v)).not.toBeNull());
