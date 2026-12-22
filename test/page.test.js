@@ -30,6 +30,12 @@ describe('the page', () => {
   test('nothing on the page is only promised', () => {
     expect(PAGE).not.toContain('Coming soon');
   });
+  test('a saved project carries nothing of what its deploy said', () => {
+    const unread = new Function(PAGE.match(/const unread = [^\n]+/)[0] + ' return unread;')();
+    const saved = JSON.parse(JSON.stringify(unread({ id: 'p1', deployId: 'd1', status: 'failed', log: 'old', step: 1, reason: 'old' })));
+    expect(saved).toEqual({ id: 'p1', deployId: 'd1', status: 'failed', log: '' });
+    expect(PAGE).toContain('JSON.stringify(projects.map(unread))');
+  });
   test('a repo typed before sign-in is kept', () => {
     expect(PAGE).toContain("keepRepo($('repo').value); location.href = '/auth/start'");
   });

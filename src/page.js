@@ -196,8 +196,10 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'ship.projects';
 let projects = [];
-try { projects = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { projects = []; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(projects)); } catch {} };
+// What a deploy said (its log, step and reason) is read from the server on each visit. A saved copy could be of an older one.
+const unread = (p) => Object.assign({}, p, { log: '', step: undefined, reason: undefined });
+try { projects = JSON.parse(localStorage.getItem(KEY) || '[]').map(unread); } catch { projects = []; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(projects.map(unread))); } catch {} };
 let stopAfter = 0;
 const money = (n) => (n == null ? 'unknown' : n === 0 ? '$0.00' : n < 0.01 ? 'under $0.01' : '$' + n.toFixed(2));
 const minutes = (a, b) => Math.max(0, Math.round((b - a) / 60000));
@@ -229,7 +231,10 @@ async function refresh() {
   const old = new Map(projects.map((p) => [p.id, p]));
   projects = r.projects.filter((p) => p.status).map((p) => {
     // The same object is kept, because a running deploy poll is updating it.
-    return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.shortDomain || p.domain || p.url, long: p.domain || p.url, direct: p.url });
+    const known = old.get(p.id) || { log: '' };
+    // Deployed again somewhere else, by a push or in another tab.
+    if (known.deployId !== p.deployId) Object.assign(known, unread({}));
+    return Object.assign(known, p, { url: p.shortDomain || p.domain || p.url, long: p.domain || p.url, direct: p.url });
   });
   const looks = (p) => p && p.status + !!p.sleeping, before = looks(was);
   if (current) current = projects.find((p) => p.id === current.id) || null;
@@ -237,6 +242,7 @@ async function refresh() {
   // Drawn again only when it changed, so a button there keeps its focus.
   if (tab === 'details' || (tab === 'logs' && looks(current) !== before)) renderSide();
   projects.filter((p) => !done(p.status)).forEach(poll);
+  if (current && current.deployId && current.step === undefined) poll(current);
 }
 function renderTotal() {
   const up = projects.reduce((n, p) => n + (p.runningPods || 0), 0);
@@ -439,6 +445,7 @@ const STEPS = [['Start a machine', 'Starting'], ['Get the code', 'Getting code']
 let logOpen = false;
 const since = (at) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
 function stepsHtml(p) {
+  if (p.status === 'failed' && p.step === undefined) return '<p class="muted">Reading the log...</p>';
   const at = p.step || 0;
   return '<ol class="steps">' + STEPS.map(([name], i) => {
     const st = i < at ? 'ok' : i > at ? '' : p.status === 'failed' ? 'bad' : 'now';
