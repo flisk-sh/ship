@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { fleetClient } from '../src/fleet.js';
-import { verifyServiceToken } from '../src/service-token.js';
+import { verifyServiceJwt } from '../src/service-jwt.js';
 
 const KID = '202612210923';
 const FLEET = 'https://fleet.flisk.si';
@@ -16,7 +16,7 @@ const recorder = () => {
 };
 const ACTIONS = ['pod_create', 'pod_list', 'pod_run', 'pod_write_file', 'pod_share', 'pod_stop', 'connections', 'connect_provider', 'disconnect_provider'];
 const claims = ({ headers }, action) =>
-  verifyServiceToken(headers.authorization.replace('Service ', ''), { callers: { ship: { keys: { [KID]: pub }, actions: ACTIONS, why: ['person', 'cleanup'] } }, aud: FLEET, action, now: Date.now() / 1000 });
+  verifyServiceJwt(headers.authorization.replace('Bearer ', ''), { callers: { ship: { keys: { [KID]: pub }, actions: ACTIONS, why: ['person', 'cleanup'] } }, aud: FLEET, action, now: Date.now() / 1000 });
 
 describe('calls to fleet', () => {
   test('each one is signed for its own action and person, and carries no shared secret', async () => {

@@ -1,6 +1,6 @@
 # flisk-sh/ship
 
-ship.flisk.si: a Cloudflare Worker (bun, plain JS ESM, no build step). Run the tests with `bun test`.
+ship.flisk.si: a Cloudflare Worker (bun, plain JS ESM, no build step). Run `bun install` once, then the tests with `bun test`.
 
 ## Merging and deploying
 
