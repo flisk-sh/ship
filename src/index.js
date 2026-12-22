@@ -8,8 +8,9 @@ import { PAGE } from './page.js';
 import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
 import { verifyLoginToken } from './login-token.js';
+import { OWNS, claimRows, owns } from './people.js';
 import { COOKIE, LOGIN, STATE_COOKIE, clearCookie, readAccount, readSession, sessionCookie } from './session.js';
-import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
+import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, keyHeldByAnother, saveSecrets, saveUserKey, secretNames } from './secrets.js';
 import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
 
@@ -85,7 +86,11 @@ export async function handle(request, env, opts = {}) {
       return json({ error: opened ? `You switched to ${mine.login} in another tab. Reload this page to go on.` : 'This page is out of date. Reload it to go on.', needs: 'reload' }, 409);
     }
   }
-  const person = async () => (service ? service.login : readSession(env, request));
+  // The GitHub id of the signed-in person. A service call carries only the login (ADR 0032), so its id is null: rows are then
+  // matched by login as before.
+  const account = service ? { login: service.login, id: null } : await readAccount(env, request);
+  const myId = account?.id ?? null;
+  const person = async () => account?.login ?? null;
 
   if (method === 'GET' && path === '/') {
     await startWatch(env);
@@ -124,6 +129,7 @@ export async function handle(request, env, opts = {}) {
       ? await verifyLoginToken(url.searchParams.get('flisk_token'), env.LOGIN_PUBLIC_KEY, origin)
       : null;
     if (!who) return page('<p>The sign-in link expired. <a href="/auth/start">Start again</a>.</p>', 400);
+    await claimRows(env, who, opts);
     const headers = new Headers({ location: '/' });
     headers.append('set-cookie', await sessionCookie(env, who));
     headers.append('set-cookie', clearCookie(STATE_COOKIE));
@@ -173,14 +179,14 @@ export async function handle(request, env, opts = {}) {
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     const provider = (await request.json().catch(() => ({})))?.provider || null;
     if (provider && whyNot(String(provider))) return json({ error: `ship cannot use it: it ${whyNot(String(provider))}` }, 400);
-    const res = await env.DB.prepare('UPDATE projects SET provider = ? WHERE id = ? AND user_login = ?').bind(provider, m[1], login).run();
+    const res = await env.DB.prepare('UPDATE projects SET provider = ? WHERE id = ? AND user_login = ? AND ' + OWNS).bind(provider, m[1], login, myId, myId).run();
     return res?.meta?.changes ? json({ provider }) : json({ error: 'not found' }, 404);
   }
 
   if (method === 'GET' && path === '/api/projects') {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
-    return json(await projectList(env, login, { fetchImpl: opts.fetchImpl }));
+    return json(await projectList(env, login, { id: myId, fetchImpl: opts.fetchImpl }));
   }
 
   // Stop what a project runs on and keep the project. Refused while a deploy is still running.
@@ -189,7 +195,7 @@ export async function handle(request, env, opts = {}) {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, target FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, target, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
     if (busy) return json({ error: 'a deploy is still running; stop it after it finishes' }, 409);
@@ -211,16 +217,16 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'Sign in first.' }, 401);
     const target = body?.target ?? 'fleet';
     if (!TARGET_NAMES.includes(target)) return json({ error: `target must be one of: ${TARGET_NAMES.join(', ')}` }, 400);
-    const cannot = await TARGETS[target].canUse(env, login);
+    const cannot = await TARGETS[target].canUse(env, login, myId);
     if (cannot) return json({ error: cannot }, 400);
     // The same repo on the same target is one project: a second one would keep a second pod running.
-    const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
-      .bind(login, parsed.owner, parsed.repo, target).first();
+    const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? AND ' + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
+      .bind(login, parsed.owner, parsed.repo, target, myId, myId).first();
     if (had) return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
     const id = newId();
     const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, () => newId().slice(0, 6));
-    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, slug, created_at, target) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, parsed.owner, parsed.repo, login, slug, new Date().toISOString(), target).run();
+    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at, target) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, parsed.owner, parsed.repo, login, myId, slug, new Date().toISOString(), target).run();
     return json({ id, ...parsed, target }, 201);
   }
 
@@ -228,7 +234,7 @@ export async function handle(request, env, opts = {}) {
   if (method === 'GET' && path === '/api/keys') {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
-    return json(Object.fromEntries(await Promise.all(PROVIDERS.map(async (p) => [p, await hasUserKey(env.DB, login, p)]))));
+    return json(Object.fromEntries(await Promise.all(PROVIDERS.map(async (p) => [p, await hasUserKey(env.DB, login, p, myId)]))));
   }
   m = /^\/api\/keys\/([a-z]+)$/.exec(path);
   if (m && (method === 'PUT' || method === 'DELETE')) {
@@ -237,18 +243,21 @@ export async function handle(request, env, opts = {}) {
     if (!PROVIDERS.includes(m[1])) return json({ error: 'not found' }, 404);
     if (method === 'DELETE') {
       // Kept while a project still has an app there: ship needs the key to delete that app.
-      const inUse = await env.DB.prepare('SELECT 1 AS used FROM projects WHERE user_login = ? AND sevalla_app_id IS NOT NULL LIMIT 1').bind(login).first();
+      const inUse = await env.DB.prepare('SELECT 1 AS used FROM projects WHERE user_login = ? AND ' + OWNS + ' AND sevalla_app_id IS NOT NULL LIMIT 1').bind(login, myId, myId).first();
       if (inUse) return json({ error: 'delete your Sevalla projects first; ship needs the key to delete their apps' }, 409);
-      await env.DB.prepare('DELETE FROM user_keys WHERE user_login = ? AND provider = ?').bind(login, m[1]).run();
+      await env.DB.prepare('DELETE FROM user_keys WHERE user_login = ? AND provider = ? AND ' + OWNS).bind(login, m[1], myId, myId).run();
       return new Response(null, { status: 204 });
     }
     if (!env.SECRETS_KEY) return json({ error: 'secrets are not set up on this copy of Ship yet' }, 503);
+    if (await keyHeldByAnother(env.DB, login, m[1], myId)) {
+      return json({ error: 'Ship keeps a key saved by an earlier holder of your GitHub name and will not replace it. Ask Flisk to remove it.' }, 409);
+    }
     const body = await request.json().catch(() => null);
     const bad = checkUserKey(body?.key);
     if (bad) return json({ error: bad }, 400);
     // A new key must reach every Sevalla app ship already made with the old one, or ship could no longer delete them
     // (they bill). A new key for the same account (rotation) passes; a key for another account is refused.
-    const { results: apps = [] } = await env.DB.prepare('SELECT sevalla_app_id AS app FROM projects WHERE user_login = ? AND sevalla_app_id IS NOT NULL').bind(login).all();
+    const { results: apps = [] } = await env.DB.prepare('SELECT sevalla_app_id AS app FROM projects WHERE user_login = ? AND ' + OWNS + ' AND sevalla_app_id IS NOT NULL').bind(login, myId, myId).all();
     const sv = sevallaClient(body.key, opts.fetchImpl);
     for (const { app } of apps) {
       const err = await sv('GET', appPath(app)).then(() => null, (e) => e);
@@ -256,7 +265,7 @@ export async function handle(request, env, opts = {}) {
       if ([401, 403, 404].includes(err.status)) return json({ error: 'this key cannot reach your existing Sevalla apps; use a key for the same Sevalla account, or delete those projects first' }, 409);
       return json({ error: 'could not check the key with Sevalla; it was not saved, try again' }, 502);
     }
-    if (!(await saveUserKey(env, login, m[1], body.key, { verifiedApps: apps.map((a) => a.app) }))) {
+    if (!(await saveUserKey(env, login, m[1], body.key, { id: myId, verifiedApps: apps.map((a) => a.app) }))) {
       return json({ error: 'a Sevalla deploy is running or a new app was just made; try again when it finishes' }, 409);
     }
     return json({ [m[1]]: true });
@@ -268,12 +277,13 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     // Only the person who created the project may deploy it.
-    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
+    project.user_id ??= myId;
     const deploymentId = newId();
     const now = new Date().toISOString();
     const target = targetOf(project);
-    const cannot = await target.canUse(env, login);
+    const cannot = await target.canUse(env, login, myId);
     if (cannot) return json({ error: cannot }, 400);
     const blocked = await target.ready(env, project, login, opts);
     if (blocked) return json({ error: blocked.error, needs: blocked.needs }, blocked.status);
@@ -290,7 +300,7 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, target, sevalla_app_id FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, target, sevalla_app_id, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
     if (busy) return json({ error: 'a deploy is still running; delete it after it finishes' }, 409);
@@ -311,7 +321,7 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     if (method === 'PUT') {
       if (!env.SECRETS_KEY) return json({ error: 'secrets are not set up on this copy of Ship yet' }, 503);
@@ -330,7 +340,7 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, owner, repo FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     if (method === 'DELETE') await cancelRequest(env.DB, project.id);
     if (method === 'PUT') {
@@ -338,7 +348,7 @@ export async function handle(request, env, opts = {}) {
       if (body?.name === undefined) return json({ error: 'name must be a text, or null to remove it' }, 400);
       if (body.name === null) await removeName(env.DB, project.id);
       else {
-        const asked = await askName(env, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name, opts);
+        const asked = await askName(env, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name, { ...opts, id: myId });
         if (asked.error) return json({ error: asked.error, suggestions: asked.suggestions }, asked.status);
       }
     }
@@ -361,7 +371,7 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
-      JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ?`).bind(m[1], login).first();
+      JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ? AND ${owns('p.')}`).bind(m[1], login, myId, myId).first();
     if (!d) return json({ error: 'not found' }, 404);
     return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, startedAt: d.created_at });
   }

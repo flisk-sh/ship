@@ -1,7 +1,9 @@
 -- Idempotent: re-run with `bunx wrangler@4 d1 execute flisk-ship --remote --file schema.sql`.
 
 -- A GitHub repo someone wants online. owner/repo are validated before they are stored.
--- user_login is the signed-in person who added it; only they can deploy or read it.
+-- user_login is the signed-in person who added it; only they can deploy or read it. user_id is their GitHub id, in every
+-- table a person owns rows in: a login can pass to someone else (docs/adr/0032). NULL for rows not matched yet, 0 for rows that were
+-- an earlier holder's of the login.
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY,
   owner TEXT NOT NULL,
@@ -17,7 +19,8 @@ CREATE TABLE IF NOT EXISTS projects (
   sevalla_env_names TEXT,
   -- The one provider this project's pods start on; NULL lets ship pick among the person's free ones (ADR 0010).
   provider TEXT,
-  checked_at TEXT
+  checked_at TEXT,
+  user_id INTEGER
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.
@@ -56,7 +59,8 @@ CREATE TABLE IF NOT EXISTS short_names (
   until TEXT,
   -- old only: 1 sends visitors to the project's new name, and 1 lets the person have it back without a new approval.
   redirect INTEGER NOT NULL DEFAULT 0,
-  reclaim INTEGER NOT NULL DEFAULT 1
+  reclaim INTEGER NOT NULL DEFAULT 1,
+  user_id INTEGER
 );
 -- One holder per name, one working name and one waiting request per project (ADR 0019, 0022).
 CREATE UNIQUE INDEX IF NOT EXISTS short_names_name ON short_names(name) WHERE state IN ('waiting', 'approved', 'old', 'blocked');
@@ -80,6 +84,7 @@ CREATE TABLE IF NOT EXISTS user_keys (
   provider TEXT NOT NULL,
   key_enc TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  user_id INTEGER,
   PRIMARY KEY (user_login, provider)
 );
 
@@ -97,4 +102,10 @@ CREATE TABLE IF NOT EXISTS site_files (
 CREATE TABLE IF NOT EXISTS service_tokens (
   jti TEXT PRIMARY KEY,
   exp INTEGER NOT NULL
+);
+
+-- Logins the one-time id fill already asked GitHub about (src/people.js).
+CREATE TABLE IF NOT EXISTS id_lookups (
+  login TEXT PRIMARY KEY,
+  checked_at TEXT NOT NULL
 );

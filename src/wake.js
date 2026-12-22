@@ -1,5 +1,6 @@
 // A stopped app wakes when somebody opens it, so nobody has to press Start (ADR 0014). Ship stops a pod after
 // PODS_STOP_AFTER_MINUTES and marks that deploy 'slept'; the next page visit to its name deploys it again.
+import { NOT_THEIRS } from './people.js';
 import { targetOf } from './targets.js';
 
 export const WAKES_PER_DAY = 8;
@@ -22,8 +23,8 @@ const wait = (title, text, refresh) => new Response(
 export async function wakeOnVisit(env, request, slug, opts = {}, now = Date.now()) {
   // Only a person opening a page: not their assets, not curl, not link previews.
   if (request.method !== 'GET' || request.headers.get('sec-fetch-mode') !== 'navigate') return null;
-  const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, user_login FROM projects WHERE slug = ? LIMIT 1').bind(slug).first();
-  if (!project) return null;
+  const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, user_login, user_id FROM projects WHERE slug = ? LIMIT 1').bind(slug).first();
+  if (!project || project.user_id === NOT_THEIRS) return null;
   if (await env.DB.prepare("SELECT 1 AS up FROM deployments WHERE project_id = ? AND status = 'live' LIMIT 1").bind(project.id).first()) return null;
   const last = await env.DB.prepare("SELECT status, slept, woken, created_at FROM deployments WHERE project_id = ? AND NOT (pushed = 1 AND status = 'failed') ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(project.id).first();
   if (!last) return null;
@@ -40,7 +41,7 @@ export async function wakeOnVisit(env, request, slug, opts = {}, now = Date.now(
 
   const { user_login: login, ...rest } = project;
   const target = targetOf(rest);
-  if (await target.canUse(env, login)) return null;
+  if (await target.canUse(env, login, rest.user_id)) return null;
   const deploymentId = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
   // Two visits at once: only one is admitted, the other sees the deploy that is running.
   if (await target.admit(env.DB, rest, deploymentId, new Date(now).toISOString())) {

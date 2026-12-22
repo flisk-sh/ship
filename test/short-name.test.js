@@ -320,12 +320,15 @@ describe('reserved names and keep-hosts', () => {
 });
 
 test('the migration makes the same table and indexes as schema.sql', async () => {
-  const shape = async (file) => {
+  const read = (file) => Bun.file(new URL(`../${file}`, import.meta.url)).text();
+  const shape = async (file, then = '') => {
     const db = new Database(':memory:');
-    db.exec(await Bun.file(new URL(`../${file}`, import.meta.url)).text());
+    db.exec(await read(file));
+    if (then) db.exec(then);
     return { columns: db.query('PRAGMA table_info(short_names)').all(), indexes: db.query("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'short_names' ORDER BY name").all() };
   };
-  const made = await shape('migrations/0009_short_name.sql');
-  expect(made.columns.length).toBe(12);
+  const later = (await read('migrations/0011_github_ids.sql')).split('\n').filter((l) => l.startsWith('ALTER TABLE short_names'));
+  const made = await shape('migrations/0009_short_name.sql', later.join('\n'));
+  expect(made.columns.length).toBe(13);
   expect(made).toEqual(await shape('schema.sql'));
 });
