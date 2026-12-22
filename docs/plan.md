@@ -11,7 +11,7 @@ Started 2026-12-22. One step at a time, in this order. A step is done when its c
 ## Steps
 
 - [ ] **1. A new person's first deploy works.** Every live test so far had providers connected.
-  - Add a browser test to CI: sign in with no provider, press Deploy, connect one, and the deploy goes on. Fleet is faked.
+  - Done: a browser test in CI signs in with no provider, presses Deploy, connects one, and the deploy goes on (`test/first-deploy.test.js`). Fleet is faked.
   - Try it once on the live site with an account that has no provider.
   - ADR: no.
 - [ ] **2. An app keeps its data after sleep.** Today the database is empty after each wake (ADR 0014), so Ship is only good for demos.
