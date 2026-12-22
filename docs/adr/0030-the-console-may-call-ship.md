@@ -5,7 +5,7 @@ status: accepted
 
 ## Context
 
-Flisk Platform (flisk-sh/console) shows a person all Flisk services. Its Deploy button could only open ship.flisk.si, because Ship knows a person by the cookie of its own site. The owner accepted flisk-sh/connectors ADR 0132 on 2026-12-22: the platform may act for a person in a fixed list of actions, starting with Ship.
+Flisk Platform (flisk-sh/platform) shows a person all Flisk services. Its Deploy button could only open ship.flisk.si, because Ship knows a person by the cookie of its own site. The owner accepted flisk-sh/connectors ADR 0132 on 2026-12-22: the platform may act for a person in a fixed list of actions, starting with Ship.
 
 ## Decision
 
