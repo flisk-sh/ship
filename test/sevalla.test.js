@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { API, deploySevalla } from '../src/sevalla.js';
 import { handle } from '../src/index.js';
 import { loadUserKey, saveUserKey } from '../src/secrets.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 
 const KEY = 'svl_example_key_123';

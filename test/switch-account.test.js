@@ -1,7 +1,7 @@
 // Switching accounts (flisk-sh/connectors ADR 0133): a page belongs to the account it was opened with.
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { chromePath, openChrome } from './chrome.js';
 import { fakeD1 } from './d1.js';
 import { fits, newShip, says } from './local-ship.js';

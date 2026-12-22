@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { checkName, shortNameOfHost, suggestNames } from '../src/short-name.js';
 import { askName, expire, isApprover, resolveShort } from '../src/short-requests.js';
 import { fliskUses } from '../src/flisk-names.js';

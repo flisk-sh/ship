@@ -5,7 +5,7 @@ import { OWNS, fillIds } from '../src/people.js';
 import { wakeOnVisit } from '../src/wake.js';
 import { checkPushes } from '../src/watch.js';
 import { hasUserKey, saveUserKey } from '../src/secrets.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 
 const ORIGIN = 'https://ship.test';
@@ -33,7 +33,11 @@ async function signIn(env, userId, fetchImpl = github(account(userId))) {
   env.LOGIN_PUBLIC_KEY = b64u(await crypto.subtle.exportKey('raw', pair.publicKey));
   const payload = b64u(new TextEncoder().encode(JSON.stringify({ aud: ORIGIN, exp: Date.now() / 1000 + 60, login: 'sample', id: userId })));
   const token = `${payload}.${b64u(await crypto.subtle.sign('Ed25519', pair.privateKey, new TextEncoder().encode(payload)))}`;
-  return handle(new Request(`${ORIGIN}/auth/done?s=x&flisk_token=${token}`, { headers: { cookie: '__Host-ship_state=x' } }), env, { fetchImpl });
+  // The whole way: /auth/start, then back from login.flisk.si with its token.
+  const start = await handle(new Request(`${ORIGIN}/auth/start`), env);
+  const back = new URL(new URL(start.headers.get('location')).searchParams.get('return'));
+  back.searchParams.set('flisk_token', token);
+  return handle(new Request(back, { headers: { cookie: start.headers.get('set-cookie').split(';')[0] } }), env, { fetchImpl });
 }
 
 describe('who owns a row', () => {
@@ -52,7 +56,7 @@ describe('who owns a row', () => {
     addProject(env, { id: 'b'.repeat(16), userId: 3 });
     env.DB.raw.run(`INSERT INTO short_names (id, name, project_id, user_login, state, asked_at) VALUES ('1', 'n', '${ID}', 'sample', 'waiting', '${NEW}')`);
     env.DB.raw.run("INSERT INTO user_keys (user_login, provider, key_enc, updated_at) VALUES ('sample', 'sevalla', 'x', '2025-07-01T00:00:00.000Z')");
-    expect((await signIn(env, 7)).status).toBe(303);
+    expect((await signIn(env, 7)).status).toBe(302);
     expect([idOf(env), idOf(env, 'b'.repeat(16))]).toEqual([7, 3]);
     expect(env.DB.raw.query('SELECT user_id FROM short_names').get().user_id).toBe(7);
     expect(env.DB.raw.query('SELECT user_id FROM user_keys').get().user_id).toBe(7);
@@ -117,7 +121,7 @@ describe('a login that passed to someone else', () => {
     test(`sign-in claims nothing and goes on when ${name}`, async () => {
       const env = newEnv();
       addProject(env, { at: NEW });
-      expect((await signIn(env, 9, github(answer))).status).toBe(303);
+      expect((await signIn(env, 9, github(answer))).status).toBe(302);
       expect(idOf(env)).toBeNull();
     });
   }

@@ -20,8 +20,8 @@ The database holds these tables and fields:
 
 The app sets these cookies:
 
-- `__Host-ship_session`: kept for 7 days
-- `__Host-ship_state`: kept for 600 seconds
+- `__Host-flisk_ship`: keeps you signed in, for 7 days
+- `__Host-flisk_ship_state`: protects the sign-in and remembers the page to open after it, for 600 seconds
 
 ## Other services
 
@@ -29,7 +29,7 @@ Not found in the code.
 
 ## Signing in
 
-Sign-in goes through login.flisk.si (GitHub).
+Sign-in goes through login.flisk.si, which uses github.com (GitHub). The session cookie belongs to this site only.
 
 ## What is public
 

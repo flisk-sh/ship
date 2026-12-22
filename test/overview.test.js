@@ -5,7 +5,7 @@ import { DeployJob } from '../src/deploy-job.js';
 import { fakeD1 } from './d1.js';
 import { keyEnv } from './fleet-key.js';
 import { handle } from '../src/index.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 
 const NOW = Date.parse('2026-01-01T01:00:00Z');
 const pod = (over = {}) => ({ id: 'podA', provider: 'upstash', cpu: 2, ram: 4, pricePerHour: 0.1, started: '2026-01-01T00:00:00Z', stopped: null, status: 'running', ...over });

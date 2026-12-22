@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { handle } from '../src/index.js';
 import { deploy, startupCommand, writeEnvCommand } from '../src/deploy.js';
 import { checkSecrets, envFile, loadSecrets, open, seal } from '../src/secrets.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
 

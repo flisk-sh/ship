@@ -3,7 +3,8 @@ import { handle } from '../src/index.js';
 import { ICON_SVG } from '../src/icon.js';
 import { parseRepo } from '../src/validate.js';
 import { deploy } from '../src/deploy.js';
-import { readSession, sessionCookie } from '../src/session.js';
+import { readSession } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
 import { keyEnv } from './fleet-key.js';
@@ -34,7 +35,8 @@ describe('sessions', () => {
   test('a changed login or an expired session is refused', async () => {
     const env = { SESSION_SECRET: SECRET };
     const good = await cookieFor('octo', env);
-    const forged = good.replace('octo.', 'evil.');
+    const [head, , sig] = good.split('=')[1].split('.');
+    const forged = `__Host-flisk_ship=${head}.${Buffer.from(JSON.stringify({ aud: 'https://ship.test', login: 'evil', id: 7, auth_time: 1, iat: 1, exp: 9999999999 })).toString('base64url')}.${sig}`;
     expect(await readSession(env, new Request('https://ship.test/', { headers: { cookie: forged } }))).toBeNull();
     const old = await sessionCookie(env, { login: 'octo', id: 7 }, Date.now() - 10 * 24 * 3600 * 1000);
     expect(await readSession(env, new Request('https://ship.test/', { headers: { cookie: old.split(';')[0] } }))).toBeNull();
@@ -49,10 +51,10 @@ describe('sign-in', () => {
     const res = await handle(req('/auth/start'), env0());
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toMatch(/^https:\/\/login\.flisk\.si\/start\?return=/);
-    expect(res.headers.get('set-cookie')).toContain('__Host-ship_state=');
+    expect(res.headers.get('set-cookie')).toContain('__Host-flisk_ship_state=');
   });
   test('a sign-in return with the wrong state is refused', async () => {
-    const res = await handle(req('/auth/done?s=abc&flisk_token=x', null, { cookie: '__Host-ship_state=other' }), env0());
+    const res = await handle(req('/auth/done?s=abc&flisk_token=x', null, { cookie: '__Host-flisk_ship_state=other' }), env0());
     expect(res.status).toBe(400);
   });
   test('a signed-out visitor gets the start page, a signed-in person their projects', async () => {
@@ -71,7 +73,7 @@ describe('sign-in', () => {
   });
   test('logout clears the session cookie', async () => {
     const res = await handle(req('/auth/logout', {}), env0());
-    expect(res.headers.get('set-cookie')).toContain('__Host-ship_session=;');
+    expect(res.headers.get('set-cookie')).toContain('__Host-flisk_ship=;');
   });
   test('who am I: 401 when signed out, the login when signed in', async () => {
     const env = env0();

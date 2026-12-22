@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { freeOrder, providerList, whyNot } from '../src/fleet-providers.js';
 import { TARGETS } from '../src/targets.js';
 import { handle } from '../src/index.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 import { keyEnv } from './fleet-key.js';
 
