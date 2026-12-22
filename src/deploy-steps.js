@@ -11,7 +11,8 @@ export function deployStep(log) {
   let step = 0;
   for (const line of String(log || '').split('\n')) {
     // What follows an error is the app's own output, which may look like one of ours.
-    if (line.startsWith('error: ')) break;
+    // An error after the clone that is not about the clone: the code is there, and it could not be built or run.
+    if (line.startsWith('error: ')) return step === 1 && !line.startsWith('error: clone ') ? 2 : step;
     for (const [n, mark] of MARKS) if (n > step && mark.test(line)) step = n;
   }
   return step;
