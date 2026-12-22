@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
+import { ICON_SVG } from '../src/icon.js';
 import { parseRepo } from '../src/validate.js';
 import { deploy } from '../src/deploy.js';
 import { readSession, sessionCookie } from '../src/session.js';
@@ -163,6 +164,7 @@ describe('routes', () => {
     const res = await handle(req('/favicon.ico'), env0());
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/svg+xml');
+    expect(await res.text()).toBe(ICON_SVG);
   });
 
   // The script lives inside a template string, which eats backslashes: parse what the browser actually gets.
