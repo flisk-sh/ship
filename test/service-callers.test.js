@@ -69,11 +69,11 @@ describe('what is refused', () => {
   test('every route outside the list, even with a good cookie next to the token', async () => {
     const env = env0();
     const { id } = await add(env);
-    const cookie = (await sessionCookie(env, 'octo')).split(';')[0];
+    const cookie = (await sessionCookie(env, { login: 'octo', id: 7 })).split(';')[0];
     for (const [method, path] of [['DELETE', `/api/projects/${id}`], ['GET', `/api/projects/${id}/secrets`], ['PUT', `/api/projects/${id}/secrets`], ['GET', '/api/keys'], ['PUT', '/api/keys/sevalla'], ['GET', '/api/providers'], ['PUT', '/api/providers/upstash'], ['PUT', `/api/projects/${id}/short`], ['GET', '/api/requests'], ['GET', '/api/me']]) {
       expect(actionOf(method, path)).toBeNull();
       for (const action of CALLERS.platform.actions) {
-        const res = await call(env, method, path, await token(action), { headers: { cookie }, body: method === 'PUT' ? {} : undefined });
+        const res = await call(env, method, path, await token(action), { headers: { cookie, 'x-flisk-account': '7' }, body: method === 'PUT' ? {} : undefined });
         expect([method, path, res.status]).toEqual([method, path, 401]);
       }
     }

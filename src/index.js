@@ -7,7 +7,7 @@ import { PAGE } from './page.js';
 import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
 import { verifyLoginToken } from './login-token.js';
-import { COOKIE, STATE_COOKIE, clearCookie, readSession, sessionCookie } from './session.js';
+import { COOKIE, LOGIN, STATE_COOKIE, clearCookie, readAccount, readSession, sessionCookie } from './session.js';
 import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
 import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
@@ -75,11 +75,21 @@ export async function handle(request, env, opts = {}) {
     console.log(JSON.stringify({ service_refused: service.refused, path }));
     return json({ error: 'this service token is not accepted here' }, 401);
   }
+  // A tab opened before the person switched accounts must not show or change the new account's things (flisk-sh/connectors
+  // ADR 0133). So the page says which account it was opened with, and has to when it changes something.
+  if (!service && path.startsWith('/api/')) {
+    const opened = request.headers.get('x-flisk-account');
+    const mine = opened || method !== 'GET' ? await readAccount(env, request) : null;
+    if (mine && opened !== String(mine.id)) {
+      return json({ error: opened ? `You switched to ${mine.login} in another tab. Reload this page to go on.` : 'This page is out of date. Reload it to go on.', needs: 'reload' }, 409);
+    }
+  }
   const person = async () => (service ? service.login : readSession(env, request));
 
   if (method === 'GET' && path === '/') {
     await startWatch(env);
-    return page((await readSession(env, request)) ? PAGE.replace('<body class="out">', '<body>') : PAGE);
+    const mine = await readAccount(env, request);
+    return page(mine ? PAGE.replace('<body class="out">', `<body data-account="${mine.id}">`) : PAGE);
   }
 
   if (method === 'GET' && path === '/og.png') return new Response(Uint8Array.from(atob(OG_PNG), (c) => c.charCodeAt(0)), {
@@ -97,7 +107,12 @@ export async function handle(request, env, opts = {}) {
     const state = newId() + newId();
     const back = new URL('/auth/done', origin);
     back.searchParams.set('s', state);
-    const headers = new Headers({ location: `${env.LOGIN_ORIGIN || LOGIN_ORIGIN}/start?return=${encodeURIComponent(back.href)}` });
+    const start = new URL(`${env.LOGIN_ORIGIN || LOGIN_ORIGIN}/start`);
+    start.searchParams.set('return', back.href);
+    // Switch account: GitHub's own picker, with the name to suggest when a link asked for one (flisk-sh/connectors ADR 0133).
+    if (url.searchParams.get('switch') === '1') start.searchParams.set('prompt', 'select_account');
+    if (LOGIN.test(url.searchParams.get('as') || '')) start.searchParams.set('login_hint', url.searchParams.get('as'));
+    const headers = new Headers({ location: start.href });
     headers.append('set-cookie', `${STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
     return new Response(null, { status: 302, headers });
   }
@@ -109,7 +124,7 @@ export async function handle(request, env, opts = {}) {
       : null;
     if (!who) return page('<p>The sign-in link expired. <a href="/auth/start">Start again</a>.</p>', 400);
     const headers = new Headers({ location: '/' });
-    headers.append('set-cookie', await sessionCookie(env, who.login));
+    headers.append('set-cookie', await sessionCookie(env, who));
     headers.append('set-cookie', clearCookie(STATE_COOKIE));
     return new Response(null, { status: 303, headers });
   }

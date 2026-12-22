@@ -20,8 +20,8 @@ function fakeFleet(connections = {}, { putStatus = 200 } = {}) {
 }
 const env = () => ({ DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv });
 const call = async (e, fleet, method, path, body, login = 'octo') => {
-  const cookie = (await sessionCookie(e, login)).split(';')[0];
-  const res = await handle(new Request(`https://ship.test${path}`, { method, headers: { cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }), e, { fetchImpl: fleet.fetchImpl });
+  const cookie = (await sessionCookie(e, { login, id: 7 })).split(';')[0];
+  const res = await handle(new Request(`https://ship.test${path}`, { method, headers: { cookie, 'x-flisk-account': '7', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }), e, { fetchImpl: fleet.fetchImpl });
   return { status: res.status, body: await res.json().catch(() => ({})) };
 };
 
@@ -55,8 +55,8 @@ describe('a deploy asked for by the person', () => {
     const e = env();
     e.DB.raw.run("INSERT INTO projects (id, owner, repo, user_login, slug, created_at, provider) VALUES ('00000000000000a1', 'o', 'r', 'octo', 'r-o', 'now', ?)", [provider]);
     let started = 0;
-    const cookie = (await sessionCookie(e, 'octo')).split(';')[0];
-    const res = await handle(new Request('https://ship.test/api/projects/00000000000000a1/deploy', { method: 'POST', headers: { cookie } }), e, { fetchImpl, startJob: async () => { started++; } });
+    const cookie = (await sessionCookie(e, { login: 'octo', id: 7 })).split(';')[0];
+    const res = await handle(new Request('https://ship.test/api/projects/00000000000000a1/deploy', { method: 'POST', headers: { cookie, 'x-flisk-account': '7' } }), e, { fetchImpl, startJob: async () => { started++; } });
     return { status: res.status, body: await res.json(), started, rows: e.DB.raw.query('SELECT count(*) AS n FROM deployments').get().n };
   };
 

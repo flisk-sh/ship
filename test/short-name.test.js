@@ -34,8 +34,8 @@ function setup(fetchImpl = world()) {
   add(A, 'odykyi', 'githolo-ak-lmn'); add(B, 'ak-lmn', 'githolo-ak-lmn-e480eb');
   const env = { DB: db, SESSION_SECRET: SECRET, SHIP_APPROVERS: 'odykyi' };
   const api = async (login, method, path, body) => {
-    const cookie = login ? (await sessionCookie(env, login)).split(';')[0] : '';
-    const res = await handle(new Request(`https://ship.test${path}`, { method, headers: { cookie }, body: body && JSON.stringify(body) }), env, { fetchImpl });
+    const cookie = login ? (await sessionCookie(env, { login, id: 7 })).split(';')[0] : '';
+    const res = await handle(new Request(`https://ship.test${path}`, { method, headers: { cookie, 'x-flisk-account': '7' }, body: body && JSON.stringify(body) }), env, { fetchImpl });
     return { status: res.status, ...(await res.json().catch(() => ({}))) };
   };
   const call = (login, id, name) => api(login, name === undefined ? 'GET' : 'PUT', `/api/projects/${id}/short`, name === undefined ? undefined : { name });

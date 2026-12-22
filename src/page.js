@@ -121,6 +121,12 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .know dl{grid-template-columns:minmax(120px,200px) 1fr;gap:0;margin:0}
 .know dt,.know dd{padding:12px 0;border-top:1px solid var(--line)}.know dt{color:var(--fg);font-weight:600;padding-right:16px}
 @media (max-width:760px){.out .canvas{padding:0 16px 40px}.out .hero{padding-top:36px}.out .bar input,.out .bar button{flex:1 1 100%;max-width:none}.shot div,.cols{grid-template-columns:minmax(0,1fr)}.shot section+section{border-left:0;border-top:1px solid var(--line)}.know dl{grid-template-columns:minmax(0,1fr)}.know dt{padding-bottom:0}.know dd{border-top:0;padding-top:2px}}
+.acct{position:relative;font-size:13px}.acct summary{cursor:pointer;padding:4px 6px}
+.acct div{position:absolute;right:0;top:100%;z-index:5;display:grid;gap:4px;min-width:150px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.acct div>*{padding:6px 10px;font-size:13px;font-weight:400;text-align:left;color:inherit;text-decoration:none;border:0;background:none}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.notice[hidden],.acct[hidden],.switched .main,.switched header button,.switched .acct,.switched .total{display:none!important}
+@media (max-width:760px){.acct{position:static}.acct div{left:12px;right:12px;top:auto}}
 @media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}header{flex-wrap:wrap}header button{white-space:nowrap}header .total,header>a.muted{display:none}}
 </style></head>
 <body class="out">
@@ -131,9 +137,10 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
   <span class="total" id="total"></span>
   <button class="ghost" id="reqbtn" type="button" style="padding:4px 12px;font-size:13px" hidden>Requests</button>
   <button class="ghost" id="provbtn" type="button" style="padding:4px 12px;font-size:13px">Providers</button>
-  <button class="ghost" id="outbtn" type="button" style="padding:4px 12px;font-size:13px" hidden>Sign out</button>
+  <details class="acct" id="acct" hidden><summary id="who"></summary><div><a href="/auth/start?switch=1">Switch account</a><button class="ghost" id="outbtn" type="button">Sign out</button></div></details>
   <a class="muted" href="https://flisk.si" style="font-size:12px;text-decoration:none">flisk.si</a>
 </header>
+<div class="notice" id="notice" role="status" hidden><span id="noticetext"></span> <button id="noticego" type="button"></button></div>
 <div class="main">
   <aside>
     <h4>Projects</h4>
@@ -194,12 +201,27 @@ live</pre></section>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The account this page was opened with (flisk-sh/connectors ADR 0133). Every call names it, so a tab from before a switch
+// cannot act for the new account: Ship answers 409, and the page steps aside.
+const account = document.body.dataset.account || '';
+function notice(text, label, go) {
+  $('noticetext').textContent = text; $('noticego').textContent = label; $('noticego').onclick = go; $('notice').hidden = false;
+}
+async function api(url, init = {}) {
+  const res = await fetch(url, account ? { ...init, headers: { ...init.headers, 'x-flisk-account': account } } : init);
+  if (res.status === 409) {
+    const { needs, error } = await res.clone().json().catch(() => ({}));
+    if (needs === 'reload') { document.body.classList.add('switched'); notice(error, 'Reload', () => location.reload()); }
+  }
+  return res;
+}
 const KEY = 'ship.projects';
 let projects = [];
 // What a deploy said (its log, step and reason) is read from the server on each visit. A saved copy could be of an older one.
 const unread = (p) => Object.assign({}, p, { log: '', step: undefined, reason: undefined });
-try { projects = JSON.parse(localStorage.getItem(KEY) || '[]').map(unread); } catch { projects = []; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(projects.map(unread))); } catch {} };
+// Saved for one account: another person's projects are never shown, not even for a moment.
+try { const kept = JSON.parse(localStorage.getItem(KEY)); if (kept.account === account) projects = kept.projects.map(unread); } catch { projects = []; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ account, projects: projects.map(unread) })); } catch {} };
 let stopAfter = 0;
 const money = (n) => (n == null ? 'unknown' : n === 0 ? '$0.00' : n < 0.01 ? 'under $0.01' : '$' + n.toFixed(2));
 const minutes = (a, b) => Math.max(0, Math.round((b - a) / 60000));
@@ -224,7 +246,7 @@ function actions(p) {
 
 // The server is the list of record: projects made in another browser show up, and deleted ones leave.
 async function refresh() {
-  const r = await fetch('/api/projects').then((x) => (x.ok ? x.json() : null), () => null);
+  const r = await api('/api/projects').then((x) => (x.ok ? x.json() : null), () => null);
   if (!r || !r.projects) return;
   stopAfter = r.stopAfterMinutes;
   const was = current && { ...current };
@@ -266,7 +288,7 @@ async function act(p, what) {
     p.deployId = d.data.id; newRun(p); tab = 'logs'; return openProject(p.id);
   }
   const url = '/api/projects/' + p.id + (what === 'stop' ? '/stop' : '');
-  const res = await fetch(url, { method: what === 'stop' ? 'POST' : 'DELETE' }).catch(() => null);
+  const res = await api(url, { method: what === 'stop' ? 'POST' : 'DELETE' }).catch(() => null);
   if (!res || !res.ok) {
     const data = res ? await res.json().catch(() => ({})) : {};
     return msg(data.error || 'Could not ' + what + ' it. Try again.');
@@ -286,7 +308,7 @@ let afterConnect = null;
 // The provider Ship's build steps were tried on (ADR 0010), so the one a new person is pointed to.
 const FIRST = 'upstash';
 async function loadProviders() {
-  const res = await fetch('/api/providers').catch(() => null);
+  const res = await api('/api/providers').catch(() => null);
   const data = res ? await res.json().catch(() => ({})) : {};
   if (!res || !res.ok) { $('providers').innerHTML = '<p class="muted">' + esc(res && res.status === 401 ? 'Sign in to manage providers.' : data.error || 'Could not reach Ship.') + '</p>'; return; }
   providerData = data;
@@ -323,7 +345,7 @@ function renderProviders() {
     + d.providers.map(providerHtml).join('');
   $('providers').querySelectorAll('[data-off]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
-    const r = await fetch('/api/providers/' + b.dataset.off, { method: 'DELETE' }).catch(() => null);
+    const r = await api('/api/providers/' + b.dataset.off, { method: 'DELETE' }).catch(() => null);
     msg(r && r.ok ? 'Disconnected.' : 'Could not disconnect it.');
     loadProviders();
   });
@@ -331,7 +353,7 @@ function renderProviders() {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(form));
     form.querySelector('button').disabled = true;
-    const r = await fetch('/api/providers/' + form.dataset.on, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    const r = await api('/api/providers/' + form.dataset.on, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     const data = r ? await r.json().catch(() => ({})) : {};
     form.reset();
     msg(r && r.ok ? 'Connected.' : data.error || 'Could not connect it.');
@@ -367,7 +389,7 @@ $('reqbtn').onclick = () => {
 // Which provider this project starts on; the change counts from its next deploy.
 async function providerPick(p) {
   if (p.static || p.target !== 'fleet') return;
-  if (!providerData) await fetch('/api/providers').then((r) => (r.ok ? r.json() : null)).then((d) => { providerData = d; }, () => {});
+  if (!providerData) await api('/api/providers').then((r) => (r.ok ? r.json() : null)).then((d) => { providerData = d; }, () => {});
   const el = $('pick');
   if (!el || !providerData || current !== p) return;
   const mine = providerData.providers.filter((v) => v.connected && !v.whyNot);
@@ -375,7 +397,7 @@ async function providerPick(p) {
     + mine.map((v) => '<option value="' + esc(v.id) + '"' + (p.provider === v.id ? ' selected' : '') + '>' + esc(v.label) + '</option>').join('') + '</select></label>';
   $('picksel').onchange = async () => {
     const provider = $('picksel').value || null;
-    const r = await fetch('/api/projects/' + p.id + '/provider', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider }) }).catch(() => null);
+    const r = await api('/api/projects/' + p.id + '/provider', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider }) }).catch(() => null);
     if (r && r.ok) { p.provider = provider; save(); msg('Saved. It counts from the next deploy.'); } else msg('Could not save the provider.');
   };
 }
@@ -402,16 +424,20 @@ let tab = 'logs';
 const watching = new Set();
 
 // A network failure resolves to a plain answer, so the form can recover and say what happened.
-const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) })
+const post = (u, b) => api(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) })
   .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }),
     () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship. Check your connection and try again.' } }));
+// A link from another Flisk page can name the account it was opened with. It is only a suggestion: nothing switches without a press.
+const cameAs = /^#account=([A-Za-z0-9-]{1,39})$/.exec(location.hash)?.[1];
+const signIn = cameAs ? '/auth/start?switch=1&as=' + cameAs : '/auth/start';
+if (cameAs) history.replaceState(null, '', location.pathname + location.search);
 const msg = (t) => { $('msg').textContent = t || ''; };
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si).
 const askSignIn = () => {
   $('go').type = 'button';
   $('go').disabled = false;
   $('go').textContent = 'Sign in with GitHub';
-  $('go').onclick = () => { keepRepo($('repo').value); location.href = '/auth/start'; };
+  $('go').onclick = () => { keepRepo($('repo').value); location.href = signIn; };
   msg(pending ? 'Sign in with GitHub to deploy ' + pending + '.' : 'Free. You sign in with GitHub first.');
 };
 
@@ -501,7 +527,7 @@ async function renderShort(p) {
   const box = document.createElement('div');
   $('body').prepend(box);
   const here = () => current === p && tab === 'share' && box.isConnected;
-  const call = (method, body) => fetch('/api/projects/' + p.id + '/short', { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+  const call = (method, body) => api('/api/projects/' + p.id + '/short', { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
     .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
   let d = null;
   const draw = (value, free, note) => {
@@ -549,7 +575,7 @@ async function renderShort(p) {
 let isApprover = false;
 const countRequests = (n) => { $('reqbtn').hidden = !isApprover; $('reqbtn').textContent = n ? 'Requests (' + n + ')' : 'Requests'; };
 async function loadRequests(note) {
-  const res = await fetch('/api/requests').catch(() => null);
+  const res = await api('/api/requests').catch(() => null);
   const r = res && res.ok ? await res.json().catch(() => null) : null;
   if (!r) { $('requests').innerHTML = '<p class="muted">Could not read the requests. Reload the page.</p>'; return; }
   countRequests(r.waiting.length);
@@ -584,7 +610,7 @@ async function renderSecrets(p) {
     + '<input id="secval" type="password" aria-label="Secret value" placeholder="value" autocomplete="off" required><button>Save secret</button></form>'
     + '<button id="redeploy" class="ghost" style="width:100%">Redeploy with these secrets</button><div class="muted" id="secmsg" style="margin-top:8px"></div>';
   const say = (t) => { const el = $('secmsg'); if (el) el.textContent = t || ''; };
-  const put = (body) => fetch('/api/projects/' + p.id + '/secrets', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const put = (body) => api('/api/projects/' + p.id + '/secrets', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
   const show = (list) => {
     const el = $('secnames');
@@ -595,7 +621,7 @@ async function renderSecrets(p) {
       if (r.ok) show(r.data.secrets || []); else say(r.data.error || 'Could not remove it.');
     });
   };
-  const got = await fetch('/api/projects/' + p.id + '/secrets').then((r) => r.json().then((d) => ({ ok: r.ok, data: d })), () => ({ ok: false, data: {} }));
+  const got = await api('/api/projects/' + p.id + '/secrets').then((r) => r.json().then((d) => ({ ok: r.ok, data: d })), () => ({ ok: false, data: {} }));
   if (current !== p || tab !== 'secrets') return;
   if (got.ok) show(got.data.secrets || []); else $('secnames').textContent = got.data.error || 'Could not read the secrets.';
   $('secf').onsubmit = async (e) => {
@@ -643,7 +669,7 @@ async function check(p, since) {
     const timer = setTimeout(run, document.hidden || failed ? 20000 : Date.now() - since < 60000 ? 3000 : 8000);
     nextCheck.set(p.id, run);
   };
-  const res = await fetch('/api/deployments/' + p.deployId).catch(() => null);
+  const res = await api('/api/deployments/' + p.deployId).catch(() => null);
   if (!res) { msg('Lost the connection. Retrying...'); again(true); return; }
   // A server error is not a missing deploy: keep following it (only 401 and 404 mean access).
   if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(true); return; }
@@ -678,13 +704,14 @@ if (pending) $('repo').value = pending;
 
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si). Signed in: it deploys.
 // Only a 401 means signed out: a busy Ship must not look like a lost session.
-fetch('/api/me').then((r) => { if (r.ok) return r.json(); if (r.status === 401) return null; throw new Error('busy'); }).then((me) => {
+api('/api/me').then((r) => { if (r.ok) return r.json(); if (r.status === 401) return null; throw new Error('busy'); }).then((me) => {
   if (me && me.login) {
-    $('outbtn').hidden = false; $('outbtn').title = 'Signed in as ' + me.login;
+    $('acct').hidden = false; $('who').textContent = me.login;
+    if (cameAs && cameAs.toLowerCase() !== me.login.toLowerCase()) notice('You came here as ' + cameAs + '. Ship is signed in as ' + me.login + '.', 'Continue as ' + cameAs, () => { location.href = signIn; });
     isApprover = !!me.approver; countRequests(me.waiting);
     msg(pending ? 'Signed in as ' + me.login + '. Press Deploy to put ' + pending + ' online.' : 'Signed in as ' + me.login + '.');
     if (pending) $('go').focus();
-    fetch('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
+    api('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
     $('crumb').textContent = 'New project';
     // Projects, pods and cost from the server. Unfinished deploys are followed from there.
     keepFresh();
@@ -732,7 +759,7 @@ async function deployRepo() {
   if (target === 'sevalla' && !$('svkey').hidden) {
     // Saved once per account, sealed on the server; the field is cleared and the key is never shown again.
     msg('Saving your Sevalla key...');
-    const k = await fetch('/api/keys/sevalla', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: $('svkey').value.trim() }) })
+    const k = await api('/api/keys/sevalla', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: $('svkey').value.trim() }) })
       .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
     $('svkey').value = '';
     if (!k.ok) { $('go').disabled = false; if (k.status === 401) return askSignIn(); return msg(k.data.error || 'Could not save the Sevalla key.'); }
@@ -740,7 +767,7 @@ async function deployRepo() {
   }
   if (target === 'fleet' && !(providerData && providerData.order.length)) {
     msg('Checking your providers...');
-    const res = await fetch('/api/providers').catch(() => null);
+    const res = await api('/api/providers').catch(() => null);
     if (res && res.status === 401) return askSignIn();
     if (!res || !res.ok) { $('go').disabled = false; return msg('Could not read your providers. Try again.'); }
     providerData = await res.json();

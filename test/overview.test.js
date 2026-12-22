@@ -116,8 +116,8 @@ describe('one project per repo', () => {
   test('adding a repo again answers the same project; another person gets their own', async () => {
     const e = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: 'AAAA' };
     const add = async (login, repo) => {
-      const cookie = (await sessionCookie(e, login)).split(';')[0];
-      const res = await handle(new Request('https://ship.test/api/projects', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ repo }) }), e);
+      const cookie = (await sessionCookie(e, { login, id: 7 })).split(';')[0];
+      const res = await handle(new Request('https://ship.test/api/projects', { method: 'POST', headers: { cookie, 'x-flisk-account': '7', 'content-type': 'application/json' }, body: JSON.stringify({ repo }) }), e);
       return { status: res.status, ...(await res.json()) };
     };
     const first = await add('octo', 'o/r');
