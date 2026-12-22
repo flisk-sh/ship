@@ -2,6 +2,7 @@
 // the git protocol, which needs no token, no webhook and no API quota. A sleeping app needs none of this: waking it
 // clones the newest code anyway.
 import { targetOf } from './targets.js';
+import { NOT_THEIRS } from './people.js';
 import { startJob } from './wake.js';
 
 export const WATCH_EVERY_MS = 2 * 60 * 1000;
@@ -24,7 +25,7 @@ export async function startWatch(env) {
 // Returns whether there is still anything to watch.
 export async function checkPushes(env, opts = {}, now = Date.now()) {
   const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, p.target, p.sevalla_app_id, p.provider, p.user_login, p.user_id FROM projects p
-    WHERE COALESCE(p.target, 'fleet') = 'fleet' AND EXISTS (SELECT 1 FROM deployments d WHERE d.project_id = p.id AND d.status IN ('live', 'queued', 'running'))
+    WHERE COALESCE(p.target, 'fleet') = 'fleet' AND p.user_id IS NOT ${NOT_THEIRS} AND EXISTS (SELECT 1 FROM deployments d WHERE d.project_id = p.id AND d.status IN ('live', 'queued', 'running'))
     ORDER BY COALESCE(p.checked_at, '') LIMIT ${PER_RUN}`).all();
 
   for (const { user_login: login, ...project } of projects) {

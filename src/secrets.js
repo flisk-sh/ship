@@ -1,7 +1,7 @@
 // App secrets: environment values a project needs at run time (an API key, an auth secret).
 // They are sealed with AES-GCM under SECRETS_KEY (a Worker secret) before they reach D1, so the database
 // alone never shows them. Only their names are ever returned by the API or written to a deployment log.
-import { OWNS, owns } from './people.js';
+import { NOT_THEIRS, OWNS, owns } from './people.js';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 export const NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
@@ -84,6 +84,8 @@ export const checkUserKey = (value) =>
 // Saves the key only if it was checked against every app the person has on that provider: one statement that also
 // refuses while a deploy for that provider is queued or running (it may be creating an app with the old key) or when an
 // app appeared that `verifiedApps` does not list. So the saved key always reaches every app ship must later delete.
+// A key another GitHub id saved under this login is never replaced: ship may still need it to delete an app (ADR 0032).
+// A key another GitHub id saved under this login is never replaced: ship may still need it to delete an app (ADR 0032).
 // Returns true when saved.
 export async function saveUserKey(env, login, provider, value, { id = null, verifiedApps = [], now = new Date().toISOString() } = {}) {
   const res = await env.DB.prepare(`INSERT INTO user_keys (user_login, user_id, provider, key_enc, updated_at)
@@ -92,9 +94,16 @@ export async function saveUserKey(env, login, provider, value, { id = null, veri
         WHERE p.user_login = ? AND ${owns('p.')} AND p.target = ? AND d.status IN ('queued', 'running'))
       AND NOT EXISTS (SELECT 1 FROM projects WHERE user_login = ? AND ${OWNS} AND sevalla_app_id IS NOT NULL
         AND sevalla_app_id NOT IN (SELECT value FROM json_each(?)))
-    ON CONFLICT(user_login, provider) DO UPDATE SET user_id = excluded.user_id, key_enc = excluded.key_enc, updated_at = excluded.updated_at`)
+    ON CONFLICT(user_login, provider) DO UPDATE SET user_id = COALESCE(excluded.user_id, user_keys.user_id), key_enc = excluded.key_enc, updated_at = excluded.updated_at
+    WHERE user_keys.user_id IS NULL
+      OR (user_keys.user_id IS NOT ${NOT_THEIRS} AND (excluded.user_id IS NULL OR user_keys.user_id = excluded.user_id))`)
     .bind(login, id, provider, await seal(env, userScope(login), provider, value), now, login, id, id, provider, login, id, id, JSON.stringify(verifiedApps)).run();
   return (res?.meta?.changes ?? 0) > 0;
+}
+
+// Whether the login's place for this provider is taken by a key that is not this person's.
+export async function keyHeldByAnother(db, login, provider, id) {
+  return !!(await db.prepare('SELECT 1 AS held FROM user_keys WHERE user_login = ? AND provider = ? AND user_id IS NOT NULL AND user_id IS NOT ?').bind(login, provider, id).first());
 }
 
 export async function hasUserKey(db, login, provider, id = null) {

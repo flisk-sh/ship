@@ -2,7 +2,8 @@
 
 -- A GitHub repo someone wants online. owner/repo are validated before they are stored.
 -- user_login is the signed-in person who added it; only they can deploy or read it. user_id is their GitHub id, in every
--- table a person owns rows in: a login can pass to someone else (docs/adr/0032). NULL for rows nobody could be matched to.
+-- table a person owns rows in: a login can pass to someone else (docs/adr/0032). NULL for rows not matched yet, 0 for rows that were
+-- an earlier holder's of the login.
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY,
   owner TEXT NOT NULL,

@@ -1,5 +1,6 @@
 // A stopped app wakes when somebody opens it, so nobody has to press Start (ADR 0014). Ship stops a pod after
 // PODS_STOP_AFTER_MINUTES and marks that deploy 'slept'; the next page visit to its name deploys it again.
+import { NOT_THEIRS } from './people.js';
 import { targetOf } from './targets.js';
 
 export const WAKES_PER_DAY = 8;
@@ -23,7 +24,7 @@ export async function wakeOnVisit(env, request, slug, opts = {}, now = Date.now(
   // Only a person opening a page: not their assets, not curl, not link previews.
   if (request.method !== 'GET' || request.headers.get('sec-fetch-mode') !== 'navigate') return null;
   const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, user_login, user_id FROM projects WHERE slug = ? LIMIT 1').bind(slug).first();
-  if (!project) return null;
+  if (!project || project.user_id === NOT_THEIRS) return null;
   if (await env.DB.prepare("SELECT 1 AS up FROM deployments WHERE project_id = ? AND status = 'live' LIMIT 1").bind(project.id).first()) return null;
   const last = await env.DB.prepare("SELECT status, slept, woken, created_at FROM deployments WHERE project_id = ? AND NOT (pushed = 1 AND status = 'failed') ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(project.id).first();
   if (!last) return null;

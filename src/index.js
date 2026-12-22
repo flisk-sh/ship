@@ -7,9 +7,9 @@ import { PAGE } from './page.js';
 import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
 import { verifyLoginToken } from './login-token.js';
-import { OWNS, claimRows } from './people.js';
+import { OWNS, claimRows, owns } from './people.js';
 import { COOKIE, LOGIN, STATE_COOKIE, clearCookie, readAccount, readSession, sessionCookie } from './session.js';
-import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
+import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, keyHeldByAnother, saveSecrets, saveUserKey, secretNames } from './secrets.js';
 import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
 
@@ -128,7 +128,7 @@ export async function handle(request, env, opts = {}) {
       ? await verifyLoginToken(url.searchParams.get('flisk_token'), env.LOGIN_PUBLIC_KEY, origin)
       : null;
     if (!who) return page('<p>The sign-in link expired. <a href="/auth/start">Start again</a>.</p>', 400);
-    await claimRows(env.DB, who);
+    await claimRows(env, who, opts);
     const headers = new Headers({ location: '/' });
     headers.append('set-cookie', await sessionCookie(env, who));
     headers.append('set-cookie', clearCookie(STATE_COOKIE));
@@ -248,6 +248,9 @@ export async function handle(request, env, opts = {}) {
       return new Response(null, { status: 204 });
     }
     if (!env.SECRETS_KEY) return json({ error: 'secrets are not set up on this copy of Ship yet' }, 503);
+    if (await keyHeldByAnother(env.DB, login, m[1], myId)) {
+      return json({ error: 'Ship keeps a key saved by an earlier holder of your GitHub name and will not replace it. Ask Flisk to remove it.' }, 409);
+    }
     const body = await request.json().catch(() => null);
     const bad = checkUserKey(body?.key);
     if (bad) return json({ error: bad }, 400);
@@ -367,7 +370,7 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
-      JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ? AND (? IS NULL OR p.user_id IS NULL OR p.user_id = ?)`).bind(m[1], login, myId, myId).first();
+      JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ? AND ${owns('p.')}`).bind(m[1], login, myId, myId).first();
     if (!d) return json({ error: 'not found' }, 404);
     return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, startedAt: d.created_at });
   }
