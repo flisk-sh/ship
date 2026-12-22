@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { PAGE } from '../src/page.js';
+import { DEFAULT_STOP_AFTER_MINUTES } from '../src/overview.js';
 import { whyNot } from '../src/fleet-providers.js';
 
 // The browser behaviour is checked with a real browser run (see the PR). These guard the parts that must not regress.
@@ -11,6 +12,20 @@ describe('the page', () => {
   test('project and service cards can be reached and opened from the keyboard', () => {
     expect(PAGE).toContain('tabindex="0" role="button" data-id=');
     expect(PAGE).toContain("e.key === 'Enter' || e.key === ' '");
+  });
+  test('the start page says what Ship is and its limits before anyone signs in', () => {
+    expect(PAGE.match(/<h1>/g)).toHaveLength(1);
+    for (const s of ['Public repos only', 'Apps go to sleep', 'Data does not last', 'name="description"', 'property="og:image"']) expect(PAGE).toContain(s);
+  });
+  test('the sleep time on the start page is the one Ship uses', () => {
+    expect(PAGE).toContain(`stops after ${DEFAULT_STOP_AFTER_MINUTES} minutes`);
+  });
+  test('a pasted GitHub address becomes owner/repo', () => {
+    const src = PAGE.match(/function repoName[^]*?\n}\n/)[0];
+    const repoName = new Function(src + 'return repoName;')();
+    for (const v of ['octo/shop', ' octo/shop/ ', 'https://github.com/octo/shop', 'github.com/octo/shop.git', 'https://www.github.com/octo/shop/tree/main/docs?x=1#a']) expect(repoName(v)).toBe('octo/shop');
+    // Anything else goes to the server as typed, which refuses it.
+    expect(repoName('https://example.com/octo/shop')).toBe('https://example.com/octo/shop');
   });
   test('a repo typed before sign-in is kept', () => {
     expect(PAGE).toContain("keepRepo($('repo').value); location.href = '/auth/start'");

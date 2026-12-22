@@ -53,6 +53,20 @@ describe('sign-in', () => {
     const res = await handle(req('/auth/done?s=abc&flisk_token=x', null, { cookie: '__Host-ship_state=other' }), env0());
     expect(res.status).toBe(400);
   });
+  test('a signed-out visitor gets the start page, a signed-in person their projects', async () => {
+    const env = env0();
+    const out = await (await handle(req('/'), env)).text();
+    const mine = await (await handle(req('/', null, { cookie: await cookieFor('octo', env) }), env)).text();
+    expect(out).toContain('<body class="out">');
+    expect(mine).toContain('<body>');
+    expect(mine).not.toContain('<body class="out">');
+  });
+  test('the picture for shared links is a 1200 by 630 PNG', async () => {
+    const res = await handle(req('/og.png'), env0());
+    expect(res.headers.get('content-type')).toBe('image/png');
+    const png = new DataView(await res.arrayBuffer());
+    expect([png.getUint32(16), png.getUint32(20)]).toEqual([1200, 630]);
+  });
   test('logout clears the session cookie', async () => {
     const res = await handle(req('/auth/logout', {}), env0());
     expect(res.headers.get('set-cookie')).toContain('__Host-ship_session=;');
