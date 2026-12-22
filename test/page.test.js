@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { PAGE } from '../src/page.js';
+import { whyNot } from '../src/fleet-providers.js';
 
 // The browser behaviour is checked with a real browser run (see the PR). These guard the parts that must not regress.
 describe('the page', () => {
@@ -11,6 +12,21 @@ describe('the page', () => {
     expect(PAGE).toContain('tabindex="0" role="button" data-id=');
     expect(PAGE).toContain("e.key === 'Enter' || e.key === ' '");
   });
+  test('a repo typed before sign-in is kept', () => {
+    expect(PAGE).toContain("keepRepo($('repo').value); location.href = '/auth/start'");
+  });
+  test('the provider a new person is pointed to is one Ship can use', () => {
+    expect(PAGE).toContain("const FIRST = 'upstash'");
+    expect(whyNot('upstash')).toBeNull();
+  });
+  test('a hidden tab asks for nothing, and nothing repeats faster than every 3 seconds', () => {
+    expect(PAGE).toContain('if (!document.hidden && Date.now() - asked >=');
+    expect(PAGE).not.toContain('setInterval');
+  });
+  test('sign out leaves no projects in the browser', () => {
+    expect(PAGE).toContain("form.action = '/auth/logout'");
+    expect(PAGE).toContain('localStorage.removeItem(KEY)');
+  });
   test('a session that ended offers sign-in instead of a bare error', () => {
     expect(PAGE).toContain('if (created.status === 401) return askSignIn();');
   });
@@ -18,7 +34,7 @@ describe('the page', () => {
     expect(PAGE).toContain("projects.filter((p) => !done(p.status)).forEach(poll);");
   });
   test('a server error on the deploy poll is retried, not reported as a missing deploy', () => {
-    expect(PAGE).toContain("if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(); return; }");
+    expect(PAGE).toContain("if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(true); return; }");
   });
   test('touch targets are at least 40px tall', () => {
     expect(PAGE).toContain('button,.proj,.tab,input{min-height:40px}');

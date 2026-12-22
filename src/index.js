@@ -242,6 +242,8 @@ export async function handle(request, env, opts = {}) {
     const target = targetOf(project);
     const cannot = await target.canUse(env, login);
     if (cannot) return json({ error: cannot }, 400);
+    const blocked = await target.ready(env, project, login, opts);
+    if (blocked) return json({ error: blocked.error, needs: blocked.needs }, blocked.status);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     await startJob(env, { project, deploymentId, login }, opts);
     await startWatch(env);

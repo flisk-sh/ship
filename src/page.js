@@ -62,9 +62,10 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .total{color:var(--muted);font-size:12.5px}
 #providers,#requests{margin-bottom:22px}.reqf{align-items:center}.prov{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;max-width:720px;background:var(--card)}
 .prov b{margin-right:8px}.prov form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.prov input{min-width:220px;flex:1}
+.prov.first{border-color:var(--accent)}.prov ol{margin:8px 0;padding-left:20px}#providers summary{cursor:pointer;min-height:40px;line-height:40px}
 .ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
-@media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}}
+@media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}header{flex-wrap:wrap}header button{white-space:nowrap}header .total,header>a.muted{display:none}}
 </style></head>
 <body>
 <header>
@@ -74,6 +75,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
   <span class="total" id="total"></span>
   <button class="ghost" id="reqbtn" type="button" style="padding:4px 12px;font-size:13px" hidden>Requests</button>
   <button class="ghost" id="provbtn" type="button" style="padding:4px 12px;font-size:13px">Providers</button>
+  <button class="ghost" id="outbtn" type="button" style="padding:4px 12px;font-size:13px" hidden>Sign out</button>
   <a class="muted" href="https://flisk.si" style="font-size:12px;text-decoration:none">flisk.si</a>
 </header>
 <div class="main">
@@ -163,7 +165,11 @@ async function act(p, what) {
   msg(what === 'stop' ? 'Stopping...' : what === 'delete' ? 'Deleting...' : 'Starting deploy...');
   if (what === 'deploy') {
     const d = await post('/api/projects/' + p.id + '/deploy');
-    if (!d.ok) return msg(d.data.error || 'Deploy did not start.');
+    if (!d.ok) {
+      renderGrid();
+      if (d.data.needs === 'provider') { providerData = null; return askProvider(() => act(p, 'deploy'), d.data.error); }
+      return msg(d.data.error || 'Deploy did not start.');
+    }
     p.deployId = d.data.id; p.status = 'queued'; p.log = ''; save(); renderGrid(); return poll(p);
   }
   const url = '/api/projects/' + p.id + (what === 'stop' ? '/stop' : '');
@@ -182,6 +188,10 @@ function bindActs(root, p) {
 
 // The person's own providers. A key typed here goes to Fleet, which seals it; it is never shown again.
 let providerData = null;
+// The deploy that waits for a provider: Connect goes on with it. null when the screen was opened by hand.
+let afterConnect = null;
+// The provider Ship's build steps were tried on (ADR 0010), so the one a new person is pointed to.
+const FIRST = 'upstash';
 async function loadProviders() {
   const res = await fetch('/api/providers').catch(() => null);
   const data = res ? await res.json().catch(() => ({})) : {};
@@ -189,22 +199,34 @@ async function loadProviders() {
   providerData = data;
   renderProviders();
 }
+const connectForm = (v) => '<form data-on="' + esc(v.id) + '">' + v.fields.map((f) => '<input name="' + esc(f.id) + '" aria-label="' + esc(v.label + ' ' + f.label) + '" placeholder="' + esc(f.label) + '" type="' + (f.secret ? 'password' : 'text') + '" autocomplete="off"' + (f.optional ? '' : ' required') + '>').join('') + '<button>' + (afterConnect ? 'Connect and deploy' : 'Connect') + '</button></form>';
 function providerHtml(v) {
   const state = v.connected ? (v.whyNot ? 'Connected, not used: it ' + v.whyNot : 'Connected' + (v.hint ? ' (key ends ' + v.hint + ')' : '')) : v.whyNot ? 'Ship cannot use it: it ' + v.whyNot : '';
   let h = '<div class="prov"><b>' + esc(v.label) + '</b><span class="muted">' + esc(v.credit) + '</span>';
   if (state) h += '<div class="muted">' + esc(state) + '</div>';
   if (v.connected) h += '<div class="acts"><button class="ghost" data-off="' + esc(v.id) + '">Disconnect</button></div>';
   else if (!v.whyNot) {
-    h += '<form data-on="' + esc(v.id) + '">' + v.fields.map((f) => '<input name="' + esc(f.id) + '" aria-label="' + esc(v.label + ' ' + f.label) + '" placeholder="' + esc(f.label) + '" type="' + (f.secret ? 'password' : 'text') + '" autocomplete="off"' + (f.optional ? '' : ' required') + '>').join('') + '<button>Connect</button></form>';
+    h += connectForm(v);
     if (v.keyPage) h += '<a href="' + esc(v.keyPage) + '" target="_blank" rel="noopener" style="font-size:12.5px">Get a key</a>';
   }
   return h + '</div>';
 }
+// Nothing is connected that Ship can use: one recommended provider with the steps, the rest folded away.
+function firstProviderHtml(d) {
+  const first = d.providers.find((v) => v.id === FIRST && !v.connected && !v.whyNot);
+  const rest = d.providers.filter((v) => v !== first);
+  const intro = '<h3>Connect a free provider</h3><p class="muted">Your app runs on a small machine from a provider, on your own free account there. You connect it once.</p>';
+  if (!first) return intro + rest.map(providerHtml).join('');
+  return intro + '<div class="prov first"><b>' + esc(first.label) + '</b><span class="muted">Recommended. ' + esc(first.credit) + '</span>'
+    + '<ol><li>Open <a href="' + esc(first.keyPage) + '" target="_blank" rel="noopener">' + esc(first.label) + '</a> and sign up</li><li>Create an API key there</li><li>Paste it here</li></ol>'
+    + connectForm(first) + '<p class="muted" style="margin:8px 0 0">The key is stored sealed and never shown again.</p></div>'
+    + '<details><summary>Use another provider</summary>' + rest.map(providerHtml).join('') + '</details>';
+}
 function renderProviders() {
   const d = providerData;
   const names = d.order.map((id) => (d.providers.find((v) => v.id === id) || {}).label || id);
-  $('providers').innerHTML = '<h3>Your providers</h3><p class="muted">Ship only starts pods on providers you connected that are free and can give a public link. '
-    + esc(names.length ? 'It tries them in this order: ' + names.join(', ') + '.' : 'None is connected yet, so apps that need a pod cannot deploy.') + '</p>'
+  $('providers').innerHTML = !names.length ? firstProviderHtml(d) : '<h3>Your providers</h3><p class="muted">Ship only starts pods on providers you connected that are free and can give a public link. '
+    + esc('It tries them in this order: ' + names.join(', ') + '.') + '</p>'
     + d.providers.map(providerHtml).join('');
   $('providers').querySelectorAll('[data-off]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
@@ -220,10 +242,26 @@ function renderProviders() {
     const data = r ? await r.json().catch(() => ({})) : {};
     form.reset();
     msg(r && r.ok ? 'Connected.' : data.error || 'Could not connect it.');
-    loadProviders();
+    await loadProviders();
+    const go = afterConnect;
+    if (!r || !r.ok || !go || !providerData || !providerData.order.length) return;
+    afterConnect = null;
+    $('providers').hidden = true;
+    go();
   });
 }
+// Opens the screen because a deploy needs it. The button there then says that it also deploys.
+function askProvider(go, why) {
+  afterConnect = go;
+  // On a phone an open panel hides this screen.
+  if (current) { current = null; $('crumb').textContent = 'New project'; renderProjects(); renderGrid(); renderSide(); }
+  $('providers').hidden = false;
+  msg(why || 'One step first: connect a free provider. Your app runs there.');
+  if (providerData) renderProviders(); else loadProviders();
+  $('providers').scrollIntoView({ block: 'nearest' });
+}
 $('provbtn').onclick = () => {
+  afterConnect = null;
   $('providers').hidden = !$('providers').hidden;
   if (!$('providers').hidden) { $('providers').innerHTML = '<p class="muted">Loading...</p>'; loadProviders(); }
 };
@@ -280,7 +318,7 @@ const askSignIn = () => {
   $('go').type = 'button';
   $('go').disabled = false;
   $('go').textContent = 'Sign in with GitHub';
-  $('go').onclick = () => { location.href = '/auth/start'; };
+  $('go').onclick = () => { keepRepo($('repo').value); location.href = '/auth/start'; };
   msg(pending ? 'Sign in with GitHub to deploy ' + pending + '.' : 'Sign in with GitHub to deploy a repo.');
 };
 
@@ -446,7 +484,7 @@ async function renderSecrets(p) {
   $('redeploy').onclick = async () => {
     $('redeploy').disabled = true;
     const d = await post('/api/projects/' + p.id + '/deploy');
-    if (!d.ok) { $('redeploy').disabled = false; return say(d.data.error || 'Deploy did not start.'); }
+    if (!d.ok) { $('redeploy').disabled = false; if (d.data.needs === 'provider') { providerData = null; askProvider(() => act(p, 'deploy'), d.data.error); } return say(d.data.error || 'Deploy did not start.'); }
     p.deployId = d.data.id; p.status = 'queued'; p.log = '';
     save(); tab = 'logs'; renderGrid(); renderSide(); poll(p);
   };
@@ -466,15 +504,16 @@ function openProject(id) {
 function poll(p) {
   if (watching.has(p.id)) return;
   watching.add(p.id);
-  check(p);
+  check(p, Date.now());
 }
 
-async function check(p) {
-  const again = () => setTimeout(() => check(p), 2000);
+// Quick for the first minute, then slower, and rare in a hidden tab or when Ship does not answer.
+async function check(p, since) {
+  const again = (failed) => setTimeout(() => check(p, since), document.hidden || failed ? 20000 : Date.now() - since < 60000 ? 3000 : 8000);
   const res = await fetch('/api/deployments/' + p.deployId).catch(() => null);
-  if (!res) { msg('Lost the connection. Retrying...'); again(); return; }
+  if (!res) { msg('Lost the connection. Retrying...'); again(true); return; }
   // A server error is not a missing deploy: keep following it (only 401 and 404 mean access).
-  if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(); return; }
+  if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(true); return; }
   const r = await res.json().catch(() => ({ error: 'unreadable answer' }));
   // Not signed in (or not this person's deploy): say so, instead of leaving the card at Queued with no message.
   if (r.error) { watching.delete(p.id); return msg(res.status === 401 ? 'Sign in again to see this deploy.' : 'This deploy is not on your account.'); }
@@ -487,30 +526,63 @@ async function check(p) {
 // A Deploy to Flisk Ship button links here with ?repo=owner/name. The repo is kept for this tab across the GitHub
 // sign-in and put in the box; the deploy still waits for a click, so a link alone never starts anything.
 const PENDING = 'ship.pendingRepo';
+// A repo typed before signing in is kept the same way.
+function keepRepo(value) {
+  const repo = String(value || '').trim().replace(/^https:[/][/]github[.]com[/]/, '').replace(/[/]+$/, '');
+  if (/^[A-Za-z0-9-]{1,39}[/][A-Za-z0-9._-]{1,100}$/.test(repo)) { try { sessionStorage.setItem(PENDING, repo); } catch {} }
+}
 const linked = new URLSearchParams(location.search).get('repo');
-if (linked && /^[A-Za-z0-9-]{1,39}[/][A-Za-z0-9._-]{1,100}$/.test(linked)) { try { sessionStorage.setItem(PENDING, linked); } catch {} }
+if (linked) keepRepo(linked);
 if (linked) history.replaceState(null, '', location.pathname);
 let pending = null;
 try { pending = sessionStorage.getItem(PENDING); } catch {}
 if (pending) $('repo').value = pending;
 
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si). Signed in: it deploys.
-fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((me) => {
+// Only a 401 means signed out: a busy Ship must not look like a lost session.
+fetch('/api/me').then((r) => { if (r.ok) return r.json(); if (r.status === 401) return null; throw new Error('busy'); }).then((me) => {
   if (me && me.login) {
+    $('outbtn').hidden = false; $('outbtn').title = 'Signed in as ' + me.login;
     isApprover = !!me.approver; countRequests(me.waiting);
     msg(pending ? 'Signed in as ' + me.login + '. Press Deploy to put ' + pending + ' online.' : 'Signed in as ' + me.login + '.');
     if (pending) $('go').focus();
     fetch('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
     $('crumb').textContent = 'New project';
-    // Projects, pods and cost from the server, again every half minute. Unfinished deploys are followed from there.
-    refresh(); setInterval(refresh, 30000);
+    // Projects, pods and cost from the server. Unfinished deploys are followed from there.
+    keepFresh();
   } else {
+    // The last person's projects do not stay on screen, or in this browser, once the session is over.
+    forget(); renderProjects(); renderGrid();
     askSignIn();
   }
 }).catch(() => msg('Could not reach Ship. Reload the page to try again.'));
 
-$('f').onsubmit = async (e) => {
-  e.preventDefault();
+// Every refresh costs a request here and one at Fleet, out of one daily limit. A hidden tab asks nothing, and a page
+// where nothing runs asks every 5 minutes. Coming back to the tab asks at once if the last answer is a minute old.
+let asked = 0;
+async function keepFresh() {
+  const busy = projects.some((p) => p.runningPods || !done(p.status));
+  if (!document.hidden && Date.now() - asked >= (busy || !asked ? 60000 : 300000)) { asked = Date.now(); await refresh(); }
+  setTimeout(keepFresh, 15000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && asked && Date.now() - asked >= 60000) { asked = Date.now(); refresh(); }
+});
+
+function forget() {
+  projects = []; current = null;
+  try { localStorage.removeItem(KEY); } catch {}
+}
+$('outbtn').onclick = () => {
+  forget();
+  try { sessionStorage.removeItem(PENDING); } catch {}
+  const form = document.createElement('form');
+  form.method = 'post'; form.action = '/auth/logout';
+  document.body.append(form); form.submit();
+};
+
+$('f').onsubmit = (e) => { e.preventDefault(); deployRepo(); };
+async function deployRepo() {
   const repo = $('repo').value.trim();
   if (!repo) return msg('Enter a GitHub repository, like owner/repo.');
   const target = $('target').value;
@@ -523,6 +595,14 @@ $('f').onsubmit = async (e) => {
     $('svkey').value = '';
     if (!k.ok) { $('go').disabled = false; if (k.status === 401) return askSignIn(); return msg(k.data.error || 'Could not save the Sevalla key.'); }
     hasSevallaKey = true; showTarget();
+  }
+  if (target === 'fleet' && !(providerData && providerData.order.length)) {
+    msg('Checking your providers...');
+    const res = await fetch('/api/providers').catch(() => null);
+    if (res && res.status === 401) return askSignIn();
+    if (!res || !res.ok) { $('go').disabled = false; return msg('Could not read your providers. Try again.'); }
+    providerData = await res.json();
+    if (!providerData.order.length) { $('go').disabled = false; return askProvider(deployRepo); }
   }
   msg('Creating project...');
   const created = await post('/api/projects', { repo, target });
@@ -539,6 +619,7 @@ $('f').onsubmit = async (e) => {
   if (!d.ok) {
     // A refused deploy never started, so it gets no card. Only real deploys show on the canvas.
     if (d.status === 401) return askSignIn();
+    if (d.data.needs === 'provider') { providerData = null; return askProvider(deployRepo, d.data.error); }
     return msg(d.data.error || 'Deploy did not start.');
   }
   p.deployId = d.data.id;
@@ -547,7 +628,7 @@ $('f').onsubmit = async (e) => {
   projects = [p, ...projects.filter((x) => x.id !== p.id)]; save(); $('repo').value = '';
   openProject(p.id);
   poll(p);
-};
+}
 
 // Sevalla: the note is always shown with it; the key field only until a key is saved for this account.
 let hasSevallaKey = false;

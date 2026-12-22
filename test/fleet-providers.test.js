@@ -49,6 +49,39 @@ describe('free providers only', () => {
   });
 });
 
+describe('a deploy asked for by the person', () => {
+  const ask = async (fetchImpl, provider = null) => {
+    const e = env();
+    e.DB.raw.run("INSERT INTO projects (id, owner, repo, user_login, slug, created_at, provider) VALUES ('00000000000000a1', 'o', 'r', 'octo', 'r-o', 'now', ?)", [provider]);
+    let started = 0;
+    const cookie = (await sessionCookie(e, 'octo')).split(';')[0];
+    const res = await handle(new Request('https://ship.test/api/projects/00000000000000a1/deploy', { method: 'POST', headers: { cookie } }), e, { fetchImpl, startJob: async () => { started++; } });
+    return { status: res.status, body: await res.json(), started, rows: e.DB.raw.query('SELECT count(*) AS n FROM deployments').get().n };
+  };
+
+  test('with no usable provider nothing is queued, and the answer says what is needed', async () => {
+    const r = await ask(fakeFleet({ morph: { hint: '1234' } }).fetchImpl);
+    expect(r).toMatchObject({ status: 409, body: { needs: 'provider' }, started: 0, rows: 0 });
+    expect(r.body.error).toContain('connect a free provider');
+  });
+
+  test('a project set to a provider that is gone says so', async () => {
+    const r = await ask(fakeFleet({ upstash: { hint: '1234' } }).fetchImpl, 'e2b');
+    expect(r).toMatchObject({ status: 409, body: { needs: 'provider' }, started: 0, rows: 0 });
+    expect(r.body.error).toContain('chosen for this project');
+  });
+
+  test('when Fleet does not answer it is not blamed on the person', async () => {
+    const r = await ask(async () => new Response('{}', { status: 500 }));
+    expect(r).toMatchObject({ status: 502, started: 0, rows: 0 });
+    expect(r.body.needs).toBeUndefined();
+  });
+
+  test('with a free provider it starts', async () => {
+    expect(await ask(fakeFleet({ upstash: { hint: '1234' } }).fetchImpl)).toMatchObject({ status: 202, started: 1, rows: 1 });
+  });
+});
+
 describe('the providers screen', () => {
   test('lists connected first, never a key', async () => {
     const r = await providerList({ FLEET_SERVICE_SECRET: 's' }, 'octo', fakeFleet({ e2b: { hint: 'abcd' } }).fetchImpl);
