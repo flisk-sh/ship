@@ -80,5 +80,6 @@ How it works:
 - `POST /api/projects` with `{"repo": "owner/name", "target": "sevalla"}` (needs a saved key).
 - The first deploy creates the app, sets the project's secrets as Sevalla secret runtime env vars, starts a deployment, waits for the build (up to about 13 minutes) and shows the `*.sevalla.app` address; `<slug>.app.flisk.si` forwards to it too. A failed first deploy deletes the new app. Later deploys reuse the app, update or add the secrets, remove the ones you deleted in ship (env vars you set on Sevalla yourself are left alone), and deploy again. Only one deploy per Sevalla project runs at a time; a second one gets 409.
 - Deleting the project deletes the Sevalla app first; if that fails, or the key is gone, the project is kept so it can be retried.
+- `GET` and `DELETE /person-data` let account.flisk.si download or delete everything ship keeps about a person (ADR 0033). Only `account` can call them, with a signed token.
 
 Setup, once: `bunx wrangler@4 d1 execute flisk-ship --remote --file migrations/0005_sevalla_target.sql` (`SECRETS_KEY` must be set).
