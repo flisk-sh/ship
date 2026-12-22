@@ -64,6 +64,20 @@ describe('the page', () => {
     expect(PAGE).toContain('button,.proj,.tab,input{min-height:40px}');
     expect(PAGE).toContain('.dom a{display:inline-block;min-height:40px;line-height:40px}');
   });
+  test('a tab opened in the background asks for nothing, then at once when it is first looked at', async () => {
+    const code = PAGE.slice(PAGE.indexOf('let asked = 0'), PAGE.indexOf('function forget()'));
+    const page = { hidden: true, addEventListener: (_, f) => { page.look = f; } };
+    let asks = 0;
+    const keepFresh = new Function('document', 'projects', 'done', 'nextCheck', 'refresh', 'setTimeout', code + ' return keepFresh;')(page, [], () => true, new Map(), () => { asks++; }, () => {});
+    page.hidden = false; page.look(); // not known yet whether anyone is signed in
+    expect(asks).toBe(0);
+    page.hidden = true; await keepFresh();
+    expect(asks).toBe(0);
+    page.hidden = false; page.look();
+    expect(asks).toBe(1);
+    page.look(); await keepFresh(); // the answer is seconds old
+    expect(asks).toBe(1);
+  });
   test('button labels reach 4.5:1 (white on #6d5ce8 is 4.83:1; the old accent was 3.33:1)', () => {
     expect(PAGE).toContain('button{background:var(--btn);color:#fff;');
     expect(PAGE).toContain('--btn:#6d5ce8');

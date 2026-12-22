@@ -698,15 +698,17 @@ fetch('/api/me').then((r) => { if (r.ok) return r.json(); if (r.status === 401) 
 
 // Every refresh costs a request here and one at Fleet, out of one daily limit. A hidden tab asks nothing, and a page
 // where nothing runs asks every 5 minutes. Coming back to the tab asks at once if the last answer is a minute old.
-let asked = 0;
+let asked = 0, keeping = false;
 async function keepFresh() {
+  keeping = true;
   const busy = projects.some((p) => p.runningPods || !done(p.status));
   if (!document.hidden && Date.now() - asked >= (busy || !asked ? 60000 : 300000)) { asked = Date.now(); await refresh(); }
   setTimeout(keepFresh, 15000);
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) [...nextCheck.values()].forEach((run) => run());
-  if (!document.hidden && asked && Date.now() - asked >= 60000) { asked = Date.now(); refresh(); }
+  // Also the first look at a tab that was opened in the background: nothing was asked yet.
+  if (!document.hidden && keeping && Date.now() - asked >= 60000) { asked = Date.now(); refresh(); }
 });
 
 function forget() {
