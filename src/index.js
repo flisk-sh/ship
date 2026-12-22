@@ -4,6 +4,7 @@ import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
 import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, releaseProject, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
+import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
 import { verifyLoginToken } from './login-token.js';
 import { COOKIE, STATE_COOKIE, clearCookie, readSession, sessionCookie } from './session.js';
@@ -66,8 +67,12 @@ export async function handle(request, env, opts = {}) {
 
   if (method === 'GET' && path === '/') {
     await startWatch(env);
-    return page(PAGE);
+    return page((await readSession(env, request)) ? PAGE.replace('<body class="out">', '<body>') : PAGE);
   }
+
+  if (method === 'GET' && path === '/og.png') return new Response(Uint8Array.from(atob(OG_PNG), (c) => c.charCodeAt(0)), {
+    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', ...SECURITY_HEADERS },
+  });
 
   // The README button: <a href="https://ship.flisk.si/?repo=owner/name"><img src="https://ship.flisk.si/button.svg"></a>
   if (method === 'GET' && path === '/button.svg') return new Response(BUTTON_SVG, {
@@ -242,6 +247,8 @@ export async function handle(request, env, opts = {}) {
     const target = targetOf(project);
     const cannot = await target.canUse(env, login);
     if (cannot) return json({ error: cannot }, 400);
+    const blocked = await target.ready(env, project, login, opts);
+    if (blocked) return json({ error: blocked.error, needs: blocked.needs }, blocked.status);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     await startJob(env, { project, deploymentId, login }, opts);
     await startWatch(env);

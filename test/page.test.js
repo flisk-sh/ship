@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { PAGE } from '../src/page.js';
+import { DEFAULT_STOP_AFTER_MINUTES } from '../src/overview.js';
+import { whyNot } from '../src/fleet-providers.js';
 
 // The browser behaviour is checked with a real browser run (see the PR). These guard the parts that must not regress.
 describe('the page', () => {
@@ -11,6 +13,35 @@ describe('the page', () => {
     expect(PAGE).toContain('tabindex="0" role="button" data-id=');
     expect(PAGE).toContain("e.key === 'Enter' || e.key === ' '");
   });
+  test('the start page says what Ship is and its limits before anyone signs in', () => {
+    expect(PAGE.match(/<h1>/g)).toHaveLength(1);
+    for (const s of ['Public repos only', 'Apps go to sleep', 'Data does not last', 'name="description"', 'property="og:image"']) expect(PAGE).toContain(s);
+  });
+  test('the sleep time on the start page is the one Ship uses', () => {
+    expect(PAGE).toContain(`stops after ${DEFAULT_STOP_AFTER_MINUTES} minutes`);
+  });
+  test('a pasted GitHub address becomes owner/repo', () => {
+    const src = PAGE.match(/function repoName[^]*?\n}\n/)[0];
+    const repoName = new Function(src + 'return repoName;')();
+    for (const v of ['octo/shop', ' octo/shop/ ', 'https://github.com/octo/shop', 'github.com/octo/shop.git', 'https://www.github.com/octo/shop/tree/main/docs?x=1#a']) expect(repoName(v)).toBe('octo/shop');
+    // Anything else goes to the server as typed, which refuses it.
+    expect(repoName('https://example.com/octo/shop')).toBe('https://example.com/octo/shop');
+  });
+  test('a repo typed before sign-in is kept', () => {
+    expect(PAGE).toContain("keepRepo($('repo').value); location.href = '/auth/start'");
+  });
+  test('the provider a new person is pointed to is one Ship can use', () => {
+    expect(PAGE).toContain("const FIRST = 'upstash'");
+    expect(whyNot('upstash')).toBeNull();
+  });
+  test('a hidden tab asks for nothing, and nothing repeats faster than every 3 seconds', () => {
+    expect(PAGE).toContain('if (!document.hidden && Date.now() - asked >=');
+    expect(PAGE).not.toContain('setInterval');
+  });
+  test('sign out leaves no projects in the browser', () => {
+    expect(PAGE).toContain("form.action = '/auth/logout'");
+    expect(PAGE).toContain('localStorage.removeItem(KEY)');
+  });
   test('a session that ended offers sign-in instead of a bare error', () => {
     expect(PAGE).toContain('if (created.status === 401) return askSignIn();');
   });
@@ -18,7 +49,7 @@ describe('the page', () => {
     expect(PAGE).toContain("projects.filter((p) => !done(p.status)).forEach(poll);");
   });
   test('a server error on the deploy poll is retried, not reported as a missing deploy', () => {
-    expect(PAGE).toContain("if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(); return; }");
+    expect(PAGE).toContain("if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(true); return; }");
   });
   test('touch targets are at least 40px tall', () => {
     expect(PAGE).toContain('button,.proj,.tab,input{min-height:40px}');

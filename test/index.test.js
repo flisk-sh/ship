@@ -14,6 +14,8 @@ const req = (path, body, opts = {}) => new Request(`https://ship.test${path}`, {
 });
 const cookieFor = async (login, env = { SESSION_SECRET: SECRET }) => (await sessionCookie(env, login)).split(';')[0];
 const fast = { sleep: async () => {}, maxPolls: 2 };
+// Fleet's answer for a person who connected one free provider.
+const fetchImpl = async () => new Response(JSON.stringify({ connections: { upstash: { hint: '1234' } } }));
 const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: SECRET, LOGIN_PUBLIC_KEY: 'AAAA' });
 
 describe('parseRepo', () => {
@@ -51,6 +53,20 @@ describe('sign-in', () => {
     const res = await handle(req('/auth/done?s=abc&flisk_token=x', null, { cookie: '__Host-ship_state=other' }), env0());
     expect(res.status).toBe(400);
   });
+  test('a signed-out visitor gets the start page, a signed-in person their projects', async () => {
+    const env = env0();
+    const out = await (await handle(req('/'), env)).text();
+    const mine = await (await handle(req('/', null, { cookie: await cookieFor('octo', env) }), env)).text();
+    expect(out).toContain('<body class="out">');
+    expect(mine).toContain('<body>');
+    expect(mine).not.toContain('<body class="out">');
+  });
+  test('the picture for shared links is a 1200 by 630 PNG', async () => {
+    const res = await handle(req('/og.png'), env0());
+    expect(res.headers.get('content-type')).toBe('image/png');
+    const png = new DataView(await res.arrayBuffer());
+    expect([png.getUint32(16), png.getUint32(20)]).toEqual([1200, 630]);
+  });
   test('logout clears the session cookie', async () => {
     const res = await handle(req('/auth/logout', {}), env0());
     expect(res.headers.get('set-cookie')).toContain('__Host-ship_session=;');
@@ -73,7 +89,7 @@ describe('routes', () => {
     const { id } = await p.json();
     // Run the job inline here; in production it runs in the DeployJob Durable Object.
     const startJob = ({ project, deploymentId }) => deploy(project, { db: env.DB, fleet, deploymentId, ...fast });
-    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob });
+    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob, fetchImpl });
     expect(d.status).toBe(202);
     const dep = await (await handle(req(`/api/deployments/${(await d.json()).id}`, null, { cookie }), env, {})).json();
     expect(dep).toMatchObject({ status: 'live', url: 'https://app-3000.example.test' });
@@ -86,7 +102,8 @@ describe('routes', () => {
     const other = await cookieFor('mallory', env);
     const { id } = await (await handle(req('/api/projects', { repo: 'octo/hello' }, { cookie: owner }), env, {})).json();
     expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: other }), env, {})).status).toBe(404);
-    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: owner }), env, { startJob: async () => {} });
+    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: owner }), env, { startJob: async () => {}, fetchImpl });
+    expect(d.status).toBe(202);
     const depId = (await d.json()).id;
     expect((await handle(req(`/api/deployments/${depId}`, null, { cookie: other }), env, {})).status).toBe(404);
   });
