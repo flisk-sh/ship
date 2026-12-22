@@ -5,7 +5,7 @@ import { callersWithKeys, ServiceJwtError, serviceJwtOf, verifyServiceJwt } from
 
 export const CALLERS = {
   // The console. Every change comes from a button the person pressed there. It cannot delete, or touch settings and keys.
-  platform: { actions: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'], why: ['person'] },
+  console: { actions: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'], why: ['person'] },
 };
 
 const ROUTES = [

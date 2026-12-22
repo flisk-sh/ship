@@ -5,11 +5,11 @@ status: accepted
 
 ## Context
 
-platform.flisk.si shows a person all Flisk services. Its Deploy button could only open ship.flisk.si, because Ship knows a person by the cookie of its own site. The owner accepted flisk-sh/connectors ADR 0132 on 2026-12-22: the console may act for a person in a fixed list of actions, starting with Ship.
+console.flisk.si shows a person all Flisk services. Its Deploy button could only open ship.flisk.si, because Ship knows a person by the cookie of its own site. The owner accepted flisk-sh/connectors ADR 0132 on 2026-12-22: the console may act for a person in a fixed list of actions, starting with Ship.
 
 ## Decision
 
-- Ship accepts a service JWT (flisk-sh/connectors ADR 0129) from one caller, `platform`, checked with that caller's public key. The person is the token's `sub`.
+- Ship accepts a service JWT (flisk-sh/connectors ADR 0129) from one caller, `console`, checked with that caller's public key. The person is the token's `sub`.
 - It opens five things: list projects, add a project, deploy, stop, and read a deployment. The list is in `src/service-callers.js`. On every other route a token is refused, also when a cookie comes with it.
 - The routes are the same ones the page uses, so the rules are the same too: a project belongs to the person who added it, one deploy at a time, the person's own free providers.
 - A token for a change works once. Used tokens are kept in D1 until they end, 60 seconds.
@@ -24,4 +24,4 @@ platform.flisk.si shows a person all Flisk services. Its Deploy button could onl
 ## Consequences
 
 - If the console's key leaks, someone could add, deploy and stop projects as any Ship user until the key is replaced. They could not read or change settings and keys, or delete a project.
-- Removing `platform` from the list, or its public key, cuts the console off at once.
+- Removing `console` from the list, or its public key, cuts the console off at once.
