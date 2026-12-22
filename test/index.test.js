@@ -105,7 +105,7 @@ describe('routes', () => {
     const dep = (await (await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {}, fetchImpl })).json()).id;
     env.DB.raw.run("UPDATE deployments SET status = 'failed', log = 'clone octo/hello\nerror: no start script\n' WHERE id = ?", [dep]);
     const got = await (await handle(req(`/api/deployments/${dep}`, null, { cookie }), env, {})).json();
-    expect(got).toMatchObject({ status: 'failed', step: 1, reason: 'no start script' });
+    expect(got).toMatchObject({ status: 'failed', step: 2, reason: 'no start script' });
     expect(got.error).toBeUndefined();
   });
 
