@@ -16,7 +16,9 @@ export const stopAfterMinutes = (env) => {
 // works (Upstash) charge less, and a free tier charges nothing.
 export function maxCost(pod, now) {
   if (typeof pod.pricePerHour !== 'number') return null;
-  const end = pod.stopped ? Date.parse(pod.stopped) : now;
+  // `gone`: the provider ended it by itself, and this is when Fleet noticed (ADR 0031).
+  const ended = pod.stopped || pod.gone;
+  const end = ended ? Date.parse(ended) : now;
   const hours = Math.max(0, end - Date.parse(pod.started)) / 3600000;
   return Number.isFinite(hours) ? hours * pod.pricePerHour : null;
 }
