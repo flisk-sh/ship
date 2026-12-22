@@ -45,6 +45,17 @@ describe('calls from the platform', () => {
     expect(res.status).toBe(409);
     expect((await res.json()).needs).toBe('provider');
   });
+  test('a token with a GitHub id opens only the rows of that id, also under the same name', async () => {
+    const env = env0();
+    const made = await call(env, 'POST', '/api/projects', await token('project_create', { githubId: 7 }), { body: { repo: 'octo/hello' } });
+    const { id } = await made.json();
+    const ids = async (githubId) => (await (await call(env, 'GET', '/api/projects', await token('project_list', { githubId }))).json()).projects.map((p) => p.id);
+    expect(await ids(7)).toEqual([id]);
+    expect(await ids(8)).toEqual([]);
+    expect((await call(env, 'POST', `/api/projects/${id}/stop`, await token('project_stop', { githubId: 8 }))).status).toBe(404);
+    // A caller that does not say the id yet is matched by name.
+    expect(await ids(undefined)).toEqual([id]);
+  });
   test('a token for a change works once', async () => {
     const env = env0();
     const jwt = await token('project_create');

@@ -6,7 +6,7 @@ import { LOGIN } from './session.js';
 // gets it. No GitHub account has id 0.
 export const NOT_THEIRS = 0;
 
-// Goes after a `user_login = ?` test. Bind the id twice. A null id is a caller that only knows the login (a service call).
+// Goes after a `user_login = ?` test. Bind the id twice. A null id is a service call that did not say the id.
 export const owns = (alias = '') => `${alias}user_id IS NOT ${NOT_THEIRS} AND (? IS NULL OR ${alias}user_id IS NULL OR ${alias}user_id = ?)`;
 export const OWNS = owns();
 
