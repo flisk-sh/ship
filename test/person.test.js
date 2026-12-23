@@ -109,10 +109,13 @@ describe('delete', () => {
   test('a token works once, and the 21st person in an hour is refused', async () => {
     const db = seeded();
     const jwt = await token('person_delete', { githubId: 100 });
+    const many = async () => (await handle(new Request(`${AUD}/person-data?check=limit`), envOf(db), pods())).json();
+    expect(await many()).toEqual({ service: 'ship', many: false });
     expect((await quiet(() => send(db, 'DELETE', jwt))).status).toBe(200);
     expect((await quiet(() => send(db, 'DELETE', jwt))).status).toBe(401);
     for (let i = 1; i < 20; i++) expect((await quiet(async () => send(db, 'DELETE', await token('person_delete', { githubId: 100 + i })))).status).toBe(200);
     expect((await quiet(async () => send(db, 'DELETE', await token('person_delete')))).status).toBe(429);
+    expect(await many()).toEqual({ service: 'ship', many: true }); // what GEL asks, to tell the owner
     expect(all(db, 'SELECT id FROM projects').length).toBe(3);
   });
 });

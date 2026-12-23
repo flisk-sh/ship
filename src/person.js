@@ -85,9 +85,10 @@ async function remove(env, person, now, opts) {
 }
 
 // The people deleted in the last hour, in the table of used tokens: a row there goes away by itself after its time.
+const recent = async (db, seconds) => (await db.prepare("SELECT COUNT(*) AS n FROM service_tokens WHERE jti LIKE 'person:%' AND exp > ?").bind(seconds).first()).n;
 async function countDelete(db, { githubId }, seconds) {
   await db.prepare('INSERT INTO service_tokens (jti, exp) VALUES (?, ?) ON CONFLICT(jti) DO UPDATE SET exp = excluded.exp').bind(`person:${githubId}`, seconds + HOUR).run();
-  return (await db.prepare("SELECT COUNT(*) AS n FROM service_tokens WHERE jti LIKE 'person:%' AND exp > ?").bind(seconds).first()).n;
+  return recent(db, seconds);
 }
 
 // The answer to /person-data, or null for every other path.
@@ -100,5 +101,6 @@ export function personRoute(env, request, opts = {}) {
     remove: (person) => remove(env, person, now, opts),
     firstUse: (used) => firstUse(env.DB, used, seconds),
     countDelete: (person) => countDelete(env.DB, person, seconds),
+    recent: () => recent(env.DB, seconds),
   });
 }
