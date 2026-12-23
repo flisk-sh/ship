@@ -10,6 +10,8 @@ export const chromePath = PLACES.find((p) => p && existsSync(p)) || null;
 export async function openChrome({ width, height, mobile = false }) {
   const profile = mkdtempSync(join(tmpdir(), 'ship-chrome-'));
   const proc = Bun.spawn([chromePath, '--headless=new', '--disable-gpu', '--no-first-run', '--disable-features=MacAppCodeSignClone', '--remote-debugging-port=0',
+    // The pages link the Flisk Sans stylesheet on flisk.si. A test must not wait for the internet, so those hosts answer "not found" at once.
+    '--host-resolver-rules=MAP flisk.si ~NOTFOUND, MAP raw.githubusercontent.com ~NOTFOUND',
     // GitHub's runners do not allow Chrome's own sandbox. The test opens only its own local server.
     ...(process.env.CI ? ['--no-sandbox'] : []), `--user-data-dir=${profile}`, 'about:blank'], { stdout: 'ignore', stderr: 'pipe' });
   const close = async () => { proc.kill(); await proc.exited; rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };

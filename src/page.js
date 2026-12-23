@@ -18,11 +18,12 @@ export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Flisk Ship. Paste a GitHub repo, get a live link.">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
 <style>
 :root{--bg:#0b0c10;--panel:#121419;--card:#171a21;--line:#262a33;--fg:#e9ebf0;--muted:#8a919e;--ok:#3ecf8e;--warn:#f5b84b;--bad:#ff6b6b;--accent:#8b7cf6;--btn:#6d5ce8}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+body{background:var(--bg);color:var(--fg);font:400 14px/1.5 'Flisk Sans',system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:normal;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
 .logo{font-weight:700;letter-spacing:.02em}
 .crumb{color:var(--muted)}
@@ -48,7 +49,7 @@ select{min-height:40px;min-width:0}
 .node{width:300px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer;min-width:0}
 .node:hover,.node.on{border-color:var(--accent)}
 .node:focus-visible,.proj:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.node h3{margin:0 0 4px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;word-break:break-all}
+.node h3{margin:0 0 4px;font-size:15px;font-weight:450;letter-spacing:-.016em;display:flex;align-items:center;gap:8px;word-break:break-all}
 .dom{color:var(--muted);font-size:12.5px;word-break:break-all;min-height:18px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:999px;background:#ffffff10}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
@@ -79,10 +80,10 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
 /* One deploy: its steps while it runs, then the link or what went wrong. */
-.run h2{font-size:20px;letter-spacing:-.01em;margin:4px 0 4px;overflow-wrap:anywhere}.run>p{margin:0 0 14px;overflow-wrap:anywhere}
+.run h2{font-size:20px;font-weight:450;letter-spacing:-.016em;margin:4px 0 4px;overflow-wrap:anywhere}.run>p{margin:0 0 14px;overflow-wrap:anywhere}
 .steps{list-style:none;margin:16px 0;padding:0}
 .steps li{display:flex;align-items:center;gap:12px;min-height:40px;color:var(--muted)}
-.steps i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:700 12px/1 system-ui,sans-serif}
+.steps i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:700 12px/1 'Flisk Sans',system-ui,sans-serif}
 .steps .ok,.steps .now,.steps .bad{color:var(--fg)}
 .steps .ok i{background:var(--ok);border-color:var(--ok);color:#06281a}.steps .bad i{background:var(--bad);border-color:var(--bad);color:#2b0606}
 .steps .now i{border-color:var(--warn);border-right-color:transparent;animation:turn 1s linear infinite}
@@ -101,7 +102,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .out .canvas{padding:0 24px 56px}
 .out .canvas>*{max-width:1040px;margin-left:auto;margin-right:auto}
 .out .hero{padding-top:min(11vh,96px)}
-.hero h1{font-size:clamp(34px,6vw,60px);line-height:1.05;letter-spacing:-.03em;margin:0 0 16px;font-weight:700;text-wrap:balance}
+.hero h1{font-size:clamp(34px,6vw,60px);line-height:1.05;letter-spacing:-.016em;margin:0 0 16px;font-weight:450;text-wrap:balance}
 .hero p{font-size:17px;color:#b4bac6;max-width:56ch;margin:0 0 26px;text-wrap:pretty}
 .out .bar{margin-bottom:8px}
 .out .bar input{flex:1 1 280px;max-width:440px;min-height:48px;font-size:16px}
@@ -116,8 +117,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:52px 0;padding:0;list-style:none;counter-reset:s}
 .cols li{counter-increment:s}
 .cols li::before{content:counter(s);display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--btn);color:#fff;font-weight:600;margin-bottom:10px}
-.start h2{font-size:22px;letter-spacing:-.01em;margin:0 0 14px}
-.cols h3{font-size:16px;margin:0 0 4px}.cols p,.know dd{color:#b4bac6;margin:0;word-break:normal}
+.start h2{font-size:22px;font-weight:450;letter-spacing:-.016em;margin:0 0 14px}
+.cols h3{font-size:16px;font-weight:450;letter-spacing:-.016em;margin:0 0 4px}.cols p,.know dd{color:#b4bac6;margin:0;word-break:normal}
 .know dl{grid-template-columns:minmax(120px,200px) 1fr;gap:0;margin:0}
 .know dt,.know dd{padding:12px 0;border-top:1px solid var(--line)}.know dt{color:var(--fg);font-weight:600;padding-right:16px}
 @media (max-width:760px){.out .canvas{padding:0 16px 40px}.out .hero{padding-top:36px}.out .bar input,.out .bar button{flex:1 1 100%;max-width:none}.shot div,.cols{grid-template-columns:minmax(0,1fr)}.shot section+section{border-left:0;border-top:1px solid var(--line)}.know dl{grid-template-columns:minmax(0,1fr)}.know dt{padding-bottom:0}.know dd{border-top:0;padding-top:2px}}
