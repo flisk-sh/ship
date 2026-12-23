@@ -55,7 +55,7 @@ An app that needs an API key or an auth secret gets it from the project's secret
 - `GET /api/projects/<id>/secrets` lists the names. Values are never sent back.
 - On the page: open a project, then the Secrets tab. Save a name and value there, then Redeploy.
 
-Values are sealed with AES-GCM under the `SECRETS_KEY` Worker secret before they are stored in D1. At deploy the job opens them, writes `$HOME/.ship.env` on the pod (mode 600), and the startup command loads that file before `flisk up`, so the values are in the app's environment after every wake-up too. The deployment log shows names only.
+Values are sealed with AES-GCM under the `SECRETS_KEY` Worker secret before they are stored in D1. At deploy the job opens them, writes `$HOME/.ship.env` on the pod (mode 600) with Fleet's file call, so no value is ever part of a command (Fleet logs commands), and the startup command loads that file before `flisk up`, so the values are in the app's environment after every wake-up too. The deployment log shows names only.
 
 Setup, once: `bunx wrangler@4 secret put SECRETS_KEY` (32+ random characters) and `bunx wrangler@4 d1 execute flisk-ship --remote --file migrations/0004_project_secrets.sql`.
 
