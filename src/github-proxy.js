@@ -19,8 +19,11 @@ async function hmac(env, data) {
 }
 
 // The key one project's app sends as its GitHub token. Derived, not stored: nothing to save or look up.
+// A key cannot be changed by itself, being derived. An app whose key was seen is listed here and gets another one; its old key
+// stops working at once, and the app has the new one after its next deploy.
+const REISSUED = new Set(['0c3d18285d726383']); // 2026-12-23: the old key was in Fleet's usage log
 export async function proxyKey(env, projectId) {
-  return KEY_PREFIX + b64url(await hmac(env, `github-proxy:${projectId}`));
+  return KEY_PREFIX + b64url(await hmac(env, `github-proxy:${REISSUED.has(projectId) ? '2:' : ''}${projectId}`));
 }
 
 export const proxyBase = (origin, projectId) => `${String(origin).replace(/\/$/, '')}/gh/${projectId}`;
@@ -52,6 +55,8 @@ export async function githubProxy(env, request, url, fetchImpl = fetch) {
   const auth = request.headers.get('authorization') || '';
   const sent = auth.replace(/^(Bearer|token)\s+/i, '');
   if (!env.SECRETS_KEY || !sent || !same(sent, await proxyKey(env, projectId))) return answer(401, 'Bad credentials');
+  // Only after the key is right, so a stranger costs no database read. A deleted app's key is worth nothing.
+  if (!(await env.DB.prepare('SELECT 1 AS here FROM projects WHERE id = ?').bind(projectId).first())) return answer(401, 'Bad credentials');
 
   const graphql = rest === '/graphql';
   if (request.method !== 'GET' && !(request.method === 'POST' && graphql)) return answer(405, 'This proxy only reads GitHub');
