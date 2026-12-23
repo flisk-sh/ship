@@ -31,7 +31,7 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
-const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://flisk.si; font-src https://raw.githubusercontent.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://flisk.si https://flisk.sh; style-src 'self' 'unsafe-inline' https://flisk.si; font-src https://raw.githubusercontent.com; img-src 'self' data: https://flisk.si; connect-src 'self' https://analytics.flisk.si; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -366,7 +366,7 @@ export async function handle(request, env, opts = {}) {
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Page not found</title>
+<title>Page not found</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>
 <link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
 <style>body{font:400 16px/1.5 'Flisk Sans',system-ui,-apple-system,"Segoe UI",sans-serif}h1{font-weight:450;letter-spacing:-.016em}</style>
 <h1>Page not found</h1>
