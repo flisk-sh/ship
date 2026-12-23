@@ -129,7 +129,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .notice[hidden],.acct[hidden],.switched .main,.switched header button,.switched .acct,.switched .total{display:none!important}
 @media (max-width:760px){.acct{position:static}.acct div{left:12px;right:12px;top:auto}}
 @media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}header{flex-wrap:wrap}header button{white-space:nowrap}header .total,header>a.muted{display:none}}
-</style></head>
+</style><script src="https://flisk.si/assets/bar.js" defer></script></head>
 <body class="out">
 <header>
   <a class="logo" href="/" style="color:inherit;text-decoration:none">Ship</a>

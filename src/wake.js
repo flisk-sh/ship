@@ -13,7 +13,7 @@ export async function startJob(env, payload, opts = {}) {
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const wait = (title, text, refresh) => new Response(
-  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
+  `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>`
   + (refresh ? '<meta http-equiv="refresh" content="8">' : '')
   + `<title>${escape(title)}</title><link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1"><body style="font:400 16px/1.5 'Flisk Sans',system-ui,sans-serif;max-width:32em;margin:20vh auto;padding:0 1em"><h1 style="font-weight:450;letter-spacing:-.016em">${escape(title)}</h1><p>${escape(text)}</p>`,
   { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': refresh ? '8' : '3600' } },
