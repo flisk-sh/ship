@@ -15,8 +15,10 @@ export {
 // Re-validated here, so no caller can reach the shell with an unchecked name. The single quotes cannot be closed by a valid name.
 export const cloneCommand = (owner, repo) => `git clone --depth 1 -- 'https://github.com/${owner}/${repo}.git' "${APP_DIR}"`;
 export const headCommand = () => `git -C "${APP_DIR}" rev-parse HEAD`;
-// Written as base64, so no value can break out of the command.
-export const writeEnvCommand = (secrets) => `umask 077; echo ${btoa(unescape(encodeURIComponent(envFile(secrets))))} | base64 -d > "${ENV_FILE}"`;
+// Secrets are never part of a command: Fleet keeps the start of every command in its usage log. They go as a file, of which
+// Fleet keeps only the path. The empty file is made first, so it is never readable by others.
+export const prepareEnvCommand = () => `umask 077; : > "${ENV_FILE}" && chmod 600 "${ENV_FILE}"`;
+export const ENV_PATH = ENV_FILE.replace('$HOME', '~'); // the same file, as the file call spells it
 // An app that reads GITHUB_TOKEN and lets GITHUB_API_URL move its API base can use ship's GitHub read proxy (ADR 0002).
 export const githubCheckCommand = () => `cd "${APP_DIR}" && if grep -rqs --exclude-dir=.git --exclude-dir=node_modules GITHUB_API_URL . && grep -rqs --exclude-dir=.git --exclude-dir=node_modules GITHUB_TOKEN .; then echo yes; else echo no; fi`;
 export const healthCommand = (port) => `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${port}/ || true`;
@@ -72,7 +74,8 @@ export async function deploy(project, deps) {
     if (names.length) {
       // Names only: values never reach the log.
       await log(`write app secrets: ${names.sort((a, b) => a.localeCompare(b)).join(', ')}`);
-      const wrote = await fleet.run(pod.id, writeEnvCommand(secrets));
+      const made = await fleet.run(pod.id, prepareEnvCommand());
+      const wrote = made.error || (made.data?.exitCode ?? 0) !== 0 ? made : await fleet.write(pod.id, ENV_PATH, envFile(secrets));
       if (wrote.error || (wrote.data?.exitCode ?? 0) !== 0) throw fail(`writing app secrets failed: ${wrote.error || 'exit ' + wrote.data?.exitCode}`);
     }
 

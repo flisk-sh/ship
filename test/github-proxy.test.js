@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { githubProxy, proxyBase, proxyKey } from '../src/github-proxy.js';
-import { deploy, githubCheckCommand, writeEnvCommand } from '../src/deploy.js';
+import { deploy, ENV_PATH, githubCheckCommand } from '../src/deploy.js';
+import { envFile } from '../src/secrets.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
 
@@ -79,7 +80,8 @@ describe('deploy gives an app the proxy', () => {
     const { db, fleet, row } = setup('yes');
     await deploy({ owner: 'o', repo: 'r' }, { db, fleet, deploymentId: 'd1', sleep: async () => {}, maxPolls: 2, github });
     const cmds = fleet.calls.filter((c) => c[0] === 'run').map((c) => c[2]);
-    expect(cmds).toContain(writeEnvCommand({ GITHUB_TOKEN: 'ship_gh_k', GITHUB_API_URL: github.base }));
+    expect(fleet.calls.filter((c) => c[0] === 'write').map((c) => c.slice(2))).toEqual([[ENV_PATH, envFile({ GITHUB_TOKEN: 'ship_gh_k', GITHUB_API_URL: github.base })]]);
+    expect(cmds.join('\n')).not.toContain('ship_gh_k');
     expect(row().log).toContain(`GITHUB_API_URL=${github.base}`);
     expect(row().log).not.toContain('ship_gh_k');
   });
