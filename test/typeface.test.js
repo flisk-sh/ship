@@ -34,12 +34,8 @@ describe('the typeface is Flisk Sans', () => {
     expect(csp).not.toMatch(/font-src[^;]*'self'/);
     expect(csp).not.toMatch(OLD);
   });
-  test('the privacy page loads it and says GitHub gets the IP address', () => {
-    const html = readFileSync(new URL('../public/privacy/index.html', import.meta.url), 'utf8');
-    const md = readFileSync(new URL('../PRIVACY.md', import.meta.url), 'utf8');
-    expect(html).toContain(SHEET);
-    expect(html).toContain("'Flisk Sans'");
-    expect(html).not.toMatch(OLD);
-    for (const text of [html, md]) expect(text).toMatch(/Flisk Sans loads from GitHub[^.]*raw\.githubusercontent\.com[^.]*flisk\.si[^.]*GitHub receives your IP address/);
+  test('the privacy page is the shared one on flisk.si, and the old address goes there', () => {
+    const redirects = readFileSync(new URL('../public/_redirects', import.meta.url), 'utf8');
+    expect(redirects).toContain('/privacy https://flisk.si/privacy/ 301');
   });
 });
