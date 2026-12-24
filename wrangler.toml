@@ -53,6 +53,12 @@ service = "flisk-traces"
 entrypoint = "Intake"
 props = { app = "ship" }
 
+# Flisk Platform: "Pick one of your Flisk projects" (flisk-sh/connectors ADR 0151). Ship works without it. The key FS1_KEY_<time> is set by
+# flisk-sh/secrets, and without one nothing is sent.
+[[services]]
+binding = "PLATFORM"
+service = "flisk-platform"
+
 # The commit of this version: the shared deploy tags it.
 [version_metadata]
 binding = "CF_VERSION_METADATA"

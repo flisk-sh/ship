@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS projects (
   -- The one provider this project's pods start on; NULL lets ship pick among the person's free ones (ADR 0010).
   provider TEXT,
   checked_at TEXT,
-  user_id INTEGER
+  user_id INTEGER,
+  -- The id of the Flisk project in flisk-sh/platform this one is, or NULL. A pointer only (migrations/0012).
+  project_id TEXT
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.
