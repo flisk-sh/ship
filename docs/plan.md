@@ -22,7 +22,7 @@ Started 2026-12-22. One step at a time, in this order. A step is done when its c
 - [ ] **4. The signed-in page works well on a phone.** Add, watch, open and delete a project at 375 px wide, without sideways scrolling.
   - ADR: no.
 - [ ] **5. Other Flisk tools can deploy with Ship.** The platform already can (ADR 0030).
-  - ADR: written, waiting for the owner: 0028 here (flisk-sh/ship#73), 0130 and 0131 in flisk-sh/connectors#355. 0028 has to be updated first, because 0030 already built most of it.
+  - ADR: written, waiting for the owner: 0028 here (flisk-sh/ship#73), 0130 and 0131 in flisk-sh/connectors#355. 0028 adds a second caller to the list of 0030 and needs no new route.
 
 ## Later
 
