@@ -6,7 +6,12 @@ import { callersWithKeys, ServiceJwtError, serviceJwtOf, verifyServiceJwt } from
 
 export const CALLERS = {
   // The platform. Every change comes from a button the person pressed there. It cannot delete, or touch settings and keys.
-  platform: { actions: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'], why: ['person'] },
+  platform: {
+    actions: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'],
+    why: ['person'],
+    // A practice session of the platform (ADR 0151): the same five, on rows of its own, with nothing started (src/practice.js).
+    practice: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'],
+  },
 };
 
 const ROUTES = [
@@ -44,7 +49,7 @@ export async function firstUse(db, { jti, exp }, now) {
   return res.meta.changes === 1;
 }
 
-// null when the request carries no service token. Else {login, id}, the person it is for (id is their GitHub id, or null when the
+// null when the request carries no service token. Else {practice: true, owner, action} for a practice token, else {login, id}, the person it is for (id is their GitHub id, or null when the
 // caller did not send it), or {refused: reason}.
 export async function serviceCall(env, request, path, now = seconds()) {
   try {
@@ -52,6 +57,11 @@ export async function serviceCall(env, request, path, now = seconds()) {
     if (!jwt) return null;
     const got = await verifyServiceJwt(jwt, { callers: callersWithKeys(CALLERS, env), aud: audience(env), action: actionOf(request.method, path), now });
     if (request.method !== 'GET' && !(await firstUse(env.DB, got, now))) return { refused: 'used' };
+    // A practice token is never a person: it reaches practice.js and nothing else, under the owner the token names.
+    if (got.mode === 'practice') {
+      console.log(JSON.stringify({ service: got.iss, action: got.action, why: got.why, jti: got.jti, mode: 'practice' }));
+      return { practice: true, owner: got.owner, action: got.action };
+    }
     console.log(JSON.stringify({ service: got.iss, login: got.login, action: got.action, why: got.why, jti: got.jti }));
     return { login: got.login, id: got.githubId ?? null };
   } catch (err) {

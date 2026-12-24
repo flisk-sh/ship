@@ -22,7 +22,9 @@ CREATE TABLE IF NOT EXISTS projects (
   checked_at TEXT,
   user_id INTEGER,
   -- The id of the Flisk project in flisk-sh/platform this one is, or NULL. A pointer only (migrations/0012).
-  project_id TEXT
+  project_id TEXT,
+  -- Practice rows only (migrations/0013): when a practice call last used the project, in ms. NULL for an ordinary project.
+  practice_used INTEGER
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.
