@@ -164,22 +164,23 @@ describe('the pointer in the project row', () => {
     const list = await (await run(env, await request('/api/projects'))).json();
     expect(list.projects[0].fliskProjectId).toBeNull();
   });
-  test('a picked project is saved with the new one, only if the platform lists it', async () => {
+  test('a picked project is saved with the new one, if the list the page asked for has it', async () => {
     const env = envWith();
-    await create(env, { repo: 'octo/Shop', flisk_project_id: A }, fakePlatform());
+    const platform = fakePlatform();
+    await run(env, await request('/api/flisk-projects'), { platformFetch: platform.fetchImpl });
+    await create(env, { repo: 'octo/Shop', flisk_project_id: A }, platform);
     expect((await mine(env))[0].project_id).toBe(A);
-    const other = envWith();
-    await create(other, { repo: 'octo/Shop', flisk_project_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }, fakePlatform());
-    expect((await mine(other))[0].project_id).toBeNull();
+    await create(env, { repo: 'octo/Other', flisk_project_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }, platform);
+    expect((await mine(env)).find((p) => p.repo === 'Other').project_id).toBeNull();
+    expect(platform.calls).toHaveLength(1); // only the list, asked when the page opened
   });
-  test('a save does not wait for the platform, and works when it is down', async () => {
+  test('a save never asks the platform or waits for it, and works when it is down', async () => {
     const env = envWith();
-    const res = await create(env, { repo: 'octo/Shop', flisk_project_id: A }, fakePlatform({ status: 503 }));
+    const down = fakePlatform({ status: 503 });
+    const res = await create(env, { repo: 'octo/Shop', flisk_project_id: A }, down);
     expect(res.status).toBe(201);
     expect((await mine(env))[0].project_id).toBeNull();
-    const noPick = fakePlatform();
-    await create(envWith(), { repo: 'octo/Other' }, noPick);
-    expect(noPick.calls).toEqual([]); // no pick, no call
+    expect(down.calls).toEqual([]);
   });
   test('Link writes it for the owner only, and only to a project the platform shows', async () => {
     const env = envWith();
@@ -200,7 +201,9 @@ describe('the pointer in the project row', () => {
   });
   test('shows in the list of projects', async () => {
     const env = envWith();
-    const { id } = await (await create(env, { repo: 'octo/Shop', flisk_project_id: A }, fakePlatform())).json();
+    const platform = fakePlatform();
+    await run(env, await request('/api/flisk-projects'), { platformFetch: platform.fetchImpl });
+    const { id } = await (await create(env, { repo: 'octo/Shop', flisk_project_id: A }, platform)).json();
     await env.DB.prepare("INSERT INTO deployments (id, project_id, status, created_at) VALUES ('d1', ?, 'failed', '2026-12-24T10:00:00Z')").bind(id).run();
     const list = await (await run(env, await request('/api/projects'))).json();
     expect(list.projects[0]).toMatchObject({ repo: 'octo/Shop', fliskProjectId: A });

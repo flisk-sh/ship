@@ -15,7 +15,9 @@ export const isProjectId = (id) => typeof id === 'string' && UUID.test(id);
 // By GitHub id: the answer of the last 60 seconds, or null for "did not answer". A failure is kept as long as a good answer, so a
 // platform that is down is not asked again for every page.
 const kept = new Map();
-export const forgetPlatform = () => kept.clear();
+// The last good answer, whatever its age. A save looks only here: it never asks the platform and never waits for it.
+const lastGood = new Map();
+export const forgetPlatform = () => { kept.clear(); lastGood.clear(); };
 
 // A project of the platform, as far as Ship uses it: its id, its name and its repository. Anything else is ignored.
 const readProject = (p) => (isProjectId(p?.id) && typeof p.name === 'string' && typeof p.repo === 'string' ? { id: p.id, name: p.name, repo: p.repo } : null);
@@ -51,10 +53,13 @@ export function platformClient(env, who, { fetchImpl, now = Date.now, waitMs = W
       } catch {
         projects = null;
       }
-      if (kept.size >= MAX_KEPT) kept.clear();
+      if (kept.size >= MAX_KEPT) { kept.clear(); lastGood.clear(); }
       kept.set(who.id, { at: now(), projects });
+      if (projects) lastGood.set(who.id, projects);
       return projects;
     },
+    // What the platform last said, or null. Nothing is sent.
+    known: () => lastGood.get(who?.id) ?? null,
     // "Save to my projects": a repository the person pressed the button for. { project, added } or { error } in words.
     async add(repo) {
       const down = { error: 'Flisk Platform did not answer. Your project is not saved there. Try again later.' };

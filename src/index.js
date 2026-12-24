@@ -242,8 +242,9 @@ export async function handle(request, env, opts = {}) {
     // The same repo on the same target is one project: a second one would keep a second pod running.
     const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? AND ' + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
       .bind(login, parsed.owner, parsed.repo, target, myId, myId).first();
-    // A project picked from the person's Flisk projects points to it. Nothing waits for the platform if it is slow: no answer, no pointer.
-    const picked = isProjectId(body?.flisk_project_id) && (await platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch }).list())?.some((p) => p.id === body.flisk_project_id) ? body.flisk_project_id : null;
+    // A project picked from the person's Flisk projects points to it, if the list the page asked for when it opened has that project.
+    // A save never asks the platform and never waits for it: no list, no pointer.
+    const picked = isProjectId(body?.flisk_project_id) && platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch }).known()?.some((p) => p.id === body.flisk_project_id) ? body.flisk_project_id : null;
     if (had) {
       if (picked) await env.DB.prepare('UPDATE projects SET project_id = ? WHERE id = ? AND project_id IS NULL').bind(picked, had.id).run();
       return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);

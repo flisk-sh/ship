@@ -9,7 +9,7 @@ flisk-sh/connectors ADR 0151 (accepted 2026-12-24) keeps a person's project once
 
 ## Decision
 
-- **A pick next to the repository field.** "Pick one of your Flisk projects" lists the person's projects that have a repository. Picking only fills the field. The list is asked once when the page opens after sign-in, waits 2 seconds, is kept for 60 seconds in the Worker, and on any failure (no binding, no key, no GitHub id, no answer, a bad answer) the page shows its ordinary field. A save never waits for the platform: only a pick makes the server look at the list, and that is the cached one.
+- **A pick next to the repository field.** "Pick one of your Flisk projects" lists the person's projects that have a repository. Picking only fills the field. The list is asked once when the page opens after sign-in, waits 2 seconds, is kept for 60 seconds in the Worker, and on any failure (no binding, no key, no GitHub id, no answer, a bad answer) the page shows its ordinary field. A save never asks the platform and never waits for it: a picked project is written only if the list the page asked for when it opened has it.
 - **Without a key Ship sends nothing** and works as before. `src/platform.js` is the only code that calls; it signs with `FS1_KEY_<time>` as `ship` for one person and one action, with the GitHub id in `sub_id` (0129, 0136).
 - **An empty column.** `projects.project_id` (migration 0012). Nothing copies into it and nothing needs it.
 - **An exact soft match.** A Ship project says "This is your Flisk project X" when exactly one Flisk project has an equal repository, ignoring case. Two matches or none: nothing is said.
