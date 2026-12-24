@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # A website and its API run together, on one address
 
