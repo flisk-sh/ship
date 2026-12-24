@@ -9,6 +9,7 @@ import { APP_DIR, ENV_FILE, LOAD_ENV, PATH_EXPORT, PORT, fail, jobStartCommand, 
 import { linkCheckCommand } from './link-check.js';
 import { uploadScript } from './static-site.js';
 import { domainOf } from './domain.js';
+import { READY_FILE, SERVE, SERVE_FILE, readyScript, serviceEnv } from './web-api.js';
 
 // ---- flisk: nothing with a package.json to start or build. `flisk up` (needs Docker and Tilt, see ADR 0001).
 export const startupCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; cd "${APP_DIR}" && (nohup flisk up > /tmp/up.log 2>&1 &)`;
@@ -29,7 +30,9 @@ const flisk = {
 // The package manager the lockfile names: bun, pnpm and yarn through their own tools, npm otherwise.
 const PM = `if [ -f bun.lock ] || [ -f bun.lockb ]; then PM=bun; elif [ -f pnpm-lock.yaml ]; then PM="corepack pnpm"; elif [ -f yarn.lock ]; then PM="corepack yarn"; else PM=npm; fi`;
 const hasScript = (name) => `node -e "process.exit(require('./package.json').scripts?.['${name}'] ? 0 : 1)"`;
-const codeHas = (pattern) => `grep -rqsE --exclude-dir=node_modules --exclude-dir=.git '${pattern}' .`;
+// Not the files Flisk writes beside the code: their docs and templates name DATABASE_URL, and no app reads them.
+const NOT_CODE = ['node_modules', '.git', '.agents', '.claude', '.flisk', 'shared-platform-engineering'].map((d) => `--exclude-dir=${d}`).join(' ');
+const codeHas = (pattern) => `grep -rqsE ${NOT_CODE} '${pattern}' .`;
 const addEnv = (line) => `umask 077; echo "${line}" >> "${ENV_FILE}"`;
 // The major version package.json asks for. A newer one than the pod's Node is installed with `n`.
 const NODE_VERSION = [
@@ -56,9 +59,25 @@ const appEnv = (appUrl) => [
 // A local Postgres when the code asks for DATABASE_URL and no secret sets one, then install, migrate, build.
 // The pod reports 64 CPUs but allows 512 processes, so Next.js (one build worker per CPU) fails with spawn EAGAIN;
 // CIRCLE_NODE_TOTAL is the variable Next reads for its worker count.
-// `dir` is where the app is inside the repo ('' for the root). With workspaces, install runs at the root; without, in `dir`.
+// `dirs` is where the app is inside the repo ('' for the root), or its parts in the order they are built. With workspaces,
+// install runs at the root; without, in each folder.
 const enter = (dir) => (dir ? [`cd "${APP_DIR}/${dir}"`] : []);
-export const nodeBuildScript = (appUrl = null, dir = '') => [
+const INSTALL = [PM, 'echo "install with $PM"', `if [ "$PM" = npm ] && [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else $PM install; fi`];
+const hasWorkspaces = `node -e "process.exit(require('./package.json').workspaces ? 0 : 1)"`;
+const installIn = (dirs) => (dirs.length === 1 && !dirs[0] ? INSTALL : [
+  `if ${hasWorkspaces}; then WORKSPACES=1; else WORKSPACES=; fi`,
+  'if [ -n "$WORKSPACES" ]; then', ...INSTALL, 'fi',
+]);
+const buildIn = (dir) => [
+  // In its own shell, so the values of one part do not reach the next.
+  '(',
+  ...enter(dir),
+  ...(dir ? ['if [ -z "$WORKSPACES" ]; then', ...INSTALL, 'fi', serviceEnv('.')] : []),
+  `if ${hasScript('db:migrate')}; then echo "run db:migrate"; $PM run db:migrate; elif ${hasScript('migrate')}; then echo "run migrate"; $PM run migrate; elif [ -f prisma/schema.prisma ]; then echo "prisma migrate deploy"; npx prisma migrate deploy; fi`,
+  `if ${hasScript('build')}; then echo "run build"; CIRCLE_NODE_TOTAL=4 $PM run build; fi`,
+  ')',
+];
+export const nodeBuildScript = (appUrl = null, ...dirs) => [
   'set -e',
   PATH_EXPORT,
   LOAD_ENV,
@@ -66,7 +85,7 @@ export const nodeBuildScript = (appUrl = null, dir = '') => [
   ...NODE_VERSION,
   ...mongo,
   ...appEnv(appUrl),
-  `if [ -z "$DATABASE_URL" ] && grep -rqs --exclude-dir=node_modules --exclude-dir=.git DATABASE_URL .; then`,
+  `if [ -z "$DATABASE_URL" ] && ${codeHas('DATABASE_URL')}; then`,
   `  echo "start a local postgres"`,
   `  command -v pg_ctlcluster >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql >/dev/null)`,
   `  sudo service postgresql start`,
@@ -76,16 +95,12 @@ export const nodeBuildScript = (appUrl = null, dir = '') => [
   `  export DATABASE_URL="postgres://app:$PW@127.0.0.1:5432/app"`,
   'fi',
   LOAD_ENV,
-  ...(dir ? [`node -e "process.exit(require('./package.json').workspaces ? 0 : 1)" || cd "${dir}"`] : []),
-  PM,
-  'echo "install with $PM"',
-  `if [ "$PM" = npm ] && [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else $PM install; fi`,
-  ...enter(dir),
-  `if ${hasScript('db:migrate')}; then echo "run db:migrate"; $PM run db:migrate; elif ${hasScript('migrate')}; then echo "run migrate"; $PM run migrate; elif [ -f prisma/schema.prisma ]; then echo "prisma migrate deploy"; npx prisma migrate deploy; fi`,
-  `if ${hasScript('build')}; then echo "run build"; CIRCLE_NODE_TOTAL=4 $PM run build; fi`,
+  ...installIn(dirs.length ? dirs : ['']),
+  ...(dirs.length ? dirs : ['']).flatMap(buildIn),
 ].join('\n');
 // Also what the pod runs when it wakes up: Postgres first when this pod has one, then the app's start script on PORT.
-export const nodeStartCommand = (dir = '') => `${PATH_EXPORT}; ${LOAD_ENV}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; ${START_MONGO}; cd "${APP_DIR}" && ${PM} && ${dir ? `cd "${dir}" && ` : ''}(PORT=${PORT} nohup $PM run start > /tmp/up.log 2>&1 &)`;
+const WITH_DATABASES = `${PATH_EXPORT}; ${LOAD_ENV}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; ${START_MONGO}`;
+export const nodeStartCommand = (dir = '') => `${WITH_DATABASES}; cd "${APP_DIR}" && ${PM} && ${dir ? `cd "${dir}" && ` : ''}(PORT=${PORT} nohup $PM run start > /tmp/up.log 2>&1 &)`;
 const node = {
   name: 'node',
   async run({ pod, log, project, polls, dir }) {
@@ -145,23 +160,89 @@ const staticSite = {
   },
 };
 
-export const KINDS = { jekyll, node, static: staticSite, none: flisk };
+// ---- webapi: a Flisk project's website and its API, both on this pod behind one port. api: its API alone. Both are
+// started by SERVE (ADR 0036, src/web-api.js), from the website's folder or, without one, the API's.
+export const partsStartCommand = (web, api) => `${WITH_DATABASES}; rm -f /tmp/up.exit ${READY_FILE}; ${serviceEnv(`${APP_DIR}/${api}`)}; cd "${APP_DIR}/${web || api}" && (nohup sh -c 'node ${SERVE_FILE} "${APP_DIR}/${api}" ${web ? 'web' : ''}; echo $? > /tmp/up.exit' > /tmp/up.log 2>&1 &)`;
+export const partsBuildScript = (appUrl, web, api) => [
+  nodeBuildScript(appUrl, ...(web ? [api, web] : [api])),
+  `echo ${btoa(SERVE)} | base64 -d > "${APP_DIR}/${web || api}/${SERVE_FILE}"`,
+].join('\n');
+async function runParts({ pod, log, project, polls }, web, api) {
+  await log(web ? `web and api: install and build ${api} and ${web}` : `api: install and build ${api}`);
+  await pod.job('build', partsBuildScript(domainOf(project.slug), web, api), 'build', polls.build);
+  await log('start the app');
+  const startup = partsStartCommand(web, api);
+  await pod.step(startup, 'start');
+  await pod.job('ready', readyScript(), 'start', polls.build);
+  return { startup };
+}
+const webApi = { name: 'webapi', run: (ctx) => runParts(ctx, ctx.dir, ctx.api) };
+const apiOnly = { name: 'api', run: (ctx) => runParts(ctx, '', ctx.dir) };
+
+// ---- otherapi: the same project with an API Ship cannot start. Half an app online would look broken, so it says why.
+const otherApi = {
+  name: 'otherapi',
+  async run({ dir }) {
+    throw fail(`the API in ${dir} has no package.json with a start script: Ship runs JavaScript and TypeScript APIs only, for now`);
+  },
+};
+
+// ---- otherweb: a website that needs its API but is not a page Vite built (Next.js, for one).
+const otherWeb = {
+  name: 'otherweb',
+  async run({ dir }) {
+    throw fail(`the website in ${dir} has no build script and index.html: Ship runs a website together with its API only when Vite builds it, for now`);
+  },
+};
+
+export const KINDS = { jekyll, node, static: staticSite, webapi: webApi, api: apiOnly, otherapi: otherApi, otherweb: otherWeb, none: flisk };
 // One command answers the kind's name; anything unknown is a Flisk project for `flisk up`.
-// Looks at the root package.json and, under a root one, at services/*/* (where a Flisk project keeps its apps).
-// An app to start wins over a page to build. Answers "<kind> <folder>". No single quotes: it is wrapped in them.
+// Looks at the root package.json and, under a root one, at the folders with a service.json (what `flisk create` writes) and at
+// services/*/*. A start script at the root wins. Then the parts that run as plain processes (a service.json with a command):
+// a website with the API its service.json names, a website, an API. Then any app to start, then any page to build.
+// Answers "<kind> <folder> <API folder or -> <parts left out>". No single quotes: it is wrapped in them.
 export const FIND_APP = `const fs = require("fs");
-const pkg = (d) => { try { return JSON.parse(fs.readFileSync(d + "/package.json", "utf8")); } catch { return null; } };
+const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const pkg = (d) => read(d + "/package.json");
+const svc = (d) => read(d + "/service.json") || {};
 const ls = (d) => { try { return fs.readdirSync(d).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((n) => d + "/" + n); } catch { return []; } };
-const dirs = pkg(".") ? [".", ...ls("services").flatMap(ls).filter((d) => /^[A-Za-z0-9._/-]+$/.test(d))] : [];
-const start = dirs.find((d) => pkg(d)?.scripts?.start);
-const page = dirs.find((d) => pkg(d)?.scripts?.build && fs.existsSync(d + "/index.html"));
-console.log(start ? "node " + start : page ? "static " + page : "none");`;
+const parts = pkg(".") ? [...ls(".").map((d) => d.slice(2)).filter((d) => svc(d).appType), ...ls("services").flatMap(ls)].filter((d) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(d)) : [];
+const dirs = pkg(".") ? [".", ...parts] : [];
+const page = (d) => pkg(d)?.scripts?.build && fs.existsSync(d + "/index.html");
+const starts = (d) => pkg(d)?.scripts?.start;
+const local = parts.filter((d) => svc(d).command);
+const webs = local.filter((d) => svc(d).appType === "frontend");
+const apis = local.filter((d) => svc(d).appType === "backend");
+const pairs = webs.flatMap((web) => {
+  const uses = [svc(web).backendName, ...[svc(web).dependsOn].flat()];
+  return apis.filter((d) => svc(d).appName && uses.includes(svc(d).appName)).map((api) => [web, api]);
+});
+const pair = pairs.find(([web, api]) => page(web) && starts(api));
+const web = webs.find((d) => page(d) || starts(d));
+const api = apis.find(starts);
+const start = dirs.find(starts);
+const site = dirs.find(page);
+const say = (kind, dir, other = "-") => console.log([kind, dir, other, local.filter((d) => d !== dir && d !== other).join(",")].join(" ").replace(/( -)? *$/, ""));
+if (start === ".") console.log("node .");
+else if (pair) say("webapi", ...pair);
+else if (pairs.length) page(pairs[0][0]) ? say("otherapi", pairs[0][1]) : say("otherweb", pairs[0][0]);
+else if (web) say(page(web) ? "static" : "node", web);
+else if (api) say("api", api);
+else if (start) say("node", start);
+else if (site) say("static", site);
+else console.log("none");`;
 export const siteKindCommand = () => `cd "${APP_DIR}" && if [ -f _config.yml ]; then echo jekyll; else node -e '${FIND_APP}' 2>/dev/null || echo none; fi`;
 export const detectKind = async (pod) => {
-  const [name, at = '.'] = (await pod.read(siteKindCommand())).split(' ');
+  const [name, at = '.', api = '-', rest = ''] = (await pod.read(siteKindCommand())).split(' ');
   const kind = KINDS[name] || flisk;
   const dir = at === '.' ? '' : at;
-  return { name: kind.name, run: (ctx) => kind.run({ ...ctx, dir }) };
+  return {
+    name: kind.name,
+    async run(ctx) {
+      if (rest) await ctx.log(`not started, Ship runs one website and one API: ${rest}`);
+      return kind.run({ ...ctx, dir, api });
+    },
+  };
 };
 
 // The background job commands, named as the tests and the pod see them.

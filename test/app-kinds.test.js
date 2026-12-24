@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { KINDS, detectKind, nodeStartCommand, serveSiteCommand, startupCommand } from '../src/app-kinds.js';
+import { KINDS, detectKind, nodeStartCommand, partsBuildScript, partsStartCommand, serveSiteCommand, startupCommand } from '../src/app-kinds.js';
 import { fail } from '../src/pod.js';
 
 // A pod that records what a kind asks of it. read() answers from `reads` by matching text.
@@ -32,6 +32,33 @@ describe('app kinds', () => {
     const pod = fakePod({ reads: { 'for d in dist': 'dist' } });
     expect(await KINDS.static.run(ctx(pod, { dir: 'services/main/hello', upload: { origin: 'https://ship.flisk.si', token: 't' } }))).toEqual({ url: 'https://site-octo.app.flisk.si' });
     expect(pod.calls.filter((c) => c[0] === 'job').map((c) => c[1])).toEqual(['build', 'upload']);
+  });
+
+  test('a website with its API: one build, one start, then a wait for both; the parts left out are named', async () => {
+    const pod = fakePod({ reads: { _config: 'webapi web api jobs,mail' } });
+    const lines = [];
+    const kind = await detectKind(pod);
+    expect(await kind.run(ctx(pod, { log: async (l) => { lines.push(l); } }))).toEqual({ startup: partsStartCommand('web', 'api') });
+    expect(pod.calls.slice(1)).toEqual([['job', 'build', 'build'], ['step', 'start'], ['job', 'ready', 'start']]);
+    expect(lines[0]).toContain('jobs,mail');
+    const script = partsBuildScript(null, 'web', 'api');
+    expect(script.indexOf('cd "$HOME/app/api"')).toBeLessThan(script.indexOf('cd "$HOME/app/web"'));
+  });
+
+  test('an API alone is started from its own folder', async () => {
+    const kind = await detectKind(fakePod({ reads: { _config: 'api api' } }));
+    expect(await kind.run(ctx(fakePod()))).toEqual({ startup: partsStartCommand('', 'api') });
+  });
+
+  test('an API that does not start fails the deploy with its log', async () => {
+    await expect(KINDS.webapi.run(ctx(fakePod({ failJob: 'ready' }), { dir: 'web', api: 'api' }))).rejects.toThrow('start failed: boom');
+  });
+
+  test('an API in another language is refused with the reason', async () => {
+    const kind = await detectKind(fakePod({ reads: { _config: 'otherapi api' } }));
+    await expect(kind.run(ctx(fakePod()))).rejects.toThrow('the API in api has no package.json with a start script');
+    const web = await detectKind(fakePod({ reads: { _config: 'otherweb web' } }));
+    await expect(web.run(ctx(fakePod()))).rejects.toThrow('the website in web');
   });
 
   test('a build that made no page fails the deploy', async () => {
