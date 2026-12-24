@@ -158,6 +158,10 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
       <input id="svkey" type="password" aria-label="Sevalla API key" placeholder="Sevalla API key (svl_...)" autocomplete="off" hidden>
       <button id="go">Deploy</button>
     </form>
+    <div class="bar" id="fliskrow" hidden>
+      <select id="flisk" aria-label="Pick one of your Flisk projects"><option value="">Pick one of your Flisk projects</option></select>
+      <button type="button" class="ghost" id="fliskSave" hidden>Save to my projects</button>
+    </div>
     <div class="muted" id="svnote" style="margin:-12px 0 14px;font-size:12.5px" hidden>Sevalla builds the repo with its own builder (a Dockerfile, or autodetect), not <code>flisk up</code>. The app must listen on <code>$PORT</code>. It runs on your Sevalla account (Frankfurt, S1, about $10 a month); deleting the project deletes the app there. Your key is stored sealed and never shown again. Not tried on a real Sevalla account yet.</div>
     <div class="status-line" id="msg" role="status"></div>
     <div id="requests" hidden></div>
@@ -278,6 +282,7 @@ function renderTotal() {
 function newRun(p) { Object.assign(p, { status: 'queued', log: '', step: 0, reason: null, startedAt: new Date().toISOString(), sleeping: false }); save(); }
 
 async function act(p, what) {
+  if (what === 'flisk-link') return linkFlisk(p);
   if (what === 'delete' && !confirm('Delete ' + p.repo + '? Its pod is stopped, its logs are removed, and these links stop: ' + ([...new Set([p.shortDomain, p.long, p.url])].filter(Boolean).join(', ') || 'none') + '.')) return;
   msg(what === 'stop' ? 'Stopping...' : what === 'delete' ? 'Deleting...' : 'Starting deploy...');
   if (what === 'deploy') {
@@ -302,6 +307,65 @@ async function act(p, what) {
 function bindActs(root, p) {
   root.querySelectorAll('[data-act]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); b.disabled = true; act(p, b.dataset.act); });
 }
+
+// The person's Flisk projects (flisk.si's platform). Asked once when the page opens, and the page works the same without an answer.
+// A project here is "the same" as one there only when the repository is equal, ignoring case, and only one matches. Nothing is
+// linked without a press.
+let flisk = { available: false, projects: [] };
+let pickedFlisk = null;
+const sameRepo = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+function fliskMatch(p) {
+  const found = flisk.projects.filter((f) => sameRepo(f.repo, p.repo));
+  return found.length === 1 ? found[0] : null;
+}
+function fliskLine(p) {
+  if (!flisk.available) return '';
+  const own = p.fliskProjectId && flisk.projects.find((f) => f.id === p.fliskProjectId);
+  if (own) return '<div class="facts">Flisk project: ' + esc(own.name) + '</div>';
+  const same = !p.fliskProjectId && fliskMatch(p);
+  return same ? '<div class="facts">This is your Flisk project ' + esc(same.name) + '. <button class="ghost" data-act="flisk-link" style="padding:2px 10px;margin-left:4px">Link</button></div>' : '';
+}
+async function linkFlisk(p) {
+  const same = fliskMatch(p);
+  if (!same) return;
+  const res = await api('/api/projects/' + p.id + '/flisk-project', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: same.id }) }).catch(() => null);
+  if (!res || !res.ok) { renderGrid(); return msg(((res && (await res.json().catch(() => ({}))).error) || 'Could not link it. Try again.')); }
+  p.fliskProjectId = same.id; save(); renderGrid(); msg('Linked to your Flisk project ' + same.name + '.');
+}
+function renderFlisk() {
+  const repo = repoName($('repo').value);
+  const valid = /^[A-Za-z0-9-]{1,39}[/][A-Za-z0-9._-]{1,100}$/.test(repo);
+  const save = flisk.available && valid && !flisk.projects.some((f) => sameRepo(f.repo, repo));
+  $('fliskSave').hidden = !save;
+  $('flisk').hidden = !flisk.projects.length;
+  $('fliskrow').hidden = !(flisk.projects.length || save);
+  $('flisk').innerHTML = '<option value="">Pick one of your Flisk projects</option>' + flisk.projects.map((f) => '<option value="' + esc(f.id) + '"' + (f.id === pickedFlisk ? ' selected' : '') + '>' + esc(f.name + ' (' + f.repo + ')') + '</option>').join('');
+}
+async function loadFlisk() {
+  const r = await api('/api/flisk-projects').then((x) => (x.ok ? x.json() : null), () => null);
+  flisk = r && r.available ? r : { available: false, projects: [] };
+  renderFlisk(); renderGrid();
+}
+$('flisk').onchange = () => {
+  const f = flisk.projects.find((x) => x.id === $('flisk').value);
+  pickedFlisk = f ? f.id : null;
+  if (f) $('repo').value = f.repo;
+  renderFlisk();
+};
+$('repo').addEventListener('input', () => {
+  const f = flisk.projects.find((x) => x.id === pickedFlisk);
+  if (f && !sameRepo(f.repo, repoName($('repo').value))) pickedFlisk = null;
+  renderFlisk();
+});
+$('fliskSave').onclick = async () => {
+  $('fliskSave').disabled = true;
+  const saved = await post('/api/flisk-projects', { repo: repoName($('repo').value) });
+  $('fliskSave').disabled = false;
+  if (!saved.ok) return msg(saved.data.error || 'Could not save it. Try again.');
+  if (!flisk.projects.some((f) => f.id === saved.data.project.id)) flisk.projects.unshift(saved.data.project);
+  renderFlisk(); renderGrid();
+  msg(saved.data.added ? 'Saved to your Flisk projects.' : 'It is already one of your Flisk projects.');
+};
 
 // The person's own providers. A key typed here goes to Fleet, which seals it; it is never shown again.
 let providerData = null;
@@ -459,7 +523,7 @@ function nodeHtml(p) {
   const label = { queued: 'Queued', running: STEPS[p.step || 0][1], live: 'Live', failed: 'Failed', stopped: 'Stopped', replaced: 'Replaced' }[st] || st;
   const shown = p.sleeping ? 'Sleeping' : label;
   const dom = p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:\\/\\//, '')) + '</a>' : '<span class="muted">' + (st === 'failed' ? 'No link' : 'Link appears when live') + '</span>';
-  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + shown + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + actions(p) + '</div>';
+  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + shown + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + fliskLine(p) + actions(p) + '</div>';
 }
 
 function renderGrid() {
@@ -715,6 +779,7 @@ api('/api/me').then((r) => { if (r.ok) return r.json(); if (r.status === 401) re
     if (pending) $('go').focus();
     api('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
     $('crumb').textContent = 'New project';
+    loadFlisk();
     // Projects, pods and cost from the server. Unfinished deploys are followed from there.
     keepFresh();
   } else {
@@ -776,7 +841,9 @@ async function deployRepo() {
     if (!providerData.order.length) { $('go').disabled = false; return askProvider(deployRepo); }
   }
   msg('Creating project...');
-  const created = await post('/api/projects', { repo, target });
+  // A project picked from the person's Flisk projects points to it. Only when the box still says the same repository.
+  const flisk_project_id = pickedFlisk && flisk.projects.some((f) => f.id === pickedFlisk && sameRepo(f.repo, repo)) ? pickedFlisk : undefined;
+  const created = await post('/api/projects', { repo, target, flisk_project_id });
   if (!created.ok) {
     $('go').disabled = false;
     // The session ended while the page was open (or Enter was pressed while signed out): offer sign-in, not a bare error.

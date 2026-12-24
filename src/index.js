@@ -24,6 +24,7 @@ import { fleetClient } from './fleet.js';
 import { deleteProjectRows, personRoute } from './person.js';
 import { checkKey, serviceCall } from './service-callers.js';
 import { traced } from './trace.js';
+import { isProjectId, platformClient } from './platform.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -158,6 +159,38 @@ export async function handle(request, env, opts = {}) {
     return json({ ok: true });
   }
 
+  // The person's own Flisk projects, from flisk.si's platform (ADR 0034). Only the ones with a repository. `available` is false whenever the
+  // platform could not be asked, and then the page shows its ordinary field. "Save to my projects" is the only way ship adds one there.
+  if (path === '/api/flisk-projects' && (method === 'GET' || method === 'POST')) {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    const platform = platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch });
+    if (method === 'GET') {
+      const list = await platform.list();
+      return json({ available: list !== null, projects: (list ?? []).filter((p) => p.repo) });
+    }
+    const repo = parseRepo((await request.json().catch(() => ({})))?.repo);
+    if (!repo) return json({ error: 'Enter a GitHub repository, like owner/repo.' }, 400);
+    const saved = await platform.add(`${repo.owner}/${repo.repo}`);
+    return saved.error ? json({ error: saved.error }, 502) : json(saved, saved.added ? 201 : 200);
+  }
+
+  // Link a project to the Flisk project it is, or unlink it: {"id": "<Flisk project id>"} or {"id": null}. It is a pointer and never a
+  // right: who may touch the project is still decided here (flisk-sh/connectors ADR 0141).
+  m = /^\/api\/projects\/([^/]+)\/flisk-project$/.exec(path);
+  if (m && method === 'PUT') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const id = (await request.json().catch(() => ({})))?.id ?? null;
+    if (id !== null && !isProjectId(id)) return json({ error: 'not a Flisk project' }, 400);
+    if (id !== null && !(await platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch }).list())?.some((p) => p.id === id)) {
+      return json({ error: 'Flisk Platform does not show that project now. Try again later.' }, 409);
+    }
+    const res = await env.DB.prepare('UPDATE projects SET project_id = ? WHERE id = ? AND user_login = ? AND ' + OWNS).bind(id, m[1], login, myId, myId).run();
+    return res?.meta?.changes ? json({ id }) : json({ error: 'not found' }, 404);
+  }
+
   // Which provider one project runs on; null is Automatic.
   m = /^\/api\/projects\/([^/]+)\/provider$/.exec(path);
   if (m && method === 'PUT') {
@@ -209,11 +242,17 @@ export async function handle(request, env, opts = {}) {
     // The same repo on the same target is one project: a second one would keep a second pod running.
     const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? AND ' + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
       .bind(login, parsed.owner, parsed.repo, target, myId, myId).first();
-    if (had) return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
+    // A project picked from the person's Flisk projects points to it, if the list the page asked for when it opened has that project.
+    // A save never asks the platform and never waits for it: no list, no pointer.
+    const picked = isProjectId(body?.flisk_project_id) && platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch }).known()?.some((p) => p.id === body.flisk_project_id) ? body.flisk_project_id : null;
+    if (had) {
+      if (picked) await env.DB.prepare('UPDATE projects SET project_id = ? WHERE id = ? AND project_id IS NULL').bind(picked, had.id).run();
+      return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
+    }
     const id = newId();
     const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, () => newId().slice(0, 6));
-    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at, target) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, parsed.owner, parsed.repo, login, myId, slug, new Date().toISOString(), target).run();
+    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at, target, project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, parsed.owner, parsed.repo, login, myId, slug, new Date().toISOString(), target, picked).run();
     return json({ id, ...parsed, target }, 201);
   }
 
@@ -380,7 +419,7 @@ export async function handle(request, env, opts = {}) {
 
 // Problems of Ship itself go to traces.flisk.si (flisk-sh/connectors ADR 0149). This Worker also answers for the apps people deployed, on
 // their own hosts: an error there is theirs, and so are its paths, so nothing about them is sent.
-const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/projects', '/api/keys', '/auth/start', '/auth/done', '/auth/logout'] });
+const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/flisk-projects', '/api/projects', '/api/keys', '/auth/start', '/auth/done', '/auth/logout'] });
 export default {
   fetch: (request, env, ctx) => (new URL(request.url).hostname === 'ship.flisk.si' ? own(request, env, ctx) : handle(request, env)),
 };

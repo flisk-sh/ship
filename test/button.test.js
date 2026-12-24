@@ -27,6 +27,6 @@ describe('Deploy to Flisk Ship button', () => {
     expect(PAGE).toContain("if (pending) $('repo').value = pending;");
     expect(PAGE).toContain('Press Deploy to put');
     // Nothing posts a deploy until the form is submitted.
-    expect(PAGE.indexOf("post('/api/projects', { repo, target })")).toBeGreaterThan(PAGE.indexOf("$('f').onsubmit"));
+    expect(PAGE.indexOf("post('/api/projects', { repo, target, flisk_project_id })")).toBeGreaterThan(PAGE.indexOf("$('f').onsubmit"));
   });
 });
