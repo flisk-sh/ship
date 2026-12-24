@@ -14,6 +14,8 @@ describe('the steps of a deploy, from its log', () => {
     ['start pod\nclone o/r', 1],
     ['clone o/r\nnode app: install, migrate and build (x)', 2],
     ['clone o/r\nthe app is in web\nstatic site: install and build', 2],
+    ['clone o/r\nweb and api: install and build api and web', 2],
+    ['clone o/r\napi: install and build api', 2],
     ['clone o/r\nnode app: x\nstart the app\nwait for port 3000', 3],
     ['static site: install and build\nupload site to ship (kept there, no pod needed)', 3],
     ['target: Sevalla (x)\nstart Sevalla deployment', 2],
