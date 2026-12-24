@@ -4,6 +4,7 @@
 // The same alarm then stops a live pod after PODS_STOP_AFTER_MINUTES, so none keeps costing unnoticed (ADR 0009).
 // A Sevalla deploy gives up on its own after about 13 minutes of waiting, before the alarm, and deletes a new app itself.
 import { fleetClient } from './fleet.js';
+import { fillIds } from './people.js';
 import { loadSecrets } from './secrets.js';
 import { targetOf } from './targets.js';
 import { STOPPED } from './pod.js';
@@ -49,7 +50,9 @@ export class DeployJob {
       if (!(await this.state.storage.get('watch'))) return;
       // A check that fails must not end the watching.
       const more = await checkPushes(this.env).catch(() => true);
-      if (more) await this.state.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
+      // The one-time fill of GitHub ids for old rows rides on the same alarm (ADR 0032): no cron, a few logins a turn.
+      const unfilled = await fillIds(this.env).catch(() => true);
+      if (more || unfilled) await this.state.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
       return;
     }
     const row = await this.env.DB.prepare('SELECT status, pod_id, static FROM deployments WHERE id = ?').bind(job.deploymentId).first();

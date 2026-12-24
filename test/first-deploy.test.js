@@ -1,0 +1,68 @@
+// A brand-new person's first deploy, in a real browser: signed out, no provider, one repo.
+import { expect, test } from 'bun:test';
+import { chromePath, openChrome } from './chrome.js';
+import { fits, GOOD_KEY, newShip, says } from './local-ship.js';
+
+async function firstDeploy(screen, arrive) {
+  const ship = newShip();
+  let chrome;
+  try {
+    chrome = await openChrome(screen);
+    const { until, click, type, read } = chrome;
+    await arrive(chrome, ship.origin);
+
+    // Signing in keeps the repo.
+    await until(says('Sign in with GitHub'), 'the sign-in button');
+    expect(await read(fits)).toBe(true);
+    await click('#go');
+    await until(says('Signed in as newcomer. Press Deploy to put octo/shop online.'), 'the way back from sign-in');
+
+    // Deploy asks for a provider first. Nothing was started, and nothing failed.
+    await click('#go');
+    await until(says('Connect a free provider'), 'the question for a provider');
+    expect(await read(fits)).toBe(true);
+    expect(await read("document.querySelector('.prov.first').innerText")).toContain('Upstash');
+    expect(await read("document.querySelector('.prov.first ol a').href")).toStartWith('https://');
+    expect(ship.deploys()).toEqual([]);
+    expect(ship.pods).toEqual([]);
+
+    // A wrong key says so and can be tried again.
+    await type('.prov.first input', 'wrong');
+    await click('.prov.first button');
+    await until(says('upstash did not accept this key.'), 'the reason the key was refused');
+    expect(ship.pods).toEqual([]);
+
+    // The right one goes on with the deploy, without pressing Deploy again.
+    await type('.prov.first input', GOOD_KEY);
+    expect(await read("document.querySelector('.prov.first button').textContent")).toBe('Connect and deploy');
+    await click('.prov.first button');
+    await until(says('Putting octo/shop online'), 'the steps');
+    expect(await read(fits)).toBe(true);
+    await until(says('octo/shop is live'), 'the live screen', 30000);
+    expect(await read("document.querySelector('.visit').href")).toBe('https://shop-octo.app.flisk.si/');
+    expect(await read(fits)).toBe(true);
+
+    expect(ship.deploys()).toHaveLength(1);
+    expect(ship.deploys()[0]).toMatchObject({ status: 'live', url: 'https://pod1.example.test' });
+    expect(ship.pods.map((p) => p.order)).toEqual([['upstash']]);
+    // The key is nowhere in the page, the browser's storage or the log.
+    expect(await read('document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)')).not.toContain(GOOD_KEY);
+    expect(ship.deploys()[0].log).not.toContain(GOOD_KEY);
+    expect(chrome.errors).toEqual([]);
+  } finally {
+    await chrome?.close();
+    ship.stop();
+  }
+}
+
+// Without Chrome these are skipped on a person's computer. CI has it, and must not skip them unnoticed.
+const browserTest = chromePath || process.env.CI ? test.concurrent : test.skip;
+
+browserTest('a new person types a repo on the start page and gets a live link', () => firstDeploy({ width: 1280, height: 800 }, async (chrome, origin) => {
+  await chrome.goto(origin);
+  await chrome.type('#repo', 'https://github.com/octo/shop');
+}), 60000);
+
+browserTest('a new person comes from a deploy button, on a phone', () => firstDeploy({ width: 375, height: 812, mobile: true }, async (chrome, origin) => {
+  await chrome.goto(`${origin}/?repo=octo/shop`);
+}), 60000);

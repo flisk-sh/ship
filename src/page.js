@@ -1,13 +1,29 @@
+// Signed out, <body class="out"> shows the start page (what Ship is, how it works, the limits) around the same form;
+// the server drops the class for a signed-in person, so neither sees the other's page flash by.
 // The Ship page: a dark project canvas in the style of Railway's demo. One service card per deployed repo,
-// a status pill on each, and a side panel with logs and the public link. Database and add-service are shown
-// as "coming soon" until they exist.
+// a status pill on each, and a side panel with the deploy's steps, its log and the public link.
 export const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ship</title>
+<title>Ship: paste a GitHub repo, get a live link</title>
+<meta name="description" content="Ship builds a public GitHub repo and puts it online with its own link. It runs on your own free provider account.">
+<link rel="canonical" href="https://ship.flisk.si/">
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
+<meta name="theme-color" content="#0b0c10">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flisk Ship">
+<meta property="og:title" content="Paste a GitHub repo, get a live link">
+<meta property="og:description" content="Ship builds a public GitHub repo and puts it online with its own link. It runs on your own free provider account.">
+<meta property="og:url" content="https://ship.flisk.si/">
+<meta property="og:image" content="https://ship.flisk.si/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Flisk Ship. Paste a GitHub repo, get a live link.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
 <style>
 :root{--bg:#0b0c10;--panel:#121419;--card:#171a21;--line:#262a33;--fg:#e9ebf0;--muted:#8a919e;--ok:#3ecf8e;--warn:#f5b84b;--bad:#ff6b6b;--accent:#8b7cf6;--btn:#6d5ce8}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+body{background:var(--bg);color:var(--fg);font:400 14px/1.5 'Flisk Sans',system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:normal;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
 .logo{font-weight:700;letter-spacing:.02em}
 .crumb{color:var(--muted)}
@@ -32,10 +48,8 @@ select{min-height:40px;min-width:0}
 .grid{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
 .node{width:300px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer;min-width:0}
 .node:hover,.node.on{border-color:var(--accent)}
-.node.soon{border-style:dashed;cursor:default;color:var(--muted);background:transparent}
-.node.soon:hover{border-color:var(--line)}
 .node:focus-visible,.proj:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.node h3{margin:0 0 4px;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;word-break:break-all}
+.node h3{margin:0 0 4px;font-size:15px;font-weight:450;letter-spacing:-.016em;display:flex;align-items:center;gap:8px;word-break:break-all}
 .dom{color:var(--muted);font-size:12.5px;word-break:break-all;min-height:18px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 9px;border-radius:999px;background:#ffffff10}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
@@ -62,11 +76,61 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .total{color:var(--muted);font-size:12.5px}
 #providers,#requests{margin-bottom:22px}.reqf{align-items:center}.prov{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;max-width:720px;background:var(--card)}
 .prov b{margin-right:8px}.prov form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.prov input{min-width:220px;flex:1}
+.prov.first{border-color:var(--accent)}.prov ol{margin:8px 0;padding-left:20px}#providers summary{cursor:pointer;min-height:40px;line-height:40px}
 .ghost{background:none;border:1px solid var(--line);color:var(--fg)}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:40px;text-align:center;color:var(--muted);width:100%}
-@media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}}
-</style></head>
-<body>
+/* One deploy: its steps while it runs, then the link or what went wrong. */
+.run h2{font-size:20px;font-weight:450;letter-spacing:-.016em;margin:4px 0 4px;overflow-wrap:anywhere}.run>p{margin:0 0 14px;overflow-wrap:anywhere}
+.steps{list-style:none;margin:16px 0;padding:0}
+.steps li{display:flex;align-items:center;gap:12px;min-height:40px;color:var(--muted)}
+.steps i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:700 12px/1 'Flisk Sans',system-ui,sans-serif}
+.steps .ok,.steps .now,.steps .bad{color:var(--fg)}
+.steps .ok i{background:var(--ok);border-color:var(--ok);color:#06281a}.steps .bad i{background:var(--bad);border-color:var(--bad);color:#2b0606}
+.steps .now i{border-color:var(--warn);border-right-color:transparent;animation:turn 1s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
+.won{width:44px;height:44px;border-radius:50%;background:var(--ok);color:#06281a;display:grid;place-items:center;font-size:24px;font-weight:700;margin:6px 0 12px;animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.visit{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:8px;background:var(--btn);color:#fff;font-weight:600;font-size:16px;text-decoration:none;margin-bottom:8px}
+.wide{width:100%;margin-bottom:8px}
+.run details{margin-top:14px}.run summary{cursor:pointer;min-height:40px;line-height:40px;color:var(--muted)}
+.run .why{border:1px solid var(--bad);border-radius:8px;padding:10px 12px;margin:0 0 12px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){.steps i,.won,.dot{animation:none!important}}
+/* The start page, for people who are not signed in. */
+.start{display:none}
+.out .start{display:block}
+.out aside,.out .crumb,.out #provbtn,.out #grid,.out #target,.out #svnote,.out #svkey{display:none}
+.out .canvas{padding:0 24px 56px}
+.out .canvas>*{max-width:1040px;margin-left:auto;margin-right:auto}
+.out .hero{padding-top:min(11vh,96px)}
+.hero h1{font-size:clamp(34px,6vw,60px);line-height:1.05;letter-spacing:-.016em;margin:0 0 16px;font-weight:450;text-wrap:balance}
+.hero p{font-size:17px;color:#b4bac6;max-width:56ch;margin:0 0 26px;text-wrap:pretty}
+.out .bar{margin-bottom:8px}
+.out .bar input{flex:1 1 280px;max-width:440px;min-height:48px;font-size:16px}
+.out .bar button{min-height:48px;padding:9px 22px;font-size:16px}
+.out .status-line{margin-bottom:36px}
+.shot{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.shot figcaption{padding:8px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12.5px}
+.shot div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+.shot section{padding:20px}.shot section+section{border-left:1px solid var(--line)}
+.shot b{display:block;font-size:16px}.shot .url{color:var(--accent);display:block;margin:4px 0 12px;word-break:break-all}
+.shot pre{border:0;background:none;padding:0}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:52px 0;padding:0;list-style:none;counter-reset:s}
+.cols li{counter-increment:s}
+.cols li::before{content:counter(s);display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--btn);color:#fff;font-weight:600;margin-bottom:10px}
+.start h2{font-size:22px;font-weight:450;letter-spacing:-.016em;margin:0 0 14px}
+.cols h3{font-size:16px;font-weight:450;letter-spacing:-.016em;margin:0 0 4px}.cols p,.know dd{color:#b4bac6;margin:0;word-break:normal}
+.know dl{grid-template-columns:minmax(120px,200px) 1fr;gap:0;margin:0}
+.know dt,.know dd{padding:12px 0;border-top:1px solid var(--line)}.know dt{color:var(--fg);font-weight:600;padding-right:16px}
+@media (max-width:760px){.out .canvas{padding:0 16px 40px}.out .hero{padding-top:36px}.out .bar input,.out .bar button{flex:1 1 100%;max-width:none}.shot div,.cols{grid-template-columns:minmax(0,1fr)}.shot section+section{border-left:0;border-top:1px solid var(--line)}.know dl{grid-template-columns:minmax(0,1fr)}.know dt{padding-bottom:0}.know dd{border-top:0;padding-top:2px}}
+.acct{position:relative;font-size:13px}.acct summary{cursor:pointer;padding:4px 6px}
+.acct div{position:absolute;right:0;top:100%;z-index:5;display:grid;gap:4px;min-width:150px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.acct div>*{padding:6px 10px;font-size:13px;font-weight:400;text-align:left;color:inherit;text-decoration:none;border:0;background:none}
+.notice{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.notice[hidden],.acct[hidden],.switched .main,.switched header button,.switched .acct,.switched .total{display:none!important}
+@media (max-width:760px){.acct{position:static}.acct div{left:12px;right:12px;top:auto}}
+@media (max-width:760px){aside{display:none}.side{width:100%}.canvas{padding:16px}.main:has(.side.open) .canvas{display:none}header{flex-wrap:wrap}header button{white-space:nowrap}header .total,header>a.muted{display:none}}
+</style><script src="https://flisk.si/assets/bar.js" defer></script></head>
+<body class="out">
 <header>
   <a class="logo" href="/" style="color:inherit;text-decoration:none">Ship</a>
   <span class="crumb"><a href="#projects" style="color:inherit;text-decoration:none">Projects</a> / <b id="crumb">New project</b></span>
@@ -74,31 +138,62 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
   <span class="total" id="total"></span>
   <button class="ghost" id="reqbtn" type="button" style="padding:4px 12px;font-size:13px" hidden>Requests</button>
   <button class="ghost" id="provbtn" type="button" style="padding:4px 12px;font-size:13px">Providers</button>
+  <details class="acct" id="acct" hidden><summary id="who"></summary><div><a href="/auth/start?switch=1">Switch account</a><button class="ghost" id="outbtn" type="button">Sign out</button></div></details>
   <a class="muted" href="https://flisk.si" style="font-size:12px;text-decoration:none">flisk.si</a>
 </header>
+<div class="notice" id="notice" role="status" hidden><span id="noticetext"></span> <button id="noticego" type="button"></button></div>
 <div class="main">
   <aside>
     <h4>Projects</h4>
     <div id="projects"></div>
   </aside>
-  <section class="canvas">
+  <main class="canvas">
+    <div class="start hero">
+      <h1>Paste a GitHub repo. Get a live link.</h1>
+      <p>Ship builds your app and puts it online. It runs on your own free account at a provider, so there is no server to rent.</p>
+    </div>
     <form class="bar" id="f">
       <input id="repo" aria-label="GitHub repository, owner/repo" placeholder="owner/repo, for example octo/hello" autocomplete="off" required>
       <select id="target" aria-label="Where it runs"><option value="fleet">Free pod (your providers)</option><option value="sevalla">Sevalla (your account)</option></select>
       <input id="svkey" type="password" aria-label="Sevalla API key" placeholder="Sevalla API key (svl_...)" autocomplete="off" hidden>
       <button id="go">Deploy</button>
     </form>
+    <div class="bar" id="fliskrow" hidden>
+      <select id="flisk" aria-label="Pick one of your Flisk projects"><option value="">Pick one of your Flisk projects</option></select>
+      <button type="button" class="ghost" id="fliskSave" hidden>Save to my projects</button>
+    </div>
     <div class="muted" id="svnote" style="margin:-12px 0 14px;font-size:12.5px" hidden>Sevalla builds the repo with its own builder (a Dockerfile, or autodetect), not <code>flisk up</code>. The app must listen on <code>$PORT</code>. It runs on your Sevalla account (Frankfurt, S1, about $10 a month); deleting the project deletes the app there. Your key is stored sealed and never shown again. Not tried on a real Sevalla account yet.</div>
-    <div class="status-line" id="msg"></div>
+    <div class="status-line" id="msg" role="status"></div>
     <div id="requests" hidden></div>
     <div id="providers" hidden></div>
+    <div class="start">
+      <figure class="shot" style="margin:0"><figcaption>Example: what you see after a deploy</figcaption><div>
+        <section><b>octo/shop</b><span class="url">shop-octo.app.flisk.si</span><span class="pill live"><span class="dot"></span>Live</span></section>
+        <section><pre>clone octo/shop
+install with npm
+run build
+app answers
+live</pre></section>
+      </div></figure>
+      <ol class="cols">
+        <li><h3>Paste a repo</h3><p>Any public GitHub repo with a web app or a static site. Sign in with GitHub to deploy it.</p></li>
+        <li><h3>Connect a free provider</h3><p>Your app runs there, on your account. Ship shows you which one to pick. You do this once.</p></li>
+        <li><h3>Share the link</h3><p>Every app gets its own address. When you push to GitHub, a running app updates by itself.</p></li>
+      </ol>
+      <section class="know"><h2>Good to know</h2><dl>
+        <dt>Public repos only</dt><dd>Ship cannot read a private repo.</dd>
+        <dt>What it can run</dt><dd>Node apps with a start script, and sites that build to plain HTML. If your app needs Postgres or MongoDB, Ship starts one next to it.</dd>
+        <dt>Apps go to sleep</dt><dd>An app with a server stops after 30 minutes. The next visit wakes it, which takes a few minutes. Static sites stay online.</dd>
+        <dt>Data does not last</dt><dd>That database starts empty each time the app wakes or is deployed again. To keep data, connect your own database in the project's secrets.</dd>
+      </dl></section>
+    </div>
     <div class="grid" id="grid">
       <div class="empty" id="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live.</div>
     </div>
-  </section>
+  </main>
   <aside class="side" id="side">
     <div class="tabs">
-      <button class="tab on" data-tab="logs">Logs</button>
+      <button class="tab on" data-tab="logs">Deploy</button>
       <button class="tab" data-tab="details">Details</button>
       <button class="tab" data-tab="share">Share</button>
       <button class="tab" data-tab="secrets">Secrets</button>
@@ -108,13 +203,31 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
     <div class="tabbody" id="body"></div>
   </aside>
 </div>
+<footer class="muted" style="font-size:12px;padding:8px 14px;text-align:center"><a href="https://flisk.si/privacy/">Privacy</a> · <a href="https://flisk.si/terms/">Terms</a></footer>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The account this page was opened with (flisk-sh/connectors ADR 0133). Every call names it, so a tab from before a switch
+// cannot act for the new account: Ship answers 409, and the page steps aside.
+const account = document.body.dataset.account || '';
+function notice(text, label, go) {
+  $('noticetext').textContent = text; $('noticego').textContent = label; $('noticego').onclick = go; $('notice').hidden = false;
+}
+async function api(url, init = {}) {
+  const res = await fetch(url, account ? { ...init, headers: { ...init.headers, 'x-flisk-account': account } } : init);
+  if (res.status === 409) {
+    const { needs, error } = await res.clone().json().catch(() => ({}));
+    if (needs === 'reload') { document.body.classList.add('switched'); notice(error, 'Reload', () => location.reload()); }
+  }
+  return res;
+}
 const KEY = 'ship.projects';
 let projects = [];
-try { projects = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { projects = []; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(projects)); } catch {} };
+// What a deploy said (its log, step and reason) is read from the server on each visit. A saved copy could be of an older one.
+const unread = (p) => Object.assign({}, p, { log: '', step: undefined, reason: undefined });
+// Saved for one account: another person's projects are never shown, not even for a moment.
+try { const kept = JSON.parse(localStorage.getItem(KEY)); if (kept.account === account) projects = kept.projects.map(unread); } catch { projects = []; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ account, projects: projects.map(unread) })); } catch {} };
 let stopAfter = 0;
 const money = (n) => (n == null ? 'unknown' : n === 0 ? '$0.00' : n < 0.01 ? 'under $0.01' : '$' + n.toFixed(2));
 const minutes = (a, b) => Math.max(0, Math.round((b - a) / 60000));
@@ -139,18 +252,25 @@ function actions(p) {
 
 // The server is the list of record: projects made in another browser show up, and deleted ones leave.
 async function refresh() {
-  const r = await fetch('/api/projects').then((x) => (x.ok ? x.json() : null), () => null);
+  const r = await api('/api/projects').then((x) => (x.ok ? x.json() : null), () => null);
   if (!r || !r.projects) return;
   stopAfter = r.stopAfterMinutes;
+  const was = current && { ...current };
   const old = new Map(projects.map((p) => [p.id, p]));
   projects = r.projects.filter((p) => p.status).map((p) => {
     // The same object is kept, because a running deploy poll is updating it.
-    return Object.assign(old.get(p.id) || { log: '' }, p, { url: p.shortDomain || p.domain || p.url, long: p.domain || p.url, direct: p.url });
+    const known = old.get(p.id) || { log: '' };
+    // Deployed again somewhere else, by a push or in another tab.
+    if (known.deployId !== p.deployId) Object.assign(known, unread({}));
+    return Object.assign(known, p, { url: p.shortDomain || p.domain || p.url, long: p.domain || p.url, direct: p.url });
   });
+  const looks = (p) => p && p.status + !!p.sleeping, before = looks(was);
   if (current) current = projects.find((p) => p.id === current.id) || null;
   save(); renderTotal(); renderProjects(); renderGrid();
-  if (tab === 'details') renderSide();
+  // Drawn again only when it changed, so a button there keeps its focus.
+  if (tab === 'details' || (tab === 'logs' && looks(current) !== before)) renderSide();
   projects.filter((p) => !done(p.status)).forEach(poll);
+  if (current && current.deployId && current.step === undefined) poll(current);
 }
 function renderTotal() {
   const up = projects.reduce((n, p) => n + (p.runningPods || 0), 0);
@@ -158,16 +278,24 @@ function renderTotal() {
   $('total').textContent = up + (up === 1 ? ' pod' : ' pods') + ' running, at most ' + money(cost) + ' so far';
 }
 
+// A new deploy starts from nothing: the steps and the error of the last one go.
+function newRun(p) { Object.assign(p, { status: 'queued', log: '', step: 0, reason: null, startedAt: new Date().toISOString(), sleeping: false }); save(); }
+
 async function act(p, what) {
+  if (what === 'flisk-link') return linkFlisk(p);
   if (what === 'delete' && !confirm('Delete ' + p.repo + '? Its pod is stopped, its logs are removed, and these links stop: ' + ([...new Set([p.shortDomain, p.long, p.url])].filter(Boolean).join(', ') || 'none') + '.')) return;
   msg(what === 'stop' ? 'Stopping...' : what === 'delete' ? 'Deleting...' : 'Starting deploy...');
   if (what === 'deploy') {
     const d = await post('/api/projects/' + p.id + '/deploy');
-    if (!d.ok) return msg(d.data.error || 'Deploy did not start.');
-    p.deployId = d.data.id; p.status = 'queued'; p.log = ''; save(); renderGrid(); return poll(p);
+    if (!d.ok) {
+      renderGrid();
+      if (d.data.needs === 'provider') { providerData = null; return askProvider(() => act(p, 'deploy'), d.data.error); }
+      return msg(d.data.error || 'Deploy did not start.');
+    }
+    p.deployId = d.data.id; newRun(p); tab = 'logs'; return openProject(p.id);
   }
   const url = '/api/projects/' + p.id + (what === 'stop' ? '/stop' : '');
-  const res = await fetch(url, { method: what === 'stop' ? 'POST' : 'DELETE' }).catch(() => null);
+  const res = await api(url, { method: what === 'stop' ? 'POST' : 'DELETE' }).catch(() => null);
   if (!res || !res.ok) {
     const data = res ? await res.json().catch(() => ({})) : {};
     return msg(data.error || 'Could not ' + what + ' it. Try again.');
@@ -180,35 +308,110 @@ function bindActs(root, p) {
   root.querySelectorAll('[data-act]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); b.disabled = true; act(p, b.dataset.act); });
 }
 
+// The person's Flisk projects (flisk.si's platform). Asked once when the page opens, and the page works the same without an answer.
+// A project here is "the same" as one there only when the repository is equal, ignoring case, and only one matches. Nothing is
+// linked without a press.
+let flisk = { available: false, projects: [] };
+let pickedFlisk = null;
+const sameRepo = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+function fliskMatch(p) {
+  const found = flisk.projects.filter((f) => sameRepo(f.repo, p.repo));
+  return found.length === 1 ? found[0] : null;
+}
+function fliskLine(p) {
+  if (!flisk.available) return '';
+  const own = p.fliskProjectId && flisk.projects.find((f) => f.id === p.fliskProjectId);
+  if (own) return '<div class="facts">Flisk project: ' + esc(own.name) + '</div>';
+  const same = !p.fliskProjectId && fliskMatch(p);
+  return same ? '<div class="facts">This is your Flisk project ' + esc(same.name) + '. <button class="ghost" data-act="flisk-link" style="padding:2px 10px;margin-left:4px">Link</button></div>' : '';
+}
+async function linkFlisk(p) {
+  const same = fliskMatch(p);
+  if (!same) return;
+  const res = await api('/api/projects/' + p.id + '/flisk-project', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: same.id }) }).catch(() => null);
+  if (!res || !res.ok) { renderGrid(); return msg(((res && (await res.json().catch(() => ({}))).error) || 'Could not link it. Try again.')); }
+  p.fliskProjectId = same.id; save(); renderGrid(); msg('Linked to your Flisk project ' + same.name + '.');
+}
+function renderFlisk() {
+  const repo = repoName($('repo').value);
+  const valid = /^[A-Za-z0-9-]{1,39}[/][A-Za-z0-9._-]{1,100}$/.test(repo);
+  const save = flisk.available && valid && !flisk.projects.some((f) => sameRepo(f.repo, repo));
+  $('fliskSave').hidden = !save;
+  $('flisk').hidden = !flisk.projects.length;
+  $('fliskrow').hidden = !(flisk.projects.length || save);
+  $('flisk').innerHTML = '<option value="">Pick one of your Flisk projects</option>' + flisk.projects.map((f) => '<option value="' + esc(f.id) + '"' + (f.id === pickedFlisk ? ' selected' : '') + '>' + esc(f.name + ' (' + f.repo + ')') + '</option>').join('');
+}
+async function loadFlisk() {
+  const r = await api('/api/flisk-projects').then((x) => (x.ok ? x.json() : null), () => null);
+  flisk = r && r.available ? r : { available: false, projects: [] };
+  renderFlisk(); renderGrid();
+}
+$('flisk').onchange = () => {
+  const f = flisk.projects.find((x) => x.id === $('flisk').value);
+  pickedFlisk = f ? f.id : null;
+  if (f) $('repo').value = f.repo;
+  renderFlisk();
+};
+$('repo').addEventListener('input', () => {
+  const f = flisk.projects.find((x) => x.id === pickedFlisk);
+  if (f && !sameRepo(f.repo, repoName($('repo').value))) pickedFlisk = null;
+  renderFlisk();
+});
+$('fliskSave').onclick = async () => {
+  $('fliskSave').disabled = true;
+  const saved = await post('/api/flisk-projects', { repo: repoName($('repo').value) });
+  $('fliskSave').disabled = false;
+  if (!saved.ok) return msg(saved.data.error || 'Could not save it. Try again.');
+  if (!flisk.projects.some((f) => f.id === saved.data.project.id)) flisk.projects.unshift(saved.data.project);
+  renderFlisk(); renderGrid();
+  msg(saved.data.added ? 'Saved to your Flisk projects.' : 'It is already one of your Flisk projects.');
+};
+
 // The person's own providers. A key typed here goes to Fleet, which seals it; it is never shown again.
 let providerData = null;
+// The deploy that waits for a provider: Connect goes on with it. null when the screen was opened by hand.
+let afterConnect = null;
+// The provider Ship's build steps were tried on (ADR 0010), so the one a new person is pointed to.
+const FIRST = 'upstash';
 async function loadProviders() {
-  const res = await fetch('/api/providers').catch(() => null);
+  const res = await api('/api/providers').catch(() => null);
   const data = res ? await res.json().catch(() => ({})) : {};
   if (!res || !res.ok) { $('providers').innerHTML = '<p class="muted">' + esc(res && res.status === 401 ? 'Sign in to manage providers.' : data.error || 'Could not reach Ship.') + '</p>'; return; }
   providerData = data;
   renderProviders();
 }
+const connectForm = (v) => '<form data-on="' + esc(v.id) + '">' + v.fields.map((f) => '<input name="' + esc(f.id) + '" aria-label="' + esc(v.label + ' ' + f.label) + '" placeholder="' + esc(f.label) + '" type="' + (f.secret ? 'password' : 'text') + '" autocomplete="off"' + (f.optional ? '' : ' required') + '>').join('') + '<button>' + (afterConnect ? 'Connect and deploy' : 'Connect') + '</button></form>';
 function providerHtml(v) {
   const state = v.connected ? (v.whyNot ? 'Connected, not used: it ' + v.whyNot : 'Connected' + (v.hint ? ' (key ends ' + v.hint + ')' : '')) : v.whyNot ? 'Ship cannot use it: it ' + v.whyNot : '';
   let h = '<div class="prov"><b>' + esc(v.label) + '</b><span class="muted">' + esc(v.credit) + '</span>';
   if (state) h += '<div class="muted">' + esc(state) + '</div>';
   if (v.connected) h += '<div class="acts"><button class="ghost" data-off="' + esc(v.id) + '">Disconnect</button></div>';
   else if (!v.whyNot) {
-    h += '<form data-on="' + esc(v.id) + '">' + v.fields.map((f) => '<input name="' + esc(f.id) + '" aria-label="' + esc(v.label + ' ' + f.label) + '" placeholder="' + esc(f.label) + '" type="' + (f.secret ? 'password' : 'text') + '" autocomplete="off"' + (f.optional ? '' : ' required') + '>').join('') + '<button>Connect</button></form>';
+    h += connectForm(v);
     if (v.keyPage) h += '<a href="' + esc(v.keyPage) + '" target="_blank" rel="noopener" style="font-size:12.5px">Get a key</a>';
   }
   return h + '</div>';
 }
+// Nothing is connected that Ship can use: one recommended provider with the steps, the rest folded away.
+function firstProviderHtml(d) {
+  const first = d.providers.find((v) => v.id === FIRST && !v.connected && !v.whyNot);
+  const rest = d.providers.filter((v) => v !== first);
+  const intro = '<h3>Connect a free provider</h3><p class="muted">Your app runs on a small machine from a provider, on your own free account there. You connect it once.</p>';
+  if (!first) return intro + rest.map(providerHtml).join('');
+  return intro + '<div class="prov first"><b>' + esc(first.label) + '</b><span class="muted">Recommended. ' + esc(first.credit) + '</span>'
+    + '<ol><li>Open <a href="' + esc(first.keyPage) + '" target="_blank" rel="noopener">' + esc(first.label) + '</a> and sign up</li><li>Create an API key there</li><li>Paste it here</li></ol>'
+    + connectForm(first) + '<p class="muted" style="margin:8px 0 0">The key is stored sealed and never shown again.</p></div>'
+    + '<details><summary>Use another provider</summary>' + rest.map(providerHtml).join('') + '</details>';
+}
 function renderProviders() {
   const d = providerData;
   const names = d.order.map((id) => (d.providers.find((v) => v.id === id) || {}).label || id);
-  $('providers').innerHTML = '<h3>Your providers</h3><p class="muted">Ship only starts pods on providers you connected that are free and can give a public link. '
-    + esc(names.length ? 'It tries them in this order: ' + names.join(', ') + '.' : 'None is connected yet, so apps that need a pod cannot deploy.') + '</p>'
+  $('providers').innerHTML = !names.length ? firstProviderHtml(d) : '<h3>Your providers</h3><p class="muted">Ship only starts pods on providers you connected that are free and can give a public link. '
+    + esc('It tries them in this order: ' + names.join(', ') + '.') + '</p>'
     + d.providers.map(providerHtml).join('');
   $('providers').querySelectorAll('[data-off]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
-    const r = await fetch('/api/providers/' + b.dataset.off, { method: 'DELETE' }).catch(() => null);
+    const r = await api('/api/providers/' + b.dataset.off, { method: 'DELETE' }).catch(() => null);
     msg(r && r.ok ? 'Disconnected.' : 'Could not disconnect it.');
     loadProviders();
   });
@@ -216,14 +419,30 @@ function renderProviders() {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(form));
     form.querySelector('button').disabled = true;
-    const r = await fetch('/api/providers/' + form.dataset.on, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    const r = await api('/api/providers/' + form.dataset.on, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
     const data = r ? await r.json().catch(() => ({})) : {};
     form.reset();
     msg(r && r.ok ? 'Connected.' : data.error || 'Could not connect it.');
-    loadProviders();
+    await loadProviders();
+    const go = afterConnect;
+    if (!r || !r.ok || !go || !providerData || !providerData.order.length) return;
+    afterConnect = null;
+    $('providers').hidden = true;
+    go();
   });
 }
+// Opens the screen because a deploy needs it. The button there then says that it also deploys.
+function askProvider(go, why) {
+  afterConnect = go;
+  // On a phone an open panel hides this screen.
+  if (current) { current = null; $('crumb').textContent = 'New project'; renderProjects(); renderGrid(); renderSide(); }
+  $('providers').hidden = false;
+  msg(why || 'One step first: connect a free provider. Your app runs there.');
+  if (providerData) renderProviders(); else loadProviders();
+  $('providers').scrollIntoView({ block: 'nearest' });
+}
 $('provbtn').onclick = () => {
+  afterConnect = null;
   $('providers').hidden = !$('providers').hidden;
   if (!$('providers').hidden) { $('providers').innerHTML = '<p class="muted">Loading...</p>'; loadProviders(); }
 };
@@ -236,7 +455,7 @@ $('reqbtn').onclick = () => {
 // Which provider this project starts on; the change counts from its next deploy.
 async function providerPick(p) {
   if (p.static || p.target !== 'fleet') return;
-  if (!providerData) await fetch('/api/providers').then((r) => (r.ok ? r.json() : null)).then((d) => { providerData = d; }, () => {});
+  if (!providerData) await api('/api/providers').then((r) => (r.ok ? r.json() : null)).then((d) => { providerData = d; }, () => {});
   const el = $('pick');
   if (!el || !providerData || current !== p) return;
   const mine = providerData.providers.filter((v) => v.connected && !v.whyNot);
@@ -244,7 +463,7 @@ async function providerPick(p) {
     + mine.map((v) => '<option value="' + esc(v.id) + '"' + (p.provider === v.id ? ' selected' : '') + '>' + esc(v.label) + '</option>').join('') + '</select></label>';
   $('picksel').onchange = async () => {
     const provider = $('picksel').value || null;
-    const r = await fetch('/api/projects/' + p.id + '/provider', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider }) }).catch(() => null);
+    const r = await api('/api/projects/' + p.id + '/provider', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider }) }).catch(() => null);
     if (r && r.ok) { p.provider = provider; save(); msg('Saved. It counts from the next deploy.'); } else msg('Could not save the provider.');
   };
 }
@@ -271,17 +490,21 @@ let tab = 'logs';
 const watching = new Set();
 
 // A network failure resolves to a plain answer, so the form can recover and say what happened.
-const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) })
+const post = (u, b) => api(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) })
   .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }),
     () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship. Check your connection and try again.' } }));
+// A link from another Flisk page can name the account it was opened with. It is only a suggestion: nothing switches without a press.
+const cameAs = /^#account=([A-Za-z0-9-]{1,39})$/.exec(location.hash)?.[1];
+const signIn = cameAs ? '/auth/start?switch=1&as=' + cameAs : '/auth/start';
+if (cameAs) history.replaceState(null, '', location.pathname + location.search);
 const msg = (t) => { $('msg').textContent = t || ''; };
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si).
 const askSignIn = () => {
   $('go').type = 'button';
   $('go').disabled = false;
   $('go').textContent = 'Sign in with GitHub';
-  $('go').onclick = () => { location.href = '/auth/start'; };
-  msg(pending ? 'Sign in with GitHub to deploy ' + pending + '.' : 'Sign in with GitHub to deploy a repo.');
+  $('go').onclick = () => { keepRepo($('repo').value); location.href = signIn; };
+  msg(pending ? 'Sign in with GitHub to deploy ' + pending + '.' : 'Free. You sign in with GitHub first.');
 };
 
 function renderProjects() {
@@ -297,17 +520,51 @@ function bindOpen(el) {
 
 function nodeHtml(p) {
   const st = p.status || 'queued';
-  const label = { queued: 'Queued', running: 'Building', live: 'Live', failed: 'Failed', stopped: 'Stopped', replaced: 'Replaced' }[st] || st;
+  const label = { queued: 'Queued', running: STEPS[p.step || 0][1], live: 'Live', failed: 'Failed', stopped: 'Stopped', replaced: 'Replaced' }[st] || st;
   const shown = p.sleeping ? 'Sleeping' : label;
   const dom = p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:\\/\\//, '')) + '</a>' : '<span class="muted">' + (st === 'failed' ? 'No link' : 'Link appears when live') + '</span>';
-  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + shown + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + actions(p) + '</div>';
+  return '<div class="node' + (current && current.id === p.id ? ' on' : '') + '" tabindex="0" role="button" data-id="' + esc(p.id) + '"><h3>' + esc(p.repo) + '</h3><div class="dom">' + dom + '</div><div style="margin-top:12px"><span class="pill ' + st + '"><span class="dot"></span>' + shown + '</span></div><div class="facts">' + esc(costLine(p)) + '</div>' + fliskLine(p) + actions(p) + '</div>';
 }
 
 function renderGrid() {
-  const soon = '<div class="node soon"><h3>Database</h3><div class="dom">Coming soon</div></div><div class="node soon"><h3>Add service</h3><div class="dom">Coming soon</div></div>';
   const cards = projects.map((p) => (p.status ? nodeHtml(p) : '')).join('');
-  $('grid').innerHTML = (cards ? cards : '<div class="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live.</div>') + (cards ? soon : '');
+  $('grid').innerHTML = cards || '<div class="empty">Paste a GitHub repo above. It becomes a service here, with a link once it is live. Public repos only.</div>';
   $('grid').querySelectorAll('.node[data-id]').forEach((el) => { bindOpen(el); bindActs(el, projects.find((p) => p.id === el.dataset.id)); });
+}
+
+// A deploy in people's words: what is done, what runs now, and what went wrong where. The server says which step.
+const STEPS = [['Start a machine', 'Starting'], ['Get the code', 'Getting code'], ['Build', 'Building'], ['Go online', 'Going online']];
+let logOpen = false;
+const since = (at) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
+function stepsHtml(p) {
+  if (p.status === 'failed' && p.step === undefined) return '<p class="muted">Reading the log...</p>';
+  const at = p.step || 0;
+  return '<ol class="steps">' + STEPS.map(([name], i) => {
+    const st = i < at ? 'ok' : i > at ? '' : p.status === 'failed' ? 'bad' : 'now';
+    return '<li class="' + st + '"><i aria-hidden="true">' + ({ ok: '✓', bad: '!' }[st] || '') + '</i><span>' + name + ({ ok: '', bad: ': failed here', now: '...' }[st] || '') + '</span></li>';
+  }).join('') + '</ol>';
+}
+function renderRun(p) {
+  const link = p.url ? '<p><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:[/][/]/, '')) + '</a></p>' : '';
+  const open = (label) => (p.url ? '<a class="visit" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + label + '</a><button type="button" class="ghost wide" id="copy">Copy link</button>' : '');
+  let h;
+  if (p.sleeping) h = '<h2>' + esc(p.repo) + ' is asleep</h2><p class="muted">It costs nothing now. The next visit wakes it, which takes a few minutes.</p>' + open('Wake it');
+  else if (p.status === 'live') {
+    const stays = p.static || p.target === 'sevalla' ? 'It stays online.' : stopAfter ? 'It goes to sleep after ' + stopAfter + ' minutes. The next visit wakes it.' : '';
+    h = '<div class="won" aria-hidden="true">✓</div><h2>' + esc(p.repo) + ' is live</h2>' + link + open('Open your site') + '<p class="muted">Anyone with the link can open it. ' + stays + '</p>';
+  } else if (p.status === 'failed') {
+    h = '<h2>The deploy failed</h2>' + stepsHtml(p) + (p.reason ? '<p class="why">' + esc(p.reason) + '</p>' : '') + '<button type="button" class="wide" data-act="deploy">Try again</button>';
+  } else if (p.status === 'stopped' || p.status === 'replaced') {
+    h = '<h2>' + esc(p.repo) + ' is stopped</h2><p class="muted">Its link does not work now.</p><button type="button" class="wide" data-act="deploy">Start it</button>';
+  } else h = '<h2>Putting ' + esc(p.repo) + ' online</h2><p class="muted">' + (p.startedAt ? since(p.startedAt) + ' so far. ' : '') + 'You can close this page; the deploy goes on.</p>' + stepsHtml(p);
+  $('body').innerHTML = '<div class="run">' + h + '<details' + (logOpen ? ' open' : '') + '><summary>Full log</summary><pre>' + esc(p.log || 'No log yet.') + '</pre></details></div>';
+  $('body').querySelector('details').ontoggle = (e) => { logOpen = e.target.open; };
+  bindActs($('body'), p);
+  if ($('copy')) $('copy').onclick = async () => {
+    const ok = await navigator.clipboard.writeText(p.url).then(() => true, () => false);
+    $('copy').textContent = ok ? 'Copied' : 'Could not copy. Select the link instead.';
+    setTimeout(() => { if ($('copy')) $('copy').textContent = 'Copy link'; }, 2500);
+  };
 }
 
 function renderSide() {
@@ -315,7 +572,7 @@ function renderSide() {
   $('side').classList.add('open');
   document.querySelectorAll('.tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (tab === 'logs') {
-    $('body').innerHTML = '<pre>' + esc(current.log || 'No log yet.') + '</pre>';
+    renderRun(current);
   } else if (tab === 'details') {
     renderDetails(current);
   } else if (tab === 'secrets') {
@@ -336,7 +593,7 @@ async function renderShort(p) {
   const box = document.createElement('div');
   $('body').prepend(box);
   const here = () => current === p && tab === 'share' && box.isConnected;
-  const call = (method, body) => fetch('/api/projects/' + p.id + '/short', { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+  const call = (method, body) => api('/api/projects/' + p.id + '/short', { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
     .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
   let d = null;
   const draw = (value, free, note) => {
@@ -384,7 +641,7 @@ async function renderShort(p) {
 let isApprover = false;
 const countRequests = (n) => { $('reqbtn').hidden = !isApprover; $('reqbtn').textContent = n ? 'Requests (' + n + ')' : 'Requests'; };
 async function loadRequests(note) {
-  const res = await fetch('/api/requests').catch(() => null);
+  const res = await api('/api/requests').catch(() => null);
   const r = res && res.ok ? await res.json().catch(() => null) : null;
   if (!r) { $('requests').innerHTML = '<p class="muted">Could not read the requests. Reload the page.</p>'; return; }
   countRequests(r.waiting.length);
@@ -419,7 +676,7 @@ async function renderSecrets(p) {
     + '<input id="secval" type="password" aria-label="Secret value" placeholder="value" autocomplete="off" required><button>Save secret</button></form>'
     + '<button id="redeploy" class="ghost" style="width:100%">Redeploy with these secrets</button><div class="muted" id="secmsg" style="margin-top:8px"></div>';
   const say = (t) => { const el = $('secmsg'); if (el) el.textContent = t || ''; };
-  const put = (body) => fetch('/api/projects/' + p.id + '/secrets', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const put = (body) => api('/api/projects/' + p.id + '/secrets', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
   const show = (list) => {
     const el = $('secnames');
@@ -430,7 +687,7 @@ async function renderSecrets(p) {
       if (r.ok) show(r.data.secrets || []); else say(r.data.error || 'Could not remove it.');
     });
   };
-  const got = await fetch('/api/projects/' + p.id + '/secrets').then((r) => r.json().then((d) => ({ ok: r.ok, data: d })), () => ({ ok: false, data: {} }));
+  const got = await api('/api/projects/' + p.id + '/secrets').then((r) => r.json().then((d) => ({ ok: r.ok, data: d })), () => ({ ok: false, data: {} }));
   if (current !== p || tab !== 'secrets') return;
   if (got.ok) show(got.data.secrets || []); else $('secnames').textContent = got.data.error || 'Could not read the secrets.';
   $('secf').onsubmit = async (e) => {
@@ -446,9 +703,9 @@ async function renderSecrets(p) {
   $('redeploy').onclick = async () => {
     $('redeploy').disabled = true;
     const d = await post('/api/projects/' + p.id + '/deploy');
-    if (!d.ok) { $('redeploy').disabled = false; return say(d.data.error || 'Deploy did not start.'); }
-    p.deployId = d.data.id; p.status = 'queued'; p.log = '';
-    save(); tab = 'logs'; renderGrid(); renderSide(); poll(p);
+    if (!d.ok) { $('redeploy').disabled = false; if (d.data.needs === 'provider') { providerData = null; askProvider(() => act(p, 'deploy'), d.data.error); } return say(d.data.error || 'Deploy did not start.'); }
+    p.deployId = d.data.id; newRun(p);
+    tab = 'logs'; openProject(p.id);
   };
 }
 
@@ -459,95 +716,157 @@ function openProject(id) {
   $('crumb').textContent = p.repo;
   renderProjects(); renderGrid(); renderSide();
   // A project made in another browser has no log here yet, so it is read once.
-  if (p.deployId && (!done(p.status) || !p.log)) poll(p);
+  if (p.deployId && (!done(p.status) || !p.log || p.step === undefined)) poll(p);
 }
 
 // Starts following one deploy; a second call for the same project does not start another loop.
 function poll(p) {
   if (watching.has(p.id)) return;
   watching.add(p.id);
-  check(p);
+  check(p, Date.now());
 }
 
-async function check(p) {
-  const again = () => setTimeout(() => check(p), 2000);
-  const res = await fetch('/api/deployments/' + p.deployId).catch(() => null);
-  if (!res) { msg('Lost the connection. Retrying...'); again(); return; }
+// Quick for the first minute, then slower, and rare in a hidden tab or when Ship does not answer.
+// The check each running deploy waits for, so coming back to the tab can do it at once.
+const nextCheck = new Map();
+async function check(p, since) {
+  const again = (failed) => {
+    const run = () => { clearTimeout(timer); nextCheck.delete(p.id); check(p, since); };
+    const timer = setTimeout(run, document.hidden || failed ? 20000 : Date.now() - since < 60000 ? 3000 : 8000);
+    nextCheck.set(p.id, run);
+  };
+  const res = await api('/api/deployments/' + p.deployId).catch(() => null);
+  if (!res) { msg('Lost the connection. Retrying...'); again(true); return; }
   // A server error is not a missing deploy: keep following it (only 401 and 404 mean access).
-  if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(); return; }
+  if (!res.ok && res.status !== 401 && res.status !== 404) { msg('Ship could not read this deploy. Retrying...'); again(true); return; }
   const r = await res.json().catch(() => ({ error: 'unreadable answer' }));
   // Not signed in (or not this person's deploy): say so, instead of leaving the card at Queued with no message.
   if (r.error) { watching.delete(p.id); return msg(res.status === 401 ? 'Sign in again to see this deploy.' : 'This deploy is not on your account.'); }
-  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.target = r.target || p.target; p.direct = r.url || p.direct;
+  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.step = r.step; p.reason = r.reason; p.static = r.static; p.startedAt = r.startedAt; p.target = r.target || p.target; p.direct = r.url || p.direct;
   save(); renderGrid(); if (current && current.id === p.id) { current = p; if (tab !== 'share' || done(r.status)) renderSide(); }
-  if (!done(r.status)) again();
-  else { watching.delete(p.id); msg(r.status === 'live' ? 'Live.' : r.status === 'failed' ? 'Deploy failed. See the logs.' : ''); refresh(); }
+  if (!done(r.status)) { msg(STEPS[r.step || 0][1] + '...'); again(); }
+  else { watching.delete(p.id); msg(r.status === 'live' ? p.repo + ' is live.' : r.status === 'failed' ? 'The deploy of ' + p.repo + ' failed.' : ''); refresh(); }
 }
 
 // A Deploy to Flisk Ship button links here with ?repo=owner/name. The repo is kept for this tab across the GitHub
 // sign-in and put in the box; the deploy still waits for a click, so a link alone never starts anything.
 const PENDING = 'ship.pendingRepo';
+// owner/repo out of what people paste: the address of the repo, of a page in it, or the one to clone.
+function repoName(value) {
+  const v = String(value || '').trim(), short = v.replace(/^(https?:[/][/])?(www[.])?github[.]com[/]/i, '');
+  return (short === v ? v : short.split(/[?#]/)[0].split('/').slice(0, 2).join('/')).replace(/[/]+$/, '').replace(/[.]git$/, '');
+}
+// A repo typed before signing in is kept the same way.
+function keepRepo(value) {
+  const repo = repoName(value);
+  if (/^[A-Za-z0-9-]{1,39}[/][A-Za-z0-9._-]{1,100}$/.test(repo)) { try { sessionStorage.setItem(PENDING, repo); } catch {} }
+}
 const linked = new URLSearchParams(location.search).get('repo');
-if (linked && /^[A-Za-z0-9-]{1,39}[/][A-Za-z0-9._-]{1,100}$/.test(linked)) { try { sessionStorage.setItem(PENDING, linked); } catch {} }
+if (linked) keepRepo(linked);
 if (linked) history.replaceState(null, '', location.pathname);
 let pending = null;
 try { pending = sessionStorage.getItem(PENDING); } catch {}
 if (pending) $('repo').value = pending;
 
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si). Signed in: it deploys.
-fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((me) => {
+// Only a 401 means signed out: a busy Ship must not look like a lost session.
+api('/api/me').then((r) => { if (r.ok) return r.json(); if (r.status === 401) return null; throw new Error('busy'); }).then((me) => {
   if (me && me.login) {
+    $('acct').hidden = false; $('who').textContent = me.login;
+    if (cameAs && cameAs.toLowerCase() !== me.login.toLowerCase()) notice('You came here as ' + cameAs + '. Ship is signed in as ' + me.login + '.', 'Continue as ' + cameAs, () => { location.href = signIn; });
     isApprover = !!me.approver; countRequests(me.waiting);
     msg(pending ? 'Signed in as ' + me.login + '. Press Deploy to put ' + pending + ' online.' : 'Signed in as ' + me.login + '.');
     if (pending) $('go').focus();
-    fetch('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
+    api('/api/keys').then((r) => (r.ok ? r.json() : {})).then((k) => { hasSevallaKey = !!k.sevalla; showTarget(); }).catch(() => {});
     $('crumb').textContent = 'New project';
-    // Projects, pods and cost from the server, again every half minute. Unfinished deploys are followed from there.
-    refresh(); setInterval(refresh, 30000);
+    loadFlisk();
+    // Projects, pods and cost from the server. Unfinished deploys are followed from there.
+    keepFresh();
   } else {
+    // The last person's projects do not stay on screen, or in this browser, once the session is over.
+    document.body.classList.add('out');
+    forget(); renderProjects(); renderGrid();
     askSignIn();
   }
 }).catch(() => msg('Could not reach Ship. Reload the page to try again.'));
 
-$('f').onsubmit = async (e) => {
-  e.preventDefault();
-  const repo = $('repo').value.trim();
+// Every refresh costs a request here and one at Fleet, out of one daily limit. A hidden tab asks nothing, and a page
+// where nothing runs asks every 5 minutes. Coming back to the tab asks at once if the last answer is a minute old.
+let asked = 0, keeping = false;
+async function keepFresh() {
+  keeping = true;
+  const busy = projects.some((p) => p.runningPods || !done(p.status));
+  if (!document.hidden && Date.now() - asked >= (busy || !asked ? 60000 : 300000)) { asked = Date.now(); await refresh(); }
+  setTimeout(keepFresh, 15000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) [...nextCheck.values()].forEach((run) => run());
+  // Also the first look at a tab that was opened in the background: nothing was asked yet.
+  if (!document.hidden && keeping && Date.now() - asked >= 60000) { asked = Date.now(); refresh(); }
+});
+
+function forget() {
+  projects = []; current = null;
+  try { localStorage.removeItem(KEY); } catch {}
+}
+$('outbtn').onclick = () => {
+  forget();
+  try { sessionStorage.removeItem(PENDING); } catch {}
+  const form = document.createElement('form');
+  form.method = 'post'; form.action = '/auth/logout';
+  document.body.append(form); form.submit();
+};
+
+$('f').onsubmit = (e) => { e.preventDefault(); deployRepo(); };
+async function deployRepo() {
+  const repo = repoName($('repo').value);
   if (!repo) return msg('Enter a GitHub repository, like owner/repo.');
   const target = $('target').value;
   $('go').disabled = true;
   if (target === 'sevalla' && !$('svkey').hidden) {
     // Saved once per account, sealed on the server; the field is cleared and the key is never shown again.
     msg('Saving your Sevalla key...');
-    const k = await fetch('/api/keys/sevalla', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: $('svkey').value.trim() }) })
+    const k = await api('/api/keys/sevalla', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: $('svkey').value.trim() }) })
       .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }), () => ({ ok: false, status: 0, data: { error: 'Could not reach Ship.' } }));
     $('svkey').value = '';
     if (!k.ok) { $('go').disabled = false; if (k.status === 401) return askSignIn(); return msg(k.data.error || 'Could not save the Sevalla key.'); }
     hasSevallaKey = true; showTarget();
   }
+  if (target === 'fleet' && !(providerData && providerData.order.length)) {
+    msg('Checking your providers...');
+    const res = await api('/api/providers').catch(() => null);
+    if (res && res.status === 401) return askSignIn();
+    if (!res || !res.ok) { $('go').disabled = false; return msg('Could not read your providers. Try again.'); }
+    providerData = await res.json();
+    if (!providerData.order.length) { $('go').disabled = false; return askProvider(deployRepo); }
+  }
   msg('Creating project...');
-  const created = await post('/api/projects', { repo, target });
+  // A project picked from the person's Flisk projects points to it. Only when the box still says the same repository.
+  const flisk_project_id = pickedFlisk && flisk.projects.some((f) => f.id === pickedFlisk && sameRepo(f.repo, repo)) ? pickedFlisk : undefined;
+  const created = await post('/api/projects', { repo, target, flisk_project_id });
   if (!created.ok) {
     $('go').disabled = false;
     // The session ended while the page was open (or Enter was pressed while signed out): offer sign-in, not a bare error.
     if (created.status === 401) return askSignIn();
     return msg(created.data.error || 'Could not create the project.');
   }
-  const p = { id: created.data.id, repo: created.data.owner + '/' + created.data.repo, target: created.data.target, status: 'queued', log: '' };
+  const p = { id: created.data.id, repo: created.data.owner + '/' + created.data.repo, target: created.data.target, status: 'queued', log: '', step: 0, startedAt: new Date().toISOString() };
   msg('Starting deploy...');
   const d = await post('/api/projects/' + p.id + '/deploy');
   $('go').disabled = false;
   if (!d.ok) {
     // A refused deploy never started, so it gets no card. Only real deploys show on the canvas.
     if (d.status === 401) return askSignIn();
+    if (d.data.needs === 'provider') { providerData = null; return askProvider(deployRepo, d.data.error); }
     return msg(d.data.error || 'Deploy did not start.');
   }
   p.deployId = d.data.id;
   try { sessionStorage.removeItem(PENDING); } catch {}
   // An already known repo keeps its one card.
   projects = [p, ...projects.filter((x) => x.id !== p.id)]; save(); $('repo').value = '';
+  tab = 'logs';
   openProject(p.id);
-  poll(p);
-};
+}
 
 // Sevalla: the note is always shown with it; the key field only until a key is saved for this account.
 let hasSevallaKey = false;

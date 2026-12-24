@@ -1,13 +1,15 @@
 import { parseRepo } from './validate.js';
+import { ICON_SVG } from './icon.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
-import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, releaseProject, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
+import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { PAGE } from './page.js';
+import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
-import { verifyLoginToken } from './login-token.js';
-import { COOKIE, STATE_COOKIE, clearCookie, readSession, sessionCookie } from './session.js';
-import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, saveSecrets, saveUserKey, secretNames } from './secrets.js';
+import { OWNS, claimRows, owns } from './people.js';
+import { auth, readAccount, readSession, siteOf } from './session.js';
+import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, keyHeldByAnother, saveSecrets, saveUserKey, secretNames } from './secrets.js';
 import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
 
@@ -15,9 +17,15 @@ import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
 import { projectList } from './overview.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
+import { deployError, deployStep } from './deploy-steps.js';
 import { startJob, wakeOnVisit } from './wake.js';
 import { startWatch } from './watch.js';
 import { fleetClient } from './fleet.js';
+import { deleteProjectRows, personRoute } from './person.js';
+import { practiceRoute } from './practice.js';
+import { checkKey, serviceCall } from './service-callers.js';
+import { traced } from './trace.js';
+import { isProjectId, platformClient } from './platform.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -26,7 +34,7 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
-const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://flisk.si https://flisk.sh; style-src 'self' 'unsafe-inline' https://flisk.si; font-src https://raw.githubusercontent.com; img-src 'self' data: https://flisk.si; connect-src 'self' https://analytics.flisk.si; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -39,7 +47,6 @@ const page = (html, status = 200) => new Response(html, {
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const ID = /^[0-9a-f]{16}$/;
 const tail = (log, n = 30) => String(log || '').split('\n').filter(Boolean).slice(-n).join('\n');
-const LOGIN_ORIGIN = 'https://login.flisk.si';
 
 export async function handle(request, env, opts = {}) {
   const url = new URL(request.url);
@@ -64,41 +71,64 @@ export async function handle(request, env, opts = {}) {
   // Deployed apps read public GitHub through ship, with a key per project; the real token stays in this Worker.
   if (path.startsWith('/gh/')) return githubProxy(env, request, url, opts.fetchImpl);
 
+  // Another Flisk service calling for a person (ADR 0030). A token opens only the routes in service-callers.js; it is refused on
+  // every other one, also when a cookie comes with it.
+  if (method === 'GET' && path === '/fs1/check') return new Response(null, { status: (await checkKey(env, request)) ? 204 : 401 });
+  // account.flisk.si, for a person who downloads or deletes their data (ADR 0033). It has a caller list of its own.
+  const personAnswer = await personRoute(env, request, opts);
+  if (personAnswer) return personAnswer;
+  const service = await serviceCall(env, request, path);
+  if (service?.refused) {
+    console.log(JSON.stringify({ service_refused: service.refused, path }));
+    return json({ error: 'this service token is not accepted here' }, 401);
+  }
+  // A practice token reaches the practice routes and nothing else: no Fleet, no Sevalla, no GitHub, no public address (ADR 0151).
+  if (service?.practice) return practiceRoute(env, path, method, request, service);
+  // A tab opened before the person switched accounts must not show or change the new account's things (flisk-sh/connectors
+  // ADR 0133). So the page says which account it was opened with, and has to when it changes something.
+  if (!service && path.startsWith('/api/')) {
+    const opened = request.headers.get('x-flisk-account');
+    const mine = opened || method !== 'GET' ? await readAccount(env, request) : null;
+    if (mine && opened !== String(mine.id)) {
+      return json({ error: opened ? `You switched to ${mine.login} in another tab. Reload this page to go on.` : 'This page is out of date. Reload it to go on.', needs: 'reload' }, 409);
+    }
+  }
+  // The GitHub id of the signed-in person. A service call may come without it (ADR 0032): the id is then null, and rows are
+  // matched by login.
+  const account = service ? { login: service.login, id: service.id } : await readAccount(env, request);
+  const myId = account?.id ?? null;
+  const person = async () => account?.login ?? null;
+
   if (method === 'GET' && path === '/') {
     await startWatch(env);
-    return page(PAGE);
+    const mine = await readAccount(env, request);
+    return page(mine ? PAGE.replace('<body class="out">', `<body data-account="${mine.id}">`) : PAGE);
   }
+
+  if (method === 'GET' && path === '/og.png') return new Response(Uint8Array.from(atob(OG_PNG), (c) => c.charCodeAt(0)), {
+    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', ...SECURITY_HEADERS },
+  });
 
   // The README button: <a href="https://ship.flisk.si/?repo=owner/name"><img src="https://ship.flisk.si/button.svg"></a>
   if (method === 'GET' && path === '/button.svg') return new Response(BUTTON_SVG, {
     headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=86400', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", ...SECURITY_HEADERS },
   });
 
-  // Sign-in: identity comes from login.flisk.si (the same GitHub app as chat). A state value ties the return to this browser.
+  // Sign-in: identity comes from login.flisk.si (the same GitHub app as chat), through the shared file flisk-session.js.
+  // ?switch=1 opens GitHub's own picker, and ?as=<name> suggests the account in it (flisk-sh/connectors ADR 0133).
   if (method === 'GET' && path === '/auth/start') {
-    if (!env.SESSION_SECRET || !env.LOGIN_PUBLIC_KEY) return page('<p>Sign-in is not set up on this copy of Ship yet.</p>', 503);
-    const state = newId() + newId();
-    const back = new URL('/auth/done', origin);
-    back.searchParams.set('s', state);
-    const headers = new Headers({ location: `${env.LOGIN_ORIGIN || LOGIN_ORIGIN}/start?return=${encodeURIComponent(back.href)}` });
-    headers.append('set-cookie', `${STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
-    return new Response(null, { status: 302, headers });
+    if (!auth.ready(env)) return page('<p>Sign-in is not set up on this copy of Ship yet.</p>', 503);
+    return auth.start(request, siteOf(env, request), { next: '/' });
   }
   if (method === 'GET' && path === '/auth/done') {
-    const cookie = /(?:^|;\s*)__Host-ship_state=([^;]+)/.exec(request.headers.get('cookie') || '')?.[1] || '';
-    const st = url.searchParams.get('s') || '';
-    const who = env.LOGIN_PUBLIC_KEY && st && st === cookie
-      ? await verifyLoginToken(url.searchParams.get('flisk_token'), env.LOGIN_PUBLIC_KEY, origin)
-      : null;
+    const { user: who } = auth.ready(env) ? await auth.done(request, siteOf(env, request)) : { user: null };
     if (!who) return page('<p>The sign-in link expired. <a href="/auth/start">Start again</a>.</p>', 400);
-    const headers = new Headers({ location: '/' });
-    headers.append('set-cookie', await sessionCookie(env, who.login));
-    headers.append('set-cookie', clearCookie(STATE_COOKIE));
-    return new Response(null, { status: 303, headers });
+    await claimRows(env, who, opts);
+    return auth.finish(siteOf(env, request), who, '/');
   }
   if (method === 'POST' && path === '/auth/logout') {
     const headers = new Headers({ location: '/' });
-    headers.append('set-cookie', clearCookie(COOKIE));
+    headers.append('set-cookie', auth.signOut(siteOf(env, request)));
     return new Response(null, { status: 303, headers });
   }
   if (method === 'GET' && path === '/api/me') {
@@ -132,6 +162,38 @@ export async function handle(request, env, opts = {}) {
     return json({ ok: true });
   }
 
+  // The person's own Flisk projects, from flisk.si's platform (ADR 0034). Only the ones with a repository. `available` is false whenever the
+  // platform could not be asked, and then the page shows its ordinary field. "Save to my projects" is the only way ship adds one there.
+  if (path === '/api/flisk-projects' && (method === 'GET' || method === 'POST')) {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    const platform = platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch });
+    if (method === 'GET') {
+      const list = await platform.list();
+      return json({ available: list !== null, projects: (list ?? []).filter((p) => p.repo) });
+    }
+    const repo = parseRepo((await request.json().catch(() => ({})))?.repo);
+    if (!repo) return json({ error: 'Enter a GitHub repository, like owner/repo.' }, 400);
+    const saved = await platform.add(`${repo.owner}/${repo.repo}`);
+    return saved.error ? json({ error: saved.error }, 502) : json(saved, saved.added ? 201 : 200);
+  }
+
+  // Link a project to the Flisk project it is, or unlink it: {"id": "<Flisk project id>"} or {"id": null}. It is a pointer and never a
+  // right: who may touch the project is still decided here (flisk-sh/connectors ADR 0141).
+  m = /^\/api\/projects\/([^/]+)\/flisk-project$/.exec(path);
+  if (m && method === 'PUT') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const id = (await request.json().catch(() => ({})))?.id ?? null;
+    if (id !== null && !isProjectId(id)) return json({ error: 'not a Flisk project' }, 400);
+    if (id !== null && !(await platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch }).list())?.some((p) => p.id === id)) {
+      return json({ error: 'Flisk Platform does not show that project now. Try again later.' }, 409);
+    }
+    const res = await env.DB.prepare('UPDATE projects SET project_id = ? WHERE id = ? AND user_login = ? AND ' + OWNS).bind(id, m[1], login, myId, myId).run();
+    return res?.meta?.changes ? json({ id }) : json({ error: 'not found' }, 404);
+  }
+
   // Which provider one project runs on; null is Automatic.
   m = /^\/api\/projects\/([^/]+)\/provider$/.exec(path);
   if (m && method === 'PUT') {
@@ -140,23 +202,23 @@ export async function handle(request, env, opts = {}) {
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     const provider = (await request.json().catch(() => ({})))?.provider || null;
     if (provider && whyNot(String(provider))) return json({ error: `ship cannot use it: it ${whyNot(String(provider))}` }, 400);
-    const res = await env.DB.prepare('UPDATE projects SET provider = ? WHERE id = ? AND user_login = ?').bind(provider, m[1], login).run();
+    const res = await env.DB.prepare('UPDATE projects SET provider = ? WHERE id = ? AND user_login = ? AND ' + OWNS).bind(provider, m[1], login, myId, myId).run();
     return res?.meta?.changes ? json({ provider }) : json({ error: 'not found' }, 404);
   }
 
   if (method === 'GET' && path === '/api/projects') {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
-    return json(await projectList(env, login, { fetchImpl: opts.fetchImpl }));
+    return json(await projectList(env, login, { id: myId, fetchImpl: opts.fetchImpl }));
   }
 
   // Stop what a project runs on and keep the project. Refused while a deploy is still running.
   m = /^\/api\/projects\/([^/]+)\/stop$/.exec(path);
   if (method === 'POST' && m) {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, target FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, target, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
     if (busy) return json({ error: 'a deploy is still running; stop it after it finishes' }, 409);
@@ -174,20 +236,26 @@ export async function handle(request, env, opts = {}) {
     if (!parsed) {
       return json({ error: 'Repository must look like owner/repo or https://github.com/owner/repo.' }, 400);
     }
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'Sign in first.' }, 401);
     const target = body?.target ?? 'fleet';
     if (!TARGET_NAMES.includes(target)) return json({ error: `target must be one of: ${TARGET_NAMES.join(', ')}` }, 400);
-    const cannot = await TARGETS[target].canUse(env, login);
+    const cannot = await TARGETS[target].canUse(env, login, myId);
     if (cannot) return json({ error: cannot }, 400);
     // The same repo on the same target is one project: a second one would keep a second pod running.
-    const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
-      .bind(login, parsed.owner, parsed.repo, target).first();
-    if (had) return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
+    const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? AND ' + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
+      .bind(login, parsed.owner, parsed.repo, target, myId, myId).first();
+    // A project picked from the person's Flisk projects points to it, if the list the page asked for when it opened has that project.
+    // A save never asks the platform and never waits for it: no list, no pointer.
+    const picked = isProjectId(body?.flisk_project_id) && platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch }).known()?.some((p) => p.id === body.flisk_project_id) ? body.flisk_project_id : null;
+    if (had) {
+      if (picked) await env.DB.prepare('UPDATE projects SET project_id = ? WHERE id = ? AND project_id IS NULL').bind(picked, had.id).run();
+      return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
+    }
     const id = newId();
     const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, () => newId().slice(0, 6));
-    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, slug, created_at, target) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, parsed.owner, parsed.repo, login, slug, new Date().toISOString(), target).run();
+    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at, target, project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, parsed.owner, parsed.repo, login, myId, slug, new Date().toISOString(), target, picked).run();
     return json({ id, ...parsed, target }, 201);
   }
 
@@ -195,7 +263,7 @@ export async function handle(request, env, opts = {}) {
   if (method === 'GET' && path === '/api/keys') {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
-    return json(Object.fromEntries(await Promise.all(PROVIDERS.map(async (p) => [p, await hasUserKey(env.DB, login, p)]))));
+    return json(Object.fromEntries(await Promise.all(PROVIDERS.map(async (p) => [p, await hasUserKey(env.DB, login, p, myId)]))));
   }
   m = /^\/api\/keys\/([a-z]+)$/.exec(path);
   if (m && (method === 'PUT' || method === 'DELETE')) {
@@ -204,18 +272,21 @@ export async function handle(request, env, opts = {}) {
     if (!PROVIDERS.includes(m[1])) return json({ error: 'not found' }, 404);
     if (method === 'DELETE') {
       // Kept while a project still has an app there: ship needs the key to delete that app.
-      const inUse = await env.DB.prepare('SELECT 1 AS used FROM projects WHERE user_login = ? AND sevalla_app_id IS NOT NULL LIMIT 1').bind(login).first();
+      const inUse = await env.DB.prepare('SELECT 1 AS used FROM projects WHERE user_login = ? AND ' + OWNS + ' AND sevalla_app_id IS NOT NULL LIMIT 1').bind(login, myId, myId).first();
       if (inUse) return json({ error: 'delete your Sevalla projects first; ship needs the key to delete their apps' }, 409);
-      await env.DB.prepare('DELETE FROM user_keys WHERE user_login = ? AND provider = ?').bind(login, m[1]).run();
+      await env.DB.prepare('DELETE FROM user_keys WHERE user_login = ? AND provider = ? AND ' + OWNS).bind(login, m[1], myId, myId).run();
       return new Response(null, { status: 204 });
     }
     if (!env.SECRETS_KEY) return json({ error: 'secrets are not set up on this copy of Ship yet' }, 503);
+    if (await keyHeldByAnother(env.DB, login, m[1], myId)) {
+      return json({ error: 'Ship keeps a key saved by an earlier holder of your GitHub name and will not replace it. Ask Flisk to remove it.' }, 409);
+    }
     const body = await request.json().catch(() => null);
     const bad = checkUserKey(body?.key);
     if (bad) return json({ error: bad }, 400);
     // A new key must reach every Sevalla app ship already made with the old one, or ship could no longer delete them
     // (they bill). A new key for the same account (rotation) passes; a key for another account is refused.
-    const { results: apps = [] } = await env.DB.prepare('SELECT sevalla_app_id AS app FROM projects WHERE user_login = ? AND sevalla_app_id IS NOT NULL').bind(login).all();
+    const { results: apps = [] } = await env.DB.prepare('SELECT sevalla_app_id AS app FROM projects WHERE user_login = ? AND ' + OWNS + ' AND sevalla_app_id IS NOT NULL').bind(login, myId, myId).all();
     const sv = sevallaClient(body.key, opts.fetchImpl);
     for (const { app } of apps) {
       const err = await sv('GET', appPath(app)).then(() => null, (e) => e);
@@ -223,7 +294,7 @@ export async function handle(request, env, opts = {}) {
       if ([401, 403, 404].includes(err.status)) return json({ error: 'this key cannot reach your existing Sevalla apps; use a key for the same Sevalla account, or delete those projects first' }, 409);
       return json({ error: 'could not check the key with Sevalla; it was not saved, try again' }, 502);
     }
-    if (!(await saveUserKey(env, login, m[1], body.key, { verifiedApps: apps.map((a) => a.app) }))) {
+    if (!(await saveUserKey(env, login, m[1], body.key, { id: myId, verifiedApps: apps.map((a) => a.app) }))) {
       return json({ error: 'a Sevalla deploy is running or a new app was just made; try again when it finishes' }, 409);
     }
     return json({ [m[1]]: true });
@@ -231,17 +302,20 @@ export async function handle(request, env, opts = {}) {
 
   m = /^\/api\/projects\/([^/]+)\/deploy$/.exec(path);
   if (method === 'POST' && m) {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     // Only the person who created the project may deploy it.
-    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
+    project.user_id ??= myId;
     const deploymentId = newId();
     const now = new Date().toISOString();
     const target = targetOf(project);
-    const cannot = await target.canUse(env, login);
+    const cannot = await target.canUse(env, login, myId);
     if (cannot) return json({ error: cannot }, 400);
+    const blocked = await target.ready(env, project, login, opts);
+    if (blocked) return json({ error: blocked.error, needs: blocked.needs }, blocked.status);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     await startJob(env, { project, deploymentId, login }, opts);
     await startWatch(env);
@@ -255,18 +329,14 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, target, sevalla_app_id FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, target, sevalla_app_id, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
     if (busy) return json({ error: 'a deploy is still running; delete it after it finishes' }, 409);
     // What the project runs on goes first (pods, or the app on the owner's Sevalla account); if that fails, it is kept.
     const left = await targetOf(project).remove(env, project, login, opts);
     if (left) return json({ error: left.error }, left.status);
-    await env.DB.prepare('DELETE FROM site_files WHERE deployment_id IN (SELECT id FROM deployments WHERE project_id = ?)').bind(project.id).run();
-    await env.DB.prepare('DELETE FROM deployments WHERE project_id = ?').bind(project.id).run();
-    await env.DB.prepare('DELETE FROM project_secrets WHERE project_id = ?').bind(project.id).run();
-    await releaseProject(env.DB, project.id);
-    await env.DB.prepare('DELETE FROM projects WHERE id = ?').bind(project.id).run();
+    await deleteProjectRows(env.DB, project.id);
     return new Response(null, { status: 204 });
   }
 
@@ -276,7 +346,7 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     if (method === 'PUT') {
       if (!env.SECRETS_KEY) return json({ error: 'secrets are not set up on this copy of Ship yet' }, 503);
@@ -295,7 +365,7 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, owner, repo FROM projects WHERE id = ? AND user_login = ?').bind(m[1], login).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     if (method === 'DELETE') await cancelRequest(env.DB, project.id);
     if (method === 'PUT') {
@@ -303,7 +373,7 @@ export async function handle(request, env, opts = {}) {
       if (body?.name === undefined) return json({ error: 'name must be a text, or null to remove it' }, 400);
       if (body.name === null) await removeName(env.DB, project.id);
       else {
-        const asked = await askName(env, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name, opts);
+        const asked = await askName(env, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name, { ...opts, id: myId });
         if (asked.error) return json({ error: asked.error, suggestions: asked.suggestions }, asked.status);
       }
     }
@@ -322,27 +392,26 @@ export async function handle(request, env, opts = {}) {
 
   m = /^\/api\/deployments\/([^/]+)$/.exec(path);
   if (method === 'GET' && m) {
-    const login = await readSession(env, request);
+    const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
-      JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ?`).bind(m[1], login).first();
+    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
+      JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ? AND ${owns('p.')}`).bind(m[1], login, myId, myId).first();
     if (!d) return json({ error: 'not found' }, 404);
-    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log) });
+    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, startedAt: d.created_at });
   }
 
   if (method === 'GET' && path === '/favicon.ico') {
-    return new Response(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#6d5ce8"><path d="M16 3v16H5L16 3zm2 4 8 12h-8V7zM3 21h26l-4 7H7l-4-7z"/></svg>',
-      { headers: { 'content-type': 'image/svg+xml' } },
-    );
+    return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml' } });
   }
   if (!path.startsWith('/api/')) {
     return page(`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Page not found</title>
+<title>Page not found</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>
+<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
+<style>body{font:400 16px/1.5 'Flisk Sans',system-ui,-apple-system,"Segoe UI",sans-serif}h1{font-weight:450;letter-spacing:-.016em}</style>
 <h1>Page not found</h1>
 <p><a href="/">Back to Ship</a></p>
 </html>`, 404);
@@ -351,6 +420,9 @@ export async function handle(request, env, opts = {}) {
   return json({ error: 'not found' }, 404);
 }
 
+// Problems of Ship itself go to traces.flisk.si (flisk-sh/connectors ADR 0149). This Worker also answers for the apps people deployed, on
+// their own hosts: an error there is theirs, and so are its paths, so nothing about them is sent.
+const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/flisk-projects', '/api/projects', '/api/keys', '/auth/start', '/auth/done', '/auth/logout'] });
 export default {
-  fetch: (request, env) => handle(request, env),
+  fetch: (request, env, ctx) => (new URL(request.url).hostname === 'ship.flisk.si' ? own(request, env, ctx) : handle(request, env)),
 };

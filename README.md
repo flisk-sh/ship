@@ -12,7 +12,7 @@ Each card shows the pod's provider, price and cost so far, with Stop, Start and 
 
 Every merge to `main` deploys, database migrations included, and a daily run picks up Fleet's provider changes. Nothing is run by hand (ADR 0011).
 
-Sign-in is GitHub through login.flisk.si. A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
+Sign-in is GitHub through login.flisk.si, with the shared `src/flisk-session.js` (cookies `__Host-flisk_ship` and `__Host-flisk_ship_state`, 7 days). A deploy runs for the signed-in person. Not built yet: a cleanup cron, a Vite host rewrite.
 
 ## Addresses
 
@@ -40,7 +40,7 @@ Put this in a repo's README (change `owner/name`). It opens ship with the repo f
 
     bunx wrangler@4 d1 create flisk-ship        # put the id in wrangler.toml
     bunx wrangler@4 d1 execute flisk-ship --remote --file schema.sql
-    bunx wrangler@4 secret put FLEET_SERVICE_SECRET   # same value as fleet's service secret
+    # FS1_KEY_<time> signs ship's calls to fleet: flisk-sh/secrets makes and replaces it, never set it by hand
     bunx wrangler@4 secret put SESSION_SECRET         # 32+ random characters, signs the session cookie
     bunx wrangler@4 secret put SECRETS_KEY            # 32+ random characters; changing it makes saved app secrets unreadable
     bunx wrangler@4 deploy
@@ -55,7 +55,7 @@ An app that needs an API key or an auth secret gets it from the project's secret
 - `GET /api/projects/<id>/secrets` lists the names. Values are never sent back.
 - On the page: open a project, then the Secrets tab. Save a name and value there, then Redeploy.
 
-Values are sealed with AES-GCM under the `SECRETS_KEY` Worker secret before they are stored in D1. At deploy the job opens them, writes `$HOME/.ship.env` on the pod (mode 600), and the startup command loads that file before `flisk up`, so the values are in the app's environment after every wake-up too. The deployment log shows names only.
+Values are sealed with AES-GCM under the `SECRETS_KEY` Worker secret before they are stored in D1. At deploy the job opens them, writes `$HOME/.ship.env` on the pod (mode 600) with Fleet's file call, so no value is ever part of a command (Fleet logs commands), and the startup command loads that file before `flisk up`, so the values are in the app's environment after every wake-up too. The deployment log shows names only.
 
 Setup, once: `bunx wrangler@4 secret put SECRETS_KEY` (32+ random characters) and `bunx wrangler@4 d1 execute flisk-ship --remote --file migrations/0004_project_secrets.sql`.
 
@@ -80,5 +80,6 @@ How it works:
 - `POST /api/projects` with `{"repo": "owner/name", "target": "sevalla"}` (needs a saved key).
 - The first deploy creates the app, sets the project's secrets as Sevalla secret runtime env vars, starts a deployment, waits for the build (up to about 13 minutes) and shows the `*.sevalla.app` address; `<slug>.app.flisk.si` forwards to it too. A failed first deploy deletes the new app. Later deploys reuse the app, update or add the secrets, remove the ones you deleted in ship (env vars you set on Sevalla yourself are left alone), and deploy again. Only one deploy per Sevalla project runs at a time; a second one gets 409.
 - Deleting the project deletes the Sevalla app first; if that fails, or the key is gone, the project is kept so it can be retried.
+- `GET` and `DELETE /person-data` let account.flisk.si download or delete everything ship keeps about a person (ADR 0033). Only `account` can call them, with a signed token.
 
 Setup, once: `bunx wrangler@4 d1 execute flisk-ship --remote --file migrations/0005_sevalla_target.sql` (`SECRETS_KEY` must be set).

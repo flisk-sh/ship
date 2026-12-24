@@ -1,21 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handle } from '../src/index.js';
-import { deploy, startupCommand, writeEnvCommand } from '../src/deploy.js';
+import { deploy, ENV_PATH, prepareEnvCommand, startupCommand } from '../src/deploy.js';
 import { checkSecrets, envFile, loadSecrets, open, seal } from '../src/secrets.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
 
 const SECRET = 'test-session-secret-0123456789abcdef';
 const KEY = 'test-secrets-key-0123456789abcdef0123';
 const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: SECRET, LOGIN_PUBLIC_KEY: 'AAAA', SECRETS_KEY: KEY });
-const cookieFor = async (login) => (await sessionCookie({ SESSION_SECRET: SECRET }, login)).split(';')[0];
+const cookieFor = async (login) => (await sessionCookie({ SESSION_SECRET: SECRET }, { login, id: 7 })).split(';')[0];
 const req = (path, body, opts = {}) => new Request(`https://ship.test${path}`, {
   method: opts.method || (body ? 'POST' : 'GET'),
-  headers: { ...(opts.cookie ? { cookie: opts.cookie } : {}), 'content-type': 'application/json' },
+  headers: { ...(opts.cookie ? { cookie: opts.cookie, 'x-flisk-account': '7' } : {}), 'content-type': 'application/json' },
   body: body ? JSON.stringify(body) : undefined,
 });
 async function project(env, login = 'octo') {
@@ -90,11 +90,13 @@ describe('deploy with secrets', () => {
     const fleet = fakeFleet();
     await deploy({ owner: 'octo', repo: 'shop' }, { db, fleet, deploymentId: 'd1', secrets: { API_KEY: 'hunter2' }, sleep: async () => {}, maxPolls: 2 });
     const cmds = fleet.calls.filter((c) => c[0] === 'run').map((c) => c[2]);
-    const w = cmds.indexOf(writeEnvCommand({ API_KEY: 'hunter2' }));
+    const w = cmds.indexOf(prepareEnvCommand());
+    expect(fleet.calls.find((c) => c[0] === 'write').slice(2)).toEqual([ENV_PATH, envFile({ API_KEY: 'hunter2' })]);
     const up = cmds.indexOf(startupCommand());
     expect(w).toBeGreaterThan(0);
     expect(up).toBeGreaterThan(w);
     expect(cmds.join('\n')).not.toContain('hunter2');
+    expect(cmds.join('\n')).not.toContain(btoa('hunter2').slice(0, 8));
     const log = db.raw.query("SELECT log FROM deployments WHERE id = 'd1'").get().log;
     expect(log).toContain('write app secrets: API_KEY');
     expect(log).not.toContain('hunter2');
@@ -105,9 +107,10 @@ describe('deploy with secrets', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ship-env-'));
     const target = join(dir, 'env');
     try {
-      const cmd = writeEnvCommand({ API_KEY: "a'b", NAME: 'café' }).replace('$HOME/.ship.env', target);
-      const wrote = Bun.spawnSync(['sh', '-c', cmd]);
-      expect(wrote.exitCode).toBe(0);
+      const made = Bun.spawnSync(['sh', '-c', prepareEnvCommand().replaceAll('$HOME/.ship.env', target)]);
+      expect(made.exitCode).toBe(0);
+      writeFileSync(target, envFile({ API_KEY: "a'b", NAME: 'café' })); // what the file call does
+      expect(statSync(target).mode & 0o777).toBe(0o600);
       const f = readFileSync(target, 'utf8');
       const out = Bun.spawnSync(['sh', '-c', `${f}printf %s "$API_KEY|$NAME"`]).stdout.toString();
       expect(out).toBe("a'b|café");

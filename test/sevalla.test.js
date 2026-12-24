@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { API, deploySevalla } from '../src/sevalla.js';
 import { handle } from '../src/index.js';
 import { loadUserKey, saveUserKey } from '../src/secrets.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 
 const KEY = 'svl_example_key_123';
@@ -237,10 +237,10 @@ describe('deploySevalla', () => {
 });
 
 // Routes: keys, the target on a project, ownership, delete.
-const cookieFor = async (login) => (await sessionCookie({ SESSION_SECRET: SECRET }, login)).split(';')[0];
+const cookieFor = async (login) => (await sessionCookie({ SESSION_SECRET: SECRET }, { login, id: 7 })).split(';')[0];
 const req = (path, body, opts = {}) => new Request(`https://ship.test${path}`, {
   method: opts.method || (body ? 'POST' : 'GET'),
-  headers: { ...(opts.cookie ? { cookie: opts.cookie } : {}), 'content-type': 'application/json' },
+  headers: { ...(opts.cookie ? { cookie: opts.cookie, 'x-flisk-account': '7' } : {}), 'content-type': 'application/json' },
   body: body ? JSON.stringify(body) : undefined,
 });
 const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: SECRET, LOGIN_PUBLIC_KEY: 'AAAA', SECRETS_KEY });

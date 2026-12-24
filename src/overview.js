@@ -1,5 +1,6 @@
 // What the signed-in person has, and what it costs: every project with its latest deploy and the pod behind it.
 // Pod facts (provider, size, list price, start and stop times) come from Fleet, which records them per login.
+import { owns } from './people.js';
 import { fleetClient } from './fleet.js';
 import { domainOf } from './domain.js';
 import { shortDomainOf } from './short-name.js';
@@ -16,15 +17,17 @@ export const stopAfterMinutes = (env) => {
 // works (Upstash) charge less, and a free tier charges nothing.
 export function maxCost(pod, now) {
   if (typeof pod.pricePerHour !== 'number') return null;
-  const end = pod.stopped ? Date.parse(pod.stopped) : now;
+  // `gone`: the provider ended it by itself, and this is when Fleet noticed (ADR 0031).
+  const ended = pod.stopped || pod.gone;
+  const end = ended ? Date.parse(ended) : now;
   const hours = Math.max(0, end - Date.parse(pod.started)) / 3600000;
   return Number.isFinite(hours) ? hours * pod.pricePerHour : null;
 }
 
-export async function projectList(env, login, { fetchImpl, now = Date.now() } = {}) {
-  const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider FROM projects p WHERE p.user_login = ? ORDER BY p.created_at DESC`).bind(login).all();
+export async function projectList(env, login, { id = null, fetchImpl, now = Date.now() } = {}) {
+  const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider, p.project_id FROM projects p WHERE p.user_login = ? AND ${owns('p.')} ORDER BY p.created_at DESC`).bind(login, id, id).all();
   const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.pushed, d.created_at FROM deployments d
-    JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? ORDER BY d.created_at DESC, d.rowid DESC`).bind(login).all();
+    JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? AND ${owns('p.')} ORDER BY d.created_at DESC, d.rowid DESC`).bind(login, id, id).all();
   // Fleet being away must not hide the projects; their pods then show as unknown.
   const listed = await fleetClient(env, login, fetchImpl).list().catch(() => ({ error: 'unreachable' }));
   const pods = new Map((listed.error ? [] : listed.data?.pods || []).map((p) => [p.id, p]));
@@ -54,6 +57,8 @@ export async function projectList(env, login, { fetchImpl, now = Date.now() } = 
         repo: `${p.owner}/${p.repo}`,
         target: p.target,
         provider: p.provider || null,
+        // The Flisk project it is linked to, or null (flisk-sh/connectors ADR 0151).
+        fliskProjectId: p.project_id || null,
         deployId: last?.id || null,
         status,
         static: isStatic,

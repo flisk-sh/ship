@@ -1,20 +1,25 @@
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
+import { ICON_SVG } from '../src/icon.js';
 import { parseRepo } from '../src/validate.js';
 import { deploy } from '../src/deploy.js';
-import { readSession, sessionCookie } from '../src/session.js';
+import { readSession } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
+import { keyEnv } from './fleet-key.js';
 
 const SECRET = 'test-session-secret-0123456789abcdef';
 const req = (path, body, opts = {}) => new Request(`https://ship.test${path}`, {
   method: opts.method || (body ? 'POST' : 'GET'),
-  headers: { ...(opts.cookie ? { cookie: opts.cookie } : {}), 'content-type': 'application/json' },
+  headers: { ...(opts.cookie ? { cookie: opts.cookie, 'x-flisk-account': '7' } : {}), 'content-type': 'application/json' },
   body: body ? JSON.stringify(body) : undefined,
 });
-const cookieFor = async (login, env = { SESSION_SECRET: SECRET }) => (await sessionCookie(env, login)).split(';')[0];
+const cookieFor = async (login, env = { SESSION_SECRET: SECRET }) => (await sessionCookie(env, { login, id: 7 })).split(';')[0];
 const fast = { sleep: async () => {}, maxPolls: 2 };
-const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: SECRET, LOGIN_PUBLIC_KEY: 'AAAA' });
+// Fleet's answer for a person who connected one free provider.
+const fetchImpl = async () => new Response(JSON.stringify({ connections: { upstash: { hint: '1234' } } }));
+const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: SECRET, LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv });
 
 describe('parseRepo', () => {
   test.each(['octo/hello', 'a-b/c.d_e', 'A1/x'])('accepts %s', (v) => expect(parseRepo(v)).not.toBeNull());
@@ -30,9 +35,10 @@ describe('sessions', () => {
   test('a changed login or an expired session is refused', async () => {
     const env = { SESSION_SECRET: SECRET };
     const good = await cookieFor('octo', env);
-    const forged = good.replace('octo.', 'evil.');
+    const [head, , sig] = good.split('=')[1].split('.');
+    const forged = `__Host-flisk_ship=${head}.${Buffer.from(JSON.stringify({ aud: 'https://ship.test', login: 'evil', id: 7, auth_time: 1, iat: 1, exp: 9999999999 })).toString('base64url')}.${sig}`;
     expect(await readSession(env, new Request('https://ship.test/', { headers: { cookie: forged } }))).toBeNull();
-    const old = await sessionCookie(env, 'octo', Date.now() - 10 * 24 * 3600 * 1000);
+    const old = await sessionCookie(env, { login: 'octo', id: 7 }, Date.now() - 10 * 24 * 3600 * 1000);
     expect(await readSession(env, new Request('https://ship.test/', { headers: { cookie: old.split(';')[0] } }))).toBeNull();
   });
 });
@@ -45,15 +51,29 @@ describe('sign-in', () => {
     const res = await handle(req('/auth/start'), env0());
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toMatch(/^https:\/\/login\.flisk\.si\/start\?return=/);
-    expect(res.headers.get('set-cookie')).toContain('__Host-ship_state=');
+    expect(res.headers.get('set-cookie')).toContain('__Host-flisk_ship_state=');
   });
   test('a sign-in return with the wrong state is refused', async () => {
-    const res = await handle(req('/auth/done?s=abc&flisk_token=x', null, { cookie: '__Host-ship_state=other' }), env0());
+    const res = await handle(req('/auth/done?s=abc&flisk_token=x', null, { cookie: '__Host-flisk_ship_state=other' }), env0());
     expect(res.status).toBe(400);
+  });
+  test('a signed-out visitor gets the start page, a signed-in person their projects', async () => {
+    const env = env0();
+    const out = await (await handle(req('/'), env)).text();
+    const mine = await (await handle(req('/', null, { cookie: await cookieFor('octo', env) }), env)).text();
+    expect(out).toContain('<body class="out">');
+    expect(mine).toContain('<body data-account="7">');
+    expect(mine).not.toContain('<body class="out">');
+  });
+  test('the picture for shared links is a 1200 by 630 PNG', async () => {
+    const res = await handle(req('/og.png'), env0());
+    expect(res.headers.get('content-type')).toBe('image/png');
+    const png = new DataView(await res.arrayBuffer());
+    expect([png.getUint32(16), png.getUint32(20)]).toEqual([1200, 630]);
   });
   test('logout clears the session cookie', async () => {
     const res = await handle(req('/auth/logout', {}), env0());
-    expect(res.headers.get('set-cookie')).toContain('__Host-ship_session=;');
+    expect(res.headers.get('set-cookie')).toContain('__Host-flisk_ship=;');
   });
   test('who am I: 401 when signed out, the login when signed in', async () => {
     const env = env0();
@@ -73,11 +93,24 @@ describe('routes', () => {
     const { id } = await p.json();
     // Run the job inline here; in production it runs in the DeployJob Durable Object.
     const startJob = ({ project, deploymentId }) => deploy(project, { db: env.DB, fleet, deploymentId, ...fast });
-    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob });
+    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob, fetchImpl });
     expect(d.status).toBe(202);
     const dep = await (await handle(req(`/api/deployments/${(await d.json()).id}`, null, { cookie }), env, {})).json();
     expect(dep).toMatchObject({ status: 'live', url: 'https://app-3000.example.test' });
     expect(dep.log).toContain('live at');
+    expect(dep).toMatchObject({ step: 3, reason: null, static: false });
+    expect(Date.parse(dep.startedAt)).toBeGreaterThan(0);
+  });
+
+  test('a failed deploy says why in its own field; error means the request itself failed', async () => {
+    const env = env0();
+    const cookie = await cookieFor('octo', env);
+    const { id } = await (await handle(req('/api/projects', { repo: 'octo/hello' }, { cookie }), env, {})).json();
+    const dep = (await (await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {}, fetchImpl })).json()).id;
+    env.DB.raw.run("UPDATE deployments SET status = 'failed', log = 'clone octo/hello\nerror: no start script\n' WHERE id = ?", [dep]);
+    const got = await (await handle(req(`/api/deployments/${dep}`, null, { cookie }), env, {})).json();
+    expect(got).toMatchObject({ status: 'failed', step: 2, reason: 'no start script' });
+    expect(got.error).toBeUndefined();
   });
 
   test('another signed-in person cannot deploy or read the project', async () => {
@@ -86,7 +119,8 @@ describe('routes', () => {
     const other = await cookieFor('mallory', env);
     const { id } = await (await handle(req('/api/projects', { repo: 'octo/hello' }, { cookie: owner }), env, {})).json();
     expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: other }), env, {})).status).toBe(404);
-    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: owner }), env, { startJob: async () => {} });
+    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: owner }), env, { startJob: async () => {}, fetchImpl });
+    expect(d.status).toBe(202);
     const depId = (await d.json()).id;
     expect((await handle(req(`/api/deployments/${depId}`, null, { cookie: other }), env, {})).status).toBe(404);
   });
@@ -132,6 +166,7 @@ describe('routes', () => {
     const res = await handle(req('/favicon.ico'), env0());
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/svg+xml');
+    expect(await res.text()).toBe(ICON_SVG);
   });
 
   // The script lives inside a template string, which eats backslashes: parse what the browser actually gets.

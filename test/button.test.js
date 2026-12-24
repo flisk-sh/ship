@@ -23,10 +23,10 @@ describe('Deploy to Flisk Ship button', () => {
 
   test('the page keeps ?repo= across sign-in, fills the box and still waits for a click', () => {
     expect(PAGE).toContain("new URLSearchParams(location.search).get('repo')");
-    expect(PAGE).toContain('sessionStorage.setItem(PENDING, linked)');
+    expect(PAGE).toContain('if (linked) keepRepo(linked)');
     expect(PAGE).toContain("if (pending) $('repo').value = pending;");
     expect(PAGE).toContain('Press Deploy to put');
     // Nothing posts a deploy until the form is submitted.
-    expect(PAGE.indexOf("post('/api/projects', { repo, target })")).toBeGreaterThan(PAGE.indexOf("$('f').onsubmit"));
+    expect(PAGE.indexOf("post('/api/projects', { repo, target, flisk_project_id })")).toBeGreaterThan(PAGE.indexOf("$('f').onsubmit"));
   });
 });

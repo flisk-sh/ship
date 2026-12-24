@@ -151,7 +151,7 @@ export const KINDS = { jekyll, node, static: staticSite, none: flisk };
 // An app to start wins over a page to build. Answers "<kind> <folder>". No single quotes: it is wrapped in them.
 export const FIND_APP = `const fs = require("fs");
 const pkg = (d) => { try { return JSON.parse(fs.readFileSync(d + "/package.json", "utf8")); } catch { return null; } };
-const ls = (d) => { try { return fs.readdirSync(d).sort().map((n) => d + "/" + n); } catch { return []; } };
+const ls = (d) => { try { return fs.readdirSync(d).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((n) => d + "/" + n); } catch { return []; } };
 const dirs = pkg(".") ? [".", ...ls("services").flatMap(ls).filter((d) => /^[A-Za-z0-9._/-]+$/.test(d))] : [];
 const start = dirs.find((d) => pkg(d)?.scripts?.start);
 const page = dirs.find((d) => pkg(d)?.scripts?.build && fs.existsSync(d + "/index.html"));

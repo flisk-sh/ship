@@ -1,29 +1,42 @@
 # Privacy
 
-<!-- gel:privacy facts=c766b87b -->
-
-This page says what this app stores and who it talks to. GEL wrote it from what the code does, so it only lists what the code shows.
+This page says what ship.flisk.si stores and who it talks to. It was started by GEL from what the code does, and the cookie and service lists below were checked against the code by hand. It is not legal advice.
 
 ## What is stored
 
 The database holds these tables and fields:
 
-- `deployments`: pushed, sha, slept, static, woken
+- `deployments`: created_at, id, log, pod_id, project_id, pushed, sha, slept, static, status, url, woken
+- `id_lookups`: checked_at, login
 - `project_secrets`: name, project_id, updated_at, value_enc
-- `projects`: checked_at, provider, sevalla_app_id, sevalla_env_names, slug, target, user_login
-- `short_names`: asked_at, decided_at, decided_by, id, name, project_id, reason, reclaim, redirect, state, until, user_login
+- `projects`: checked_at, created_at, id, owner, provider, repo, sevalla_app_id, sevalla_env_names, slug, target, user_id, user_login
+- `service_tokens`: exp, jti
+- `short_names`: asked_at, decided_at, decided_by, id, name, project_id, reason, reclaim, redirect, state, until, user_id, user_login
 - `site_files`: data, deployment_id, path, size, type
-- `user_keys`: key_enc, provider, updated_at, user_login
+- `user_keys`: key_enc, provider, updated_at, user_id, user_login
+
+Durable Object: `DEPLOY_JOB`. It is in use, but GEL could not read what is kept in it.
+
+In the browser, `localStorage` (stays on the device until cleared): `ship.projects`.
+
+In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRepo`.
 
 ## Cookies
 
-The app sets these cookies: `__Host-ship_session`, `__Host-ship_state`, `BASE_URL`.
-
-Lifetime found in the code: 600 seconds.
+| Name | What it holds |
+| --- | --- |
+| `__Host-flisk_ship` | A cookie that keeps you signed in for 30 days |
+| `__Host-flisk_ship_state` | A cookie that protects the sign-in while it happens, for 10 minutes |
 
 ## Other services
 
-Not found in the code.
+- login.flisk.si, to sign you in with GitHub.
+- GitHub, to read a public repository and public account details such as a login name.
+- Cloudflare DNS (cloudflare-dns.com), to check whether a short name is free.
+- The place that runs your app: Sevalla with your own key, or a sandbox provider from the list in the app (such as Upstash Box, E2B, Daytona or Morph).
+- fleet.flisk.si, for sandboxes that Flisk starts for you.
+- traces.flisk.si, when Ship itself answers with an error, is very slow or refuses a request because of a limit: the first part of the path, the status, the time and a short error message with quoted text, addresses and emails taken out. No name, and nothing about the apps you deployed or their visitors. Deleted after 14 days.
+- GitHub, for the typeface: Flisk Sans loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address.
 
 ## Signing in
 
@@ -31,10 +44,10 @@ Sign-in goes through login.flisk.si (GitHub).
 
 ## What is public
 
-Not found in the code.
+The link of an app you deploy is public: anyone who has it can open the app. Secrets you save are stored encrypted and are not shown on that link.
 
 ## Contact
 
 Questions or a request to remove your data: open an issue at https://github.com/flisk-sh/ship/issues.
 
-Last generated: 2026-12-21
+Last generated: 2026-12-22

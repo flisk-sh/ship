@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { sessionCookie } from '../src/session.js';
+import { sessionCookie } from './session.js';
 import { checkName, shortNameOfHost, suggestNames } from '../src/short-name.js';
 import { askName, expire, isApprover, resolveShort } from '../src/short-requests.js';
 import { fliskUses } from '../src/flisk-names.js';
@@ -34,8 +34,8 @@ function setup(fetchImpl = world()) {
   add(A, 'odykyi', 'githolo-ak-lmn'); add(B, 'ak-lmn', 'githolo-ak-lmn-e480eb');
   const env = { DB: db, SESSION_SECRET: SECRET, SHIP_APPROVERS: 'odykyi' };
   const api = async (login, method, path, body) => {
-    const cookie = login ? (await sessionCookie(env, login)).split(';')[0] : '';
-    const res = await handle(new Request(`https://ship.test${path}`, { method, headers: { cookie }, body: body && JSON.stringify(body) }), env, { fetchImpl });
+    const cookie = login ? (await sessionCookie(env, { login, id: 7 })).split(';')[0] : '';
+    const res = await handle(new Request(`https://ship.test${path}`, { method, headers: { cookie, 'x-flisk-account': '7' }, body: body && JSON.stringify(body) }), env, { fetchImpl });
     return { status: res.status, ...(await res.json().catch(() => ({}))) };
   };
   const call = (login, id, name) => api(login, name === undefined ? 'GET' : 'PUT', `/api/projects/${id}/short`, name === undefined ? undefined : { name });
@@ -320,12 +320,15 @@ describe('reserved names and keep-hosts', () => {
 });
 
 test('the migration makes the same table and indexes as schema.sql', async () => {
-  const shape = async (file) => {
+  const read = (file) => Bun.file(new URL(`../${file}`, import.meta.url)).text();
+  const shape = async (file, then = '') => {
     const db = new Database(':memory:');
-    db.exec(await Bun.file(new URL(`../${file}`, import.meta.url)).text());
+    db.exec(await read(file));
+    if (then) db.exec(then);
     return { columns: db.query('PRAGMA table_info(short_names)').all(), indexes: db.query("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'short_names' ORDER BY name").all() };
   };
-  const made = await shape('migrations/0009_short_name.sql');
-  expect(made.columns.length).toBe(12);
+  const later = (await read('migrations/0011_github_ids.sql')).split('\n').filter((l) => l.startsWith('ALTER TABLE short_names'));
+  const made = await shape('migrations/0009_short_name.sql', later.join('\n'));
+  expect(made.columns.length).toBe(13);
   expect(made).toEqual(await shape('schema.sql'));
 });
