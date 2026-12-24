@@ -11,13 +11,14 @@ const AUD = 'https://ship.flisk.si';
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 let pair;
 let other;
+let gateway;
 const makePair = async () => {
   const p = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
   return { priv: b64u(await crypto.subtle.exportKey('pkcs8', p.privateKey)), pub: b64u(await crypto.subtle.exportKey('raw', p.publicKey)) };
 };
-beforeAll(async () => { [pair, other] = [await makePair(), await makePair()]; });
+beforeAll(async () => { [pair, other, gateway] = [await makePair(), await makePair(), await makePair()]; });
 
-const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv, [`FS1_PUB_PLATFORM_${KID}`]: pair.pub });
+const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv, [`FS1_PUB_PLATFORM_${KID}`]: pair.pub, [`FS1_PUB_CONNECTORS_${KID}`]: gateway.pub });
 const token = (action, over = {}, key = pair.priv, now = Date.now() / 1000) => signServiceJwt({ iss: 'platform', kid: KID, aud: AUD, login: 'octo', action, why: 'person', ...over }, key, now);
 const call = (env, method, path, jwt, { body, headers = {} } = {}) => handle(new Request(`${AUD}${path}`, { method, headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) }), env, { fetchImpl: async () => Response.json({ pods: [], connections: {} }) });
 const add = async (env, login = 'octo') => (await call(env, 'POST', '/api/projects', await token('project_create', { login }), { body: { repo: 'octo/hello' } })).json();
@@ -61,6 +62,58 @@ describe('calls from the platform', () => {
     const jwt = await token('project_create');
     expect((await call(env, 'POST', '/api/projects', jwt, { body: { repo: 'octo/hello' } })).status).toBe(201);
     expect((await call(env, 'POST', '/api/projects', jwt, { body: { repo: 'octo/other' } })).status).toBe(401);
+  });
+});
+
+describe('calls from the connectors gateway (ADR 0028)', () => {
+  const approved = (action, over = {}, key = gateway.priv) => token(action, { iss: 'connectors', why: 'approved', githubId: 7, ...over }, key);
+  const addRepo = async (env, over) => call(env, 'POST', '/api/projects', await approved('project_create', over), { body: { repo: 'octo/hello' } });
+
+  test('finds or creates the project, then a deploy meets the same checks as on the page', async () => {
+    const env = env0();
+    const first = await addRepo(env);
+    expect(first.status).toBe(201);
+    const { id } = await first.json();
+    const again = await addRepo(env);
+    expect([again.status, (await again.json()).id]).toEqual([200, id]);
+    const list = await (await call(env, 'GET', '/api/projects', await approved('project_list'))).json();
+    expect(list.projects.map((p) => p.id)).toEqual([id]);
+    const res = await call(env, 'POST', `/api/projects/${id}/deploy`, await approved('project_deploy'));
+    expect([res.status, (await res.json()).needs]).toEqual([409, 'provider']);
+  });
+  test('reads a deployment of its person only', async () => {
+    const env = env0();
+    const { id } = await (await addRepo(env)).json();
+    const dep = '0123456789abcdef';
+    await env.DB.prepare("INSERT INTO deployments (id, project_id, status, log, created_at) VALUES (?, ?, 'failed', 'x', '2026-12-24T00:00:00Z')").bind(dep, id).run();
+    const read = async (over) => (await call(env, 'GET', `/api/deployments/${dep}`, await approved('deployment_read', over))).status;
+    expect(await read()).toBe(200);
+    expect(await read({ login: 'eve', githubId: 8 })).toBe(404);
+    expect(await read({ githubId: 8 })).toBe(404);
+  });
+  test('a deploy token works once', async () => {
+    const env = env0();
+    const { id } = await (await addRepo(env)).json();
+    const jwt = await approved('project_deploy');
+    expect((await call(env, 'POST', `/api/projects/${id}/deploy`, jwt)).status).toBe(409);
+    expect((await call(env, 'POST', `/api/projects/${id}/deploy`, jwt)).status).toBe(401);
+  });
+  test('it cannot stop, delete, say a person pressed, practise, or use the key of the platform', async () => {
+    const env = env0();
+    const { id } = await (await addRepo(env)).json();
+    expect((await call(env, 'POST', `/api/projects/${id}/stop`, await approved('project_stop'))).status).toBe(401);
+    for (const action of CALLERS.connectors.actions) expect((await call(env, 'DELETE', `/api/projects/${id}`, await approved(action))).status).toBe(401);
+    const list = async (over, key) => (await call(env, 'GET', '/api/projects', await approved('project_list', over, key))).status;
+    expect(await list()).toBe(200);
+    expect(await list({ why: 'person' })).toBe(401);
+    expect(await list({ why: 'cleanup' })).toBe(401);
+    expect(await list({ mode: 'practice', login: 'practice-0123456789ab', githubId: undefined })).toBe(401);
+    expect(await list({}, pair.priv)).toBe(401);
+    expect((await call(env, 'GET', '/api/projects', await token('project_list', { why: 'approved' }))).status).toBe(401);
+  });
+  test('without its public key it gets nothing', async () => {
+    const env = { ...env0(), [`FS1_PUB_CONNECTORS_${KID}`]: undefined };
+    expect((await call(env, 'GET', '/api/projects', await approved('project_list'))).status).toBe(401);
   });
 });
 
