@@ -35,6 +35,7 @@ In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRep
 - Cloudflare DNS (cloudflare-dns.com), to check whether a short name is free.
 - The place that runs your app: Sevalla with your own key, or a sandbox provider from the list in the app (such as Upstash Box, E2B, Daytona or Morph).
 - fleet.flisk.si, for sandboxes that Flisk starts for you.
+- traces.flisk.si, when Ship itself answers with an error, is very slow or refuses a request because of a limit: the first part of the path, the status, the time and a short error message with quoted text, addresses and emails taken out. No name, and nothing about the apps you deployed or their visitors. Deleted after 14 days.
 - GitHub, for the typeface: Flisk Sans loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address.
 
 ## Signing in

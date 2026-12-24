@@ -23,6 +23,7 @@ import { startWatch } from './watch.js';
 import { fleetClient } from './fleet.js';
 import { deleteProjectRows, personRoute } from './person.js';
 import { checkKey, serviceCall } from './service-callers.js';
+import { traced } from './trace.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -377,6 +378,9 @@ export async function handle(request, env, opts = {}) {
   return json({ error: 'not found' }, 404);
 }
 
+// Problems of Ship itself go to traces.flisk.si (flisk-sh/connectors ADR 0149). This Worker also answers for the apps people deployed, on
+// their own hosts: an error there is theirs, and so are its paths, so nothing about them is sent.
+const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/projects', '/api/keys', '/auth/start', '/auth/done', '/auth/logout'] });
 export default {
-  fetch: (request, env) => handle(request, env),
+  fetch: (request, env, ctx) => (new URL(request.url).hostname === 'ship.flisk.si' ? own(request, env, ctx) : handle(request, env)),
 };
