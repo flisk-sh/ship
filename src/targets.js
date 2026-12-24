@@ -95,7 +95,23 @@ const sevalla = {
   },
 };
 
+// A practice project (flisk-sh/connectors ADR 0151, lane B3). It shows the steps of a deploy and starts nothing: no Fleet call, no
+// Sevalla, no GitHub write, no public route, no cost. It is not in TARGETS, so nobody can ask for it as an ordinary target.
+const practice = {
+  name: 'practice',
+  canUse: async () => null,
+  ready: async () => null,
+  admit: queueIfIdle,
+  // The steps are written as time goes by, when the deploy is read (src/practice.js). There is no job and nothing to stop.
+  run: async () => {},
+  remove: async () => null,
+  async stop(env, project) {
+    await env.DB.prepare("UPDATE deployments SET status = 'stopped', log = log || ? WHERE project_id = ? AND status = 'live'").bind('stopped by you (practice: nothing was running)\n', project.id).run();
+    return null;
+  },
+};
+
 export const TARGETS = { fleet, sevalla };
 export const TARGET_NAMES = Object.keys(TARGETS);
 // A stored project without a target (rows from before the column existed) runs on Fleet.
-export const targetOf = (project) => TARGETS[project?.target] || fleet;
+export const targetOf = (project) => (project?.target === 'practice' ? practice : TARGETS[project?.target] || fleet);

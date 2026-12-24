@@ -22,6 +22,7 @@ import { startJob, wakeOnVisit } from './wake.js';
 import { startWatch } from './watch.js';
 import { fleetClient } from './fleet.js';
 import { deleteProjectRows, personRoute } from './person.js';
+import { practiceRoute } from './practice.js';
 import { checkKey, serviceCall } from './service-callers.js';
 import { traced } from './trace.js';
 import { isProjectId, platformClient } from './platform.js';
@@ -81,6 +82,8 @@ export async function handle(request, env, opts = {}) {
     console.log(JSON.stringify({ service_refused: service.refused, path }));
     return json({ error: 'this service token is not accepted here' }, 401);
   }
+  // A practice token reaches the practice routes and nothing else: no Fleet, no Sevalla, no GitHub, no public address (ADR 0151).
+  if (service?.practice) return practiceRoute(env, path, method, request, service);
   // A tab opened before the person switched accounts must not show or change the new account's things (flisk-sh/connectors
   // ADR 0133). So the page says which account it was opened with, and has to when it changes something.
   if (!service && path.startsWith('/api/')) {
