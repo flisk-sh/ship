@@ -12,5 +12,5 @@ jobs:
   # adr-required blocks: a change to how ship deploys, routes or stores (docs/gel.json paths) needs an ADR in docs/adr.
   gel:
     permissions: { contents: read, checks: read, pull-requests: read }
-    uses: flisk-sh/gel/.github/workflows/gel.yml@1b0030cb32a88bf542ab64150abe9a414039427a # v1.30.0 (+1b0030c)
-    with: { gel_ref: 1b0030cb32a88bf542ab64150abe9a414039427a }
+    uses: flisk-sh/gel/.github/workflows/gel.yml@10144ff2984c4a9f5ec89ddb0cd1cc0b9959dfd5 # v1.34.0 (+10144ff)
+    with: { gel_ref: 10144ff2984c4a9f5ec89ddb0cd1cc0b9959dfd5 }
