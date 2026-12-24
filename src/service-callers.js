@@ -1,4 +1,4 @@
-// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0030, flisk-sh/connectors ADR 0132).
+// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0028 and 0030, flisk-sh/connectors ADR 0132).
 // A change here changes who can put apps online and spend a person's money: keep each list to what the caller uses.
 // The public keys are Worker secrets that flisk-sh/secrets sets (FS1_PUB_<CALLER>_<time>). A caller without one is refused.
 import { CALLERS as PERSON_CALLERS } from './person-data.js';
@@ -12,6 +12,9 @@ export const CALLERS = {
     // A practice session of the platform (ADR 0151): the same five, on rows of its own, with nothing started (src/practice.js).
     practice: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'],
   },
+  // The connectors gateway, for agents and the Flisk CLI. A read, or a deploy the person approved there: one yes covers adding the
+  // project and deploying it. Ship cannot check that yes, it believes the gateway.
+  connectors: { actions: ['project_list', 'project_create', 'project_deploy', 'deployment_read'], why: ['approved'] },
 };
 
 const ROUTES = [
