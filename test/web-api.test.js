@@ -18,7 +18,7 @@ function serve(apiCode, service) {
   writeFileSync(join(root, 'api/package.json'), JSON.stringify({ scripts: { start: 'node server.cjs' } }));
   writeFileSync(join(root, 'api/server.cjs'), apiCode);
   writeFileSync(join(root, 'api/service.json'), JSON.stringify(service));
-  const child = spawn('node', [SERVE_FILE, join(root, 'api'), 'web'], { cwd: join(root, 'web'), env: process.env });
+  const child = spawn('node', [SERVE_FILE, join(root, 'api'), 'web'], { cwd: join(root, 'web'), env: { ...process.env, HOME: root } });
   let out = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d; });
   const exit = new Promise((r) => child.on('exit', (code) => r({ code, out })));

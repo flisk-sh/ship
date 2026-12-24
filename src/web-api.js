@@ -7,10 +7,12 @@ import { PORT } from './pod.js';
 
 export const SERVE_FILE = '.ship-serve.mjs';
 // Made when both answer. An open port is not enough: an API that ignores PORT could hold it.
-export const READY_FILE = '/tmp/up.ok';
+export const READY_FILE = '$HOME/.ship-ready';
 export const SERVE = `import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 const [api, web] = process.argv.slice(2);
 let service = {};
@@ -52,14 +54,14 @@ try {
     });
   }
 } catch (e) { console.error('error: ' + e.message); end(1); }
-writeFileSync('${READY_FILE}', '');
+writeFileSync(join(homedir(), '${READY_FILE.replace('$HOME/', '')}'), '');
 `;
 
 // Waits for SERVE, longer than SERVE waits for the API; when it ends or never gets there, fails with its first error and the
 // end of its log.
 export const readyScript = () => [
   'for i in $(seq 1 60); do',
-  `  if [ -f ${READY_FILE} ]; then exit 0; fi`,
+  `  if [ -f "${READY_FILE}" ]; then exit 0; fi`,
   '  if [ -f /tmp/up.exit ]; then break; fi',
   '  sleep 2',
   'done',

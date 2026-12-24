@@ -162,7 +162,7 @@ const staticSite = {
 
 // ---- webapi: a Flisk project's website and its API, both on this pod behind one port. api: its API alone. Both are
 // started by SERVE (ADR 0036, src/web-api.js), from the website's folder or, without one, the API's.
-export const partsStartCommand = (web, api) => `${WITH_DATABASES}; rm -f /tmp/up.exit ${READY_FILE}; ${serviceEnv(`${APP_DIR}/${api}`)}; cd "${APP_DIR}/${web || api}" && (nohup sh -c 'node ${SERVE_FILE} "${APP_DIR}/${api}" ${web ? 'web' : ''}; echo $? > /tmp/up.exit' > /tmp/up.log 2>&1 &)`;
+export const partsStartCommand = (web, api) => `${WITH_DATABASES}; rm -f /tmp/up.exit "${READY_FILE}"; ${serviceEnv(`${APP_DIR}/${api}`)}; cd "${APP_DIR}/${web || api}" && (nohup sh -c 'node ${SERVE_FILE} "${APP_DIR}/${api}" ${web ? 'web' : ''}; echo $? > /tmp/up.exit' > /tmp/up.log 2>&1 &)`;
 export const partsBuildScript = (appUrl, web, api) => [
   nodeBuildScript(appUrl, ...(web ? [api, web] : [api])),
   `echo ${btoa(SERVE)} | base64 -d > "${APP_DIR}/${web || api}/${SERVE_FILE}"`,
