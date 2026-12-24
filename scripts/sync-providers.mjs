@@ -13,7 +13,7 @@ const out = new URL('../src/fleet-providers.generated.js', import.meta.url);
 const freeKind = (credit) => (/^free/i.test(credit) ? 'monthly' : /credit|trial/i.test(credit) ? 'once' : null);
 
 const facts = {};
-for (const file of readdirSync(dir).sort()) {
+for (const file of readdirSync(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
   if (!file.endsWith('.js') || file.endsWith('.test.js') || ['index.js', 'http.js', 'fields.js'].includes(file)) continue;
   const p = (await import(join(dir, file))).default;
   const id = file.slice(0, -3);
