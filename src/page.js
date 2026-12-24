@@ -423,9 +423,11 @@ function renderProviders() {
     const data = r ? await r.json().catch(() => ({})) : {};
     form.reset();
     msg(r && r.ok ? 'Connected.' : data.error || 'Could not connect it.');
+    // Drawing the form again would wipe a key pasted in the meantime.
+    if (!r || !r.ok) { form.querySelector('button').disabled = false; return; }
     await loadProviders();
     const go = afterConnect;
-    if (!r || !r.ok || !go || !providerData || !providerData.order.length) return;
+    if (!go || !providerData || !providerData.order.length) return;
     afterConnect = null;
     $('providers').hidden = true;
     go();
