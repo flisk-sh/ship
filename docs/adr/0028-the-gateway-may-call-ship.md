@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # The connectors gateway may call Ship
 
