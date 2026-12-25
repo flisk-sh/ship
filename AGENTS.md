@@ -18,3 +18,15 @@ Only maintainers and the GEL bot merge to `main` or push `claude/*` branches. Ot
 - `test/first-deploy.test.js` is a new person's first deploy in real Chrome (`test/chrome.js`). It is skipped without Chrome, but not in CI. Change it when the start page, sign-in, Providers or the deploy steps change.
 - `schema.sql` is idempotent (`IF NOT EXISTS`). No secrets in wrangler.toml.
 - Decisions live in `docs/adr/` (Context, Decision, Alternatives, Consequences). GEL's `adr-required` blocks a PR that changes a path listed in `docs/gel.json` without a new ADR.
+
+<!-- gel:principles:start -->
+## Flisk principles
+
+These hold for every Flisk repository. This repository's own documents win where they differ.
+
+- Before you change what a person sees, or decide what to build: [product principles](https://github.com/flisk-sh/.github/blob/main/docs/PRODUCT.md) and [design principles](https://github.com/flisk-sh/.github/blob/main/docs/DESIGN.md).
+- Before you add or judge a security measure: the [threat model](https://github.com/flisk-sh/.github/blob/main/docs/SECURITY.md). It says what we accept, too.
+- Before you open a pull request: run `/code-review` on the change and check the result in the running product ([why](https://github.com/flisk-sh/.github/blob/main/docs/adr/0009-claude-reviews-and-the-merge-job-approves.md)).
+
+GEL writes this block. Change it [in flisk-sh/gel](https://github.com/flisk-sh/gel/blob/main/lib/batch/principles.mjs).
+<!-- gel:principles:end -->
