@@ -12,8 +12,10 @@ export const pkcs8Key = privateKey.export({ type: 'pkcs8', format: 'pem' });
 export const folders = []; // made here, for the test to delete
 export const REPO_KEY = 'ghs_only_for_this_test';
 
+const GIT = '/usr/bin/git';
+const ONE_FILE = { 'package.json': '{}' };
 const git = (cwd, ...args) => {
-  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd, encoding: 'utf8' });
+  const r = spawnSync(GIT, ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd, encoding: 'utf8' });
   if (r.status) throw new Error(r.stderr);
   return r.stdout.trim();
 };
@@ -31,20 +33,20 @@ function repository(files) {
 
 // git http-backend is a CGI program: the request goes in as variables, the answer comes out as headers and a body.
 function backend(root, url, init) {
-  const r = spawnSync('git', ['http-backend'], {
+  const r = spawnSync(GIT, ['http-backend'], {
     input: Buffer.from(init.body ?? ''), maxBuffer: 1e8,
     env: {
-      PATH: process.env.PATH, GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: `${url.pathname.replace(/\.git\//, '.git/.git/')}`, QUERY_STRING: url.search.slice(1),
+      PATH: '/usr/bin:/bin', GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: `${url.pathname.replace(/\.git\//, '.git/.git/')}`, QUERY_STRING: url.search.slice(1),
       REQUEST_METHOD: init.method || 'GET', CONTENT_TYPE: init.headers['content-type'] || '', HTTP_CONTENT_ENCODING: init.headers['content-encoding'] || '', GIT_PROTOCOL: init.headers['git-protocol'] || '',
     },
   });
   const end = r.stdout.indexOf('\r\n\r\n');
   const head = Object.fromEntries(r.stdout.subarray(0, end).toString().split('\r\n').map((l) => l.split(': ')));
-  return new Response(r.stdout.subarray(end + 4), { status: parseInt(head.Status || '200', 10), headers: { 'content-type': head['Content-Type'] } });
+  return new Response(r.stdout.subarray(end + 4), { status: Number.parseInt(head.Status || '200', 10), headers: { 'content-type': head['Content-Type'] } });
 }
 
 /** `state` may be changed by a test: what the person may do, whether the repository is picked, and whether GitHub works. */
-export function privateGithub(files = { 'package.json': '{}' }) {
+export function privateGithub(files = ONE_FILE) {
   const { root, sha } = repository(files);
   const state = { picked: true, suspended: null, permission: 'write', id: 7, limited: false };
   const calls = [];
