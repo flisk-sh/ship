@@ -44,6 +44,7 @@ database_id = "0223447b-40fc-4f23-a0e5-3a39bda70cae"
 # Secrets (never committed), set with `bunx wrangler@4 secret put <NAME>`:
 #   FS1_KEY_<time>        signs ship's calls to fleet; set and replaced by flisk-sh/secrets, never by hand (docs/adr/0027)
 #   SESSION_SECRET        signs the session cookie (32+ random characters, generated once)
+#   GITHUB_READ_APP_ID, GITHUB_READ_APP_SLUG, GITHUB_READ_APP_KEY   the GitHub App that reads private repositories; optional (docs/adr/0045)
 #   SECRETS_KEY           seals app secrets and Sevalla API keys in D1 (32+ random characters, generated once; changing it makes saved secrets unreadable)
 
 # Errors go to traces.flisk.si (flisk-sh/connectors ADR 0149). Cloudflare passes the name on, so there is no key.

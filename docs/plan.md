@@ -29,7 +29,7 @@ Started 2026-12-22. One step at a time, in this order. A step is done when its c
 
 ## Later
 
-- Private repositories. Needs an ADR.
+- Private repositories: ADR 0045 (accepted). Built and off until the GitHub App "Flisk Ship" is registered.
 - The Sevalla target on a real account (#30).
 
 ## Done

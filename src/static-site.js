@@ -13,11 +13,13 @@ const TYPES = {
 export const typeOf = (path) => TYPES[/\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase()] || 'application/octet-stream';
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-export async function uploadToken(env, deploymentId) {
+// A key that is good for one use in one deployment.
+export async function deploymentToken(env, use, deploymentId) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SESSION_SECRET || ''), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`upload:${deploymentId}`)));
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${use}:${deploymentId}`)));
 }
-const same = (a, b) => {
+export const uploadToken = (env, deploymentId) => deploymentToken(env, 'upload', deploymentId);
+export const same = (a, b) => {
   if (a.length !== b.length) return false;
   let d = 0;
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
