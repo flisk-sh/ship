@@ -14,7 +14,7 @@ import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
 
 import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
-import { projectList } from './overview.js';
+import { lastDeployments, projectList } from './overview.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
 import { deployError, deployStep } from './deploy-steps.js';
@@ -388,6 +388,17 @@ export async function handle(request, env, opts = {}) {
     if (!m[1]) return json(await approverList(env, opts));
     const done = await decide(env, m[1], (await request.json().catch(() => null)) || {}, login, opts);
     return done.error ? json({ error: done.error }, done.status) : json(done);
+  }
+
+  // The last deploys of one project, newest first (docs/adr/0043).
+  m = /^\/api\/projects\/([^/]+)\/deployments$/.exec(path);
+  if (method === 'GET' && m) {
+    const login = await person();
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const project = await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
+    if (!project) return json({ error: 'not found' }, 404);
+    return json({ deployments: await lastDeployments(env.DB, project.id) });
   }
 
   m = /^\/api\/deployments\/([^/]+)$/.exec(path);

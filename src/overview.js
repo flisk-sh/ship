@@ -1,5 +1,6 @@
 // What the signed-in person has, and what it costs: every project with its latest deploy and the pod behind it.
 // Pod facts (provider, size, list price, start and stop times) come from Fleet, which records them per login.
+import { deployError } from './deploy-steps.js';
 import { owns } from './people.js';
 import { fleetClient } from './fleet.js';
 import { domainOf } from './domain.js';
@@ -75,4 +76,16 @@ export async function projectList(env, login, { id = null, fetchImpl, now = Date
       };
     }),
   };
+}
+
+export const MOST_DEPLOYMENTS = 10;
+// The last deploys of one project, newest first. Whose project it is was checked before. The log stays out: it is read one at a time.
+export async function lastDeployments(db, projectId) {
+  const { results = [] } = await db.prepare(`SELECT id, status, sha, pushed, woken, created_at, CASE WHEN status = 'failed' THEN log END AS log FROM deployments
+    WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ${MOST_DEPLOYMENTS}`).bind(projectId).all();
+  // Only the newest live one is what runs. Sevalla and practice do not mark the ones before it.
+  const live = results.find((d) => d.status === 'live');
+  const statusOf = (d) => (d.status === 'live' && d !== live ? 'replaced' : d.status);
+  // `pushed`: Ship started it by itself after a push. `woken`: after a visit to a sleeping app; a stop forgets that.
+  return results.map((d) => ({ id: d.id, status: statusOf(d), startedAt: d.created_at, pushed: !!d.pushed, woken: !!d.woken, commit: d.sha || null, reason: d.status === 'failed' ? deployError(d.log) : null }));
 }
