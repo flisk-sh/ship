@@ -11,6 +11,7 @@ Only maintainers and the GEL bot merge to `main` or push `claude/*` branches. Ot
 - `src/worker.js` only re-exports `src/index.js`; helpers for tests are exported from index.js.
 - All Fleet traffic goes through `fleetClient(env, login, fetchImpl)` in `src/fleet.js`. It signs every call with `FS1_KEY_<time>` for one login and one action (ADR 0027); the login comes only from an authenticated person. `src/service-jwt.js` is a copy from flisk-sh/connectors (`bun scripts/sync-service-jwt.mjs`): never edit it here. Without a key, fleet calls answer "not set up" and send nothing.
 - `src/platform.js` is the only code that calls Flisk Platform, for "Pick one of your Flisk projects" (ADR 0034). Without the `PLATFORM` binding or a key it sends nothing, and every failure means an ordinary field. `projects.project_id` is a pointer written only by a press, never a right.
+- `src/private-repo.js` is the only code that reads private repositories (ADR 0045), as Ship's own read-only GitHub App. Its key never leaves the Worker: a pod clones through `/api/source/`. Without the three `GITHUB_READ_APP_*` secrets it does nothing.
 - Other Flisk services may call ship only for the actions in `src/service-callers.js` (ADR 0030).
 - Never put unvalidated input in a shell command. Repo names pass `parseRepo` (`src/validate.js`) and `deploy` checks them again.
 - `deploy()` takes injected `db`, `fleet`, `sleep`; it records every step in the deployment row and stops the pod on failure.

@@ -291,7 +291,7 @@ async function act(p, what) {
     if (!d.ok) {
       renderGrid();
       if (d.data.needs === 'provider') { providerData = null; return askProvider(() => act(p, 'deploy'), d.data.error); }
-      return msg(d.data.error || 'Deploy did not start.');
+      return refused(p.repo, d.data);
     }
     p.deployId = d.data.id; newRun(p); tab = 'logs'; return openProject(p.id);
   }
@@ -501,6 +501,15 @@ const cameAs = /^#account=([A-Za-z0-9-]{1,39})$/.exec(location.hash)?.[1];
 const signIn = cameAs ? '/auth/start?switch=1&as=' + cameAs : '/auth/start';
 if (cameAs) history.replaceState(null, '', location.pathname + location.search);
 const msg = (t) => { $('msg').textContent = t || ''; };
+// A deploy that did not start. For a repo Ship cannot read, with the way to GitHub's page, where the person picks what Ship may read. The
+// repo is kept, so it is in the box when they come back.
+function refused(repo, data) {
+  msg(data.error || 'Deploy did not start.');
+  if (!/^https:[/][/]github[.]com[/]apps[/]/.test(data.install || '')) return;
+  const a = document.createElement('a');
+  a.href = data.install; a.id = 'pick'; a.textContent = 'Pick repositories'; a.onclick = () => keepRepo(repo);
+  $('msg').append(' ', a);
+}
 // Signed out: the button starts sign-in with GitHub (through login.flisk.si).
 const askSignIn = () => {
   $('go').type = 'button';
@@ -748,7 +757,7 @@ async function renderSecrets(p) {
   $('redeploy').onclick = async () => {
     $('redeploy').disabled = true;
     const d = await post('/api/projects/' + p.id + '/deploy');
-    if (!d.ok) { $('redeploy').disabled = false; if (d.data.needs === 'provider') { providerData = null; askProvider(() => act(p, 'deploy'), d.data.error); } return say(d.data.error || 'Deploy did not start.'); }
+    if (!d.ok) { $('redeploy').disabled = false; if (d.data.needs === 'provider') { providerData = null; askProvider(() => act(p, 'deploy'), d.data.error); } return say([d.data.error || 'Deploy did not start.', d.data.install].filter(Boolean).join(' ')); }
     p.deployId = d.data.id; newRun(p);
     tab = 'logs'; openProject(p.id);
   };
@@ -903,7 +912,7 @@ async function deployRepo() {
     // A refused deploy never started, so it gets no card. Only real deploys show on the canvas.
     if (d.status === 401) return askSignIn();
     if (d.data.needs === 'provider') { providerData = null; return askProvider(deployRepo, d.data.error); }
-    return msg(d.data.error || 'Deploy did not start.');
+    return refused(repo, d.data);
   }
   p.deployId = d.data.id;
   try { sessionStorage.removeItem(PENDING); } catch {}
@@ -928,3 +937,12 @@ $('close').onclick = () => { current = null; $('crumb').textContent = 'New proje
 
 renderProjects(); renderGrid();
 </script></body></html>`;
+
+// The same page where Ship may also read private repositories (ADR 0045).
+const PRIVATE_WORDS = [
+  ['<dt>Public repos only</dt><dd>Ship cannot read a private repo.</dd>', '<dt>Private repos</dt><dd>You pick on GitHub which ones Ship may read. It cannot change them. The app is still public: anyone with the link can open it, and the repo name is in the link.</dd>'],
+  ['Any public GitHub repo with', 'Any GitHub repo with'],
+  [' Public repos only.</div>', '</div>'],
+  ['Ship builds a public GitHub repo and', 'Ship builds a GitHub repo and'],
+];
+export const PAGE_PRIVATE = PRIVATE_WORDS.reduce((html, [from, to]) => html.replaceAll(from, to), PAGE);

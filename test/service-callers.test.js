@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { rmSync } from 'node:fs';
 import { handle } from '../src/index.js';
 import { actionOf, CALLERS } from '../src/service-callers.js';
 import { signServiceJwt } from '../src/service-jwt.js';
@@ -6,6 +7,7 @@ import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
 import { hiddenRepo, publicRepo } from './github-fake.js';
 import { keyEnv } from './fleet-key.js';
+import { appEnv, folders, privateGithub } from './private-github.js';
 
 const KID = '202612220900';
 const AUD = 'https://ship.flisk.si';
@@ -18,6 +20,7 @@ const makePair = async () => {
   return { priv: b64u(await crypto.subtle.exportKey('pkcs8', p.privateKey)), pub: b64u(await crypto.subtle.exportKey('raw', p.publicKey)) };
 };
 beforeAll(async () => { [pair, other, gateway] = [await makePair(), await makePair(), await makePair()]; });
+afterAll(() => folders.forEach((f) => rmSync(f, { recursive: true, force: true })));
 
 const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef', LOGIN_PUBLIC_KEY: 'AAAA', ...keyEnv, [`FS1_PUB_PLATFORM_${KID}`]: pair.pub, [`FS1_PUB_CONNECTORS_${KID}`]: gateway.pub });
 const token = (action, over = {}, key = pair.priv, now = Date.now() / 1000) => signServiceJwt({ iss: 'platform', kid: KID, aud: AUD, login: 'octo', action, why: 'person', ...over }, key, now);
@@ -125,6 +128,17 @@ describe('calls from the connectors gateway (ADR 0028)', () => {
     // Asking changes nothing, and nothing else answers it.
     expect(await ask('not a repo', upstash, publicRepo)).toBeUndefined();
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM deployments').first()).n).toBe(0);
+  });
+  test('a private repository is read for the id stored with the project when the call does not say one (ADR 0045)', async () => {
+    const env = { ...env0(), ...appEnv }, gh = privateGithub();
+    folders.push(gh.root);
+    const ask = async () => {
+      const request = new Request(`${AUD}/api/projects?deploy=octo/secret`, { headers: { authorization: `Bearer ${await approved('project_list', { githubId: undefined })}` } });
+      return (await (await handle(request, env, { fetchImpl: async () => Response.json({ pods: [], connections: { upstash: { hint: 'x' } } }), githubFetch: gh.fetchImpl })).json()).deploy;
+    };
+    expect(await ask()).toMatchObject({ needs: 'repo', error: expect.stringContaining('https://github.com/apps/flisk-ship/installations/new') });
+    await call(env, 'POST', '/api/projects', await approved('project_create'), { body: { repo: 'octo/secret' } });
+    expect(await ask()).toBeNull();
   });
   test('reads a deployment of its person only', async () => {
     const env = env0();

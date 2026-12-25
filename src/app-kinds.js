@@ -3,7 +3,7 @@
 //   { startup }  the command that serves the app on PORT (deploy() waits for it, shares the port and keeps it
 //                as the pod's wake-up command), or
 //   { url }      the deploy is finished and live somewhere else (the pod is already stopped).
-// ctx: { pod (src/pod.js), log, project, deploymentId, upload, polls: { build, upload } }.
+// ctx: { pod (src/pod.js), log, project, isPrivate, deploymentId, upload, polls: { build, upload } }.
 // Kinds and their order are in KINDS; detectKind picks one from a single command on the pod.
 import { APP_DIR, LOAD_ENV, PATH_EXPORT, PORT, UP_LOG, fail, jobStartCommand, jobStatusCommand } from './pod.js';
 import { linkCheckCommand } from './link-check.js';
@@ -141,6 +141,8 @@ export const copySiteCommand = (dir = '') => `cd "${APP_DIR}/${dir}" && rm -rf "
 const html = {
   name: 'html',
   async run(ctx) {
+    // Everything beside the page would go online with it: notes, drafts, data (ADR 0045).
+    if (ctx.isPrivate && !ctx.dir) throw fail('this repo is private and its page is at the top, so every file in it would go online. Move the page, with the files it needs, to a folder named public and push');
     await ctx.log(`static site: no build, the files ${ctx.dir ? `in ${ctx.dir}` : 'of the repo'} go online as they are`);
     await ctx.pod.step(copySiteCommand(ctx.dir), 'copying the site');
     return publishSite(ctx, SITE);

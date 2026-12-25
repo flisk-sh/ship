@@ -69,6 +69,10 @@ Setup, once: `bunx wrangler@4 secret put SECRETS_KEY` (32+ random characters) an
 
 An app that reads `GITHUB_TOKEN` and lets `GITHUB_API_URL` change its API base (both names appear in its code) gets them from ship when the project has not set them itself: `GITHUB_API_URL=https://ship.flisk.si/gh/<project id>` and, as `GITHUB_TOKEN`, a key derived for that project from `SECRETS_KEY`. Ship forwards `GET` and GraphQL queries (no mutations) to api.github.com with the Worker's own `GITHUB_TOKEN`, the public-read token that `flisk-sh/secrets` (`public-github-token`) copies to this Worker and rotates. The token never reaches a pod, so code in a deployed repo cannot read it. All such apps share its hourly GitHub limit. A key opens only its own project's path; changing `SECRETS_KEY` changes the keys, and the next deploy hands out the new one.
 
+## Private repositories
+
+Off until Ship's GitHub App is registered; the steps are in ADR 0045. A person picks on GitHub which repositories the app may read. Ship then asks GitHub at every deploy, wake and push check whether the project's owner may write to the repository, reads it with a key for that one repository that ends after an hour, and stores none of it. The pod clones through `/api/source/<deployment>/`, so no GitHub key reaches it. The app's address is public, and has the repository's name in it.
+
 ## Deploy to Sevalla (your own account)
 
 Written from Sevalla's API spec (https://api.sevalla.com/v3/openapi.json) on 2026-12-11. Not tried on a real Sevalla account yet (Sevalla asks for a card).

@@ -13,8 +13,8 @@ async function loginToken(aud, who) {
   return `${payload}.${Buffer.from(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(payload))).toString('base64url')}`;
 }
 
-/** `database` is the address the app asks for, which Ship makes on the pod unless a secret has it. `person` is who login.flisk.si says is there; a test may change it. `asked` keeps what Ship asked login for. */
-export function newShip({ database = null } = {}) {
+/** `database` is the address the app asks for, which Ship makes on the pod unless a secret has it. `person` is who login.flisk.si says is there; a test may change it. `more` is added to Ship's settings. `asked` keeps what Ship asked login for. */
+export function newShip({ database = null, more = {} } = {}) {
   const person = { login: 'newcomer', id: 7 };
   const asked = [];
   const connections = {};
@@ -42,8 +42,9 @@ export function newShip({ database = null } = {}) {
     return Response.json({ stdout, stderr: '', exitCode: 0 });
   };
   // octo/private and octo/empty are what their names say; every other repository can be read.
-  const githubFetch = (url) => (url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : publicRepo());
-  const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv };
+  // Ship's own app is let into none.
+  const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : publicRepo());
+  const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
   const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login).catch((e) => console.error('the deploy job broke', e)); };
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
