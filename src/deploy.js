@@ -6,6 +6,7 @@ import { envFile } from './secrets.js';
 import { APP_DIR, ENV_FILE, PORT, STOPPED, fail, podSession } from './pod.js';
 import { downReason, whyDownCommand } from './why-down.js';
 import { detectKind } from './app-kinds.js';
+import { databaseNames, podDatabasesCommand } from './own-database.js';
 
 export { PORT, ENV_FILE };
 export {
@@ -96,6 +97,12 @@ export async function deploy(project, deps) {
       await log(`live at ${result.url}`);
       await log(await pod.stop());
       return { url: result.url, podId: null };
+    }
+
+    const databases = databaseNames(await pod.read(podDatabasesCommand()));
+    if (databases.length) {
+      await set({ pod_databases: databases.join(',') });
+      await log(`the database for ${databases.join(', ')} is on this pod: its data is lost when the app sleeps or is deployed again`);
     }
 
     await log(`wait for port ${PORT}`);

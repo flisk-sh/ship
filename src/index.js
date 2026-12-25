@@ -15,6 +15,7 @@ import { appPath, sevallaClient } from './sevalla.js';
 
 import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
 import { lastDeployments, projectList } from './overview.js';
+import { databaseNames } from './own-database.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
 import { deployError, deployStep } from './deploy-steps.js';
@@ -422,10 +423,10 @@ export async function handle(request, env, opts = {}) {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
+    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.pod_databases, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
       JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ? AND ${owns('p.')}`).bind(m[1], login, myId, myId).first();
     if (!d) return json({ error: 'not found' }, 404);
-    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, startedAt: d.created_at });
+    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, podDatabases: databaseNames(d.pod_databases), startedAt: d.created_at });
   }
 
   if (method === 'GET' && path === '/favicon.ico') {

@@ -13,12 +13,13 @@ async function loginToken(aud, who) {
   return `${payload}.${Buffer.from(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(payload))).toString('base64url')}`;
 }
 
-/** `person` is who login.flisk.si says is there; a test may change it. `asked` keeps what Ship asked login for. */
-export function newShip() {
+/** `database` is the address the app asks for, which Ship makes on the pod unless a secret has it. `person` is who login.flisk.si says is there; a test may change it. `asked` keeps what Ship asked login for. */
+export function newShip({ database = null } = {}) {
   const person = { login: 'newcomer', id: 7 };
   const asked = [];
   const connections = {};
   const pods = [];
+  const written = [];
   // Fleet: one key is right, and every command on a pod works.
   const fleet = async (req, path) => {
     const body = await req.json().catch(() => ({}));
@@ -34,13 +35,15 @@ export function newShip() {
       return Response.json({ id: 'pod1', provider: 'upstash' }, { status: 201 });
     }
     if (path.endsWith('/public')) return Response.json({ url: 'https://pod1.example.test' });
+    if (body.content !== undefined) written.push(body.content);
     const cmd = body.command || '';
+    if (database && cmd.includes('.ship.env') && cmd.includes('grep -oE')) return Response.json({ stdout: written.some((w) => w.includes(`export ${database}=`)) ? '' : database, stderr: '', exitCode: 0 });
     const stdout = /_config\.yml/.test(cmd) ? 'node' : /build\.exit/.test(cmd) && /DONE/.test(cmd) ? 'DONE:0' : /http_code/.test(cmd) ? '200' : '';
     return Response.json({ stdout, stderr: '', exitCode: 0 });
   };
   // octo/private and octo/empty are what their names say; every other repository can be read.
   const githubFetch = (url) => (url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : publicRepo());
-  const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv };
+  const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv };
   const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login).catch((e) => console.error('the deploy job broke', e)); };
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
@@ -59,7 +62,7 @@ export function newShip() {
   const origin = `http://127.0.0.1:${server.port}`;
   Object.assign(env, { PUBLIC_ORIGIN: origin, LOGIN_ORIGIN: origin, FLEET_URL: origin });
   const deploys = () => env.DB.raw.query('SELECT status, url, log FROM deployments').all();
-  return { origin, person, asked, db: env.DB.raw, pods, deploys, stop: () => server.stop(true) };
+  return { origin, person, asked, db: env.DB.raw, pods, written, connections, deploys, stop: () => server.stop(true) };
 }
 
 export const says = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
