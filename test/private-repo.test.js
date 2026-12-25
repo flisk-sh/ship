@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deployStep } from '../src/deploy-steps.js';
 import { deploy } from '../src/deploy.js';
 import { handle } from '../src/index.js';
 import { PAGE, PAGE_PRIVATE } from '../src/page.js';
@@ -133,6 +134,12 @@ describe('the clone', () => {
       server.stop(true);
     }
   }, 30000);
+
+  test('a key file that cannot be written is a failure to get the code, not to build it', async () => {
+    const env = envOf(), fleet = fakeFleet({ run: (_, cmd) => ({ status: 200, data: { stdout: '', exitCode: /chmod/.test(cmd) ? 1 : 0 }, error: null }) });
+    await deploy(secret, { db: env.DB, fleet, deploymentId: DEP, source: async () => ({ url: 'https://ship.test/x.git', header: 'x' }) }).catch(() => {});
+    expect(deployStep(env.DB.raw.query('SELECT log FROM deployments').get().log)).toBe(1);
+  });
 
   test('no machine is started for a repository that was taken back', async () => {
     const env = envOf(), gh = privateGithub(), fleet = fakeFleet();

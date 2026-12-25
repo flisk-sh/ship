@@ -87,7 +87,7 @@ export async function deploy(project, deps) {
 
     await log(`clone ${parsed.owner}/${parsed.repo}`);
     // The clone also says which commit it got, so a later push is noticed (ADR 0015).
-    if (from) await writeFile(prepareCloneCommand(), CLONE_PATH, cloneSettings(from), 'preparing the clone');
+    if (from) await writeFile(prepareCloneCommand(), CLONE_PATH, cloneSettings(from), 'clone settings');
     const clone = from ? clonePrivateCommand(parsed.owner, parsed.repo, from) : cloneCommand(parsed.owner, parsed.repo);
     const cloned = await pod.step(`${clone} && ${headCommand()}`, 'clone', 120);
     const sha = String(cloned?.stdout ?? '').trim();

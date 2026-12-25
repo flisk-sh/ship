@@ -228,9 +228,9 @@ export async function handle(request, env, opts = {}) {
     // ?deploy=owner/name also asks whether a deploy of it could work now, so nobody is asked to approve one that cannot (ADR 0041).
     const asked = parseRepo(url.searchParams.get('deploy'));
     if (!asked) return json(list);
-    const had = await env.DB.prepare("SELECT provider FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
+    const had = await env.DB.prepare("SELECT provider, user_id FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
       .bind(login, asked.owner, asked.repo, myId, myId).first();
-    const problem = await deployProblem(env, { ...asked, provider: had?.provider, user_id: myId }, login, opts);
+    const problem = await deployProblem(env, { ...asked, provider: had?.provider, user_id: had?.user_id ?? myId }, login, opts);
     return json({ ...list, deploy: problem?.needs ? { error: problem.install ? `${problem.error} ${problem.install}` : problem.error, needs: problem.needs } : null });
   }
 
