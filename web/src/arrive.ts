@@ -27,8 +27,9 @@ const hasKept = () => { try { return Boolean(sessionStorage.getItem(PENDING)); }
 export const forgetRepo = () => { try { sessionStorage.removeItem(PENDING); } catch { /* nothing was kept */ } };
 
 /** The account another Flisk page named. It is only a suggestion: nothing switches without a press. */
-export let cameAs = '';
-export const signInUrl = (next: string) => `/auth/start?${cameAs ? `switch=1&as=${cameAs}&` : ''}next=${encodeURIComponent(next)}`;
+let named = '';
+export const cameAs = () => named;
+export const signInUrl = (next: string) => `/auth/start?${named ? `switch=1&as=${named}&` : ''}next=${encodeURIComponent(next)}`;
 
 /** True once, when the link that opened this tab named a repo, or GitHub sent the person back from picking repositories: someone who is signed in belongs at the form, not at their list. */
 let linkedRepo = false;
@@ -38,11 +39,11 @@ export const tookLink = () => { const was = linkedRepo; linkedRepo = false; retu
 export function arrive() {
   // The page before this one kept a copy of the projects here. This one keeps none.
   try { localStorage.removeItem('ship.projects'); } catch { /* nothing was kept */ }
-  cameAs = /^#account=([A-Za-z0-9-]{1,39})$/.exec(location.hash)?.[1] ?? '';
+  named = /^#account=([A-Za-z0-9-]{1,39})$/.exec(location.hash)?.[1] ?? '';
   const linked = location.pathname === '/' ? new URLSearchParams(location.search).get('repo') : null;
   if (linked) { keepRepo(linked); linkedRepo = hasKept(); }
   // GitHub's page comes back to / with ?installation_id=...&setup_action=..., and the repo that asked for it is waiting.
   const isBack = location.pathname === '/' && new URLSearchParams(location.search).has('setup_action');
   if (isBack) linkedRepo = hasKept();
-  if (linked || cameAs || isBack) history.replaceState(null, '', location.pathname);
+  if (linked || named || isBack) history.replaceState(null, '', location.pathname);
 }

@@ -32,11 +32,12 @@ export function Problem({ of, repo = '' }: { of: unknown; repo?: string }) {
 /** Another Flisk page named an account, and Ship is signed in as somebody else. Nothing switches without a press. */
 export function OtherAccount() {
   const { who } = useSession();
-  if (!who || !cameAs || cameAs.toLowerCase() === who.login.toLowerCase()) return null;
+  const wanted = cameAs();
+  if (!who || !wanted || wanted.toLowerCase() === who.login.toLowerCase()) return null;
   // The repo in this link was for the other account, so it goes along with the switch.
   const takeAlong = () => { const repo = keptRepo(who.login); if (repo) keepRepo(repo); };
   return (
-    <Banner status="info" title={`You came here as ${cameAs}. Ship is signed in as ${who.login}.`}
-      endContent={<Button size="sm" label={`Continue as ${cameAs}`} href={signInUrl(location.pathname)} onClick={takeAlong} />} />
+    <Banner status="info" title={`You came here as ${wanted}. Ship is signed in as ${who.login}.`}
+      endContent={<Button size="sm" label={`Continue as ${wanted}`} href={signInUrl(location.pathname)} onClick={takeAlong} />} />
   );
 }

@@ -3,7 +3,7 @@
 // served by its path alone would take the place of an app's own page (wrangler.toml, run_worker_first).
 import { privateReady } from './private-repo.js';
 
-const PAGE = /^\/(?:|new|providers|requests|links|secrets|cost|p\/[0-9a-f]{16}(?:\/(?:links|secrets|cost))?)\/?$/;
+const PAGE = /^\/(?:(?:new|providers|requests|links|secrets|cost|p\/[0-9a-f]{16}(?:\/(?:links|secrets|cost))?)\/?)?$/;
 export const isPage = (path) => PAGE.test(path);
 
 // Privacy, terms, about and contact are the shared pages of flisk.si (flisk-sh/gel ADR 0023).

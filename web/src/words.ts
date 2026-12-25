@@ -71,7 +71,7 @@ export function totalLine(projects: Project[]) {
 export function repoName(value: string | null | undefined) {
   const v = (value ?? '').trim();
   const short = v.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '');
-  return (short === v ? v : short.split(/[?#]/)[0]!.split('/').slice(0, 2).join('/')).replace(/\/+$/, '').replace(/\.git$/, '');
+  return (short === v ? v : short.split(/[?#]/)[0]!.split('/').slice(0, 2).join('/')).replace(/(?<!\/)\/+$/, '').replace(/\.git$/, '');
 }
 export const isRepo = (repo: string) => /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo);
 export const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
