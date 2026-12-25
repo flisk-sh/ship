@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # Apps from private repositories
 
-Proposed on 2026-12-25. The owner asked for this ADR and a draft of the code, and has not accepted the design. It is a new access right.
+The owner accepted option A on 2026-12-25. It is a new access right.
 
 ## In short
 
@@ -47,7 +47,7 @@ Taking the repository back on GitHub stops the next deploy, wake or push. What i
 
 | Option | For | Against |
 | --- | --- | --- |
-| **A. An app of Ship's own, read only (proposed)** | The smallest right. Works while the person is away. All of it is in this repository | The owner registers a second app. A person who also uses Chat for code picks repositories twice |
+| **A. An app of Ship's own, read only (chosen)** | The smallest right. Works while the person is away. All of it is in this repository | The owner registers a second app. A person who also uses Chat for code picks repositories twice |
 | B. The app and sign-in of connectors | One app to register, one page to pick on | A person who only wants a site online must allow writing. A wake fails 30 days after connecting, or after a sign-out of Chat. connectors needs a new caller and a new action |
 | C. The app of connectors, with its private key used for Ship | One app, and no 30 days | That key can write to every picked repository of everybody. ADR 0160 leaves it out on purpose |
 | D. A deploy key or token the person pastes | No app | A key to make by hand for each repository, easily too wide. ADR 0002 rejected this step |
