@@ -5,7 +5,7 @@ import { deployError, deployStep } from '../src/deploy-steps.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
 
-const src = ['deploy', 'app-kinds', 'sevalla'].map((f) => readFileSync(new URL(`../src/${f}.js`, import.meta.url), 'utf8')).join('\n');
+const src = ['deploy', 'app-kinds', 'server-apps', 'sevalla'].map((f) => readFileSync(new URL(`../src/${f}.js`, import.meta.url), 'utf8')).join('\n');
 
 describe('the steps of a deploy, from its log', () => {
   test.each([
@@ -47,7 +47,7 @@ describe('the steps of a deploy, from its log', () => {
   });
 
   // Renaming a log line would leave the page stuck on an earlier step.
-  test.each(['clone ', 'node app: ', 'build jekyll site', 'static site: ', 'flisk up', 'start the app', 'wait for port ', 'upload site to ship', 'serve ', 'start Sevalla deployment', 'Sevalla build done'])('the deploy still logs %j', (line) => {
+  test.each(['clone ', 'node app: ', 'python app: ', 'go app: ', 'dockerfile: ', 'build jekyll site', 'static site: ', 'flisk up', 'start the app', 'wait for port ', 'upload site to ship', 'serve ', 'start Sevalla deployment', 'Sevalla build done'])('the deploy still logs %j', (line) => {
     expect(src.includes(`log('${line}`) || src.includes(`log(\`${line}`)).toBe(true);
   });
 });

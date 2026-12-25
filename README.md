@@ -8,6 +8,8 @@ A project from `flisk create` with a website (`web/`) and an API (`api/`) runs w
 
 Without a start script Ship also takes: one app in a folder with a usual name, such as `frontend/` or `apps/web/` (ADR 0039), and pages that need no build, an `index.html` in the root, `public/` or `docs/` (ADR 0038). When an app does not answer, the deploy says why: it stopped, it took another port, or it answers with a server error, with the end of its own log (ADR 0037).
 
+Python and Go web apps run natively too: Ship finds how they start (a `Procfile`, Django, FastAPI, Flask, Streamlit, or a Go main package), installs, migrates and starts them. A repo that only a `Dockerfile` explains is built and run with Docker, on providers whose machines can run it, such as Freestyle and Vercel (ADR 0044).
+
 The same path installs the newer Node that `engines.node` asks for, and when the code reads them and nothing sets them: starts MongoDB for `MONGODB_URI` / `MONGO_URI` / `MONGO_URL`, sets `BASE_URL` to the project's app.flisk.si address, and sets a random `SESSION_SECRET` (ADR 0008).
 
 Each card shows the pod's provider, price and cost so far, with Stop, Start and Delete. A pod is stopped 30 minutes after its deploy (`PODS_STOP_AFTER_MINUTES`), so none keeps costing unnoticed (ADR 0009).

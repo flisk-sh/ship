@@ -183,7 +183,7 @@ live</pre></section>
       </ol>
       <section class="know"><h2>Good to know</h2><dl>
         <dt>Public repos only</dt><dd>Ship cannot read a private repo.</dd>
-        <dt>What it can run</dt><dd>Node apps with a start script, sites that build to plain HTML, and plain HTML pages. If your app needs Postgres or MongoDB, Ship starts one next to it.</dd>
+        <dt>What it can run</dt><dd>Node apps with a start script, Python and Go web apps, sites that build to plain HTML, and plain HTML pages. With Freestyle or Vercel also apps with a Dockerfile. If your app needs Postgres or MongoDB, Ship starts one next to it.</dd>
         <dt>Apps go to sleep</dt><dd>An app with a server stops after 30 minutes. The next visit wakes it, which takes a few minutes. Static sites stay online.</dd>
         <dt>Data does not last</dt><dd>That database starts empty each time the app wakes or is deployed again. To keep the data, paste the address of your own free database once the app is live.</dd>
       </dl></section>

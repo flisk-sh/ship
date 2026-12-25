@@ -4,12 +4,17 @@
 // a website with the API its service.json names, a website, an API. Then any app to start, then any page to build.
 // Then, when nothing says where the app is, the folders people usually put one in (ADR 0039): one app there is run, more are named and
 // refused. Last, pages that need no build (ADR 0038).
-// Answers "<kind> <folder> <API folder or -> <parts left out>". No single quotes: it is wrapped in them.
+// A Python or Go server that says how it starts (src/find-server.js) comes before a Dockerfile, and a Dockerfile before a refusal (ADR 0044).
+// Answers "<kind> <folder> <API folder, how a server starts, or -> <parts left out>". No single quotes: it is wrapped in them.
+import { FIND_SERVER } from './find-server.js';
+
 export const FIND_APP = `const fs = require("fs");
 const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const pkg = (d) => read(d + "/package.json");
 const svc = (d) => read(d + "/service.json") || {};
 const ls = (d) => { try { return fs.readdirSync(d).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((n) => d + "/" + n); } catch { return []; } };
+const text = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
+${FIND_SERVER}
 const parts = pkg(".") ? [...ls(".").map((d) => d.slice(2)).filter((d) => svc(d).appType), ...ls("services").flatMap(ls)].filter((d) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(d)) : [];
 const dirs = pkg(".") ? [".", ...parts] : [];
 const page = (d) => pkg(d)?.scripts?.build && fs.existsSync(d + "/index.html");
@@ -37,14 +42,20 @@ else if (site) say("static", site);
 else {
   const usual = [...["web", "frontend", "client", "app", "site", "website", "server", "backend", "api"], ...ls("apps")].filter((d) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(d));
   const apps = usual.filter((d) => starts(d) || page(d));
-  const text = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
   // A server Ship cannot start. The site beside it would be half an app.
   const servers = [".", ...usual].filter((d) => ["requirements.txt", "pyproject.toml", "go.mod", "Cargo.toml", "Gemfile", "composer.json", "pom.xml"].some((f) => fs.existsSync(d + "/" + f)));
   const all = [...new Set([...apps, ...servers])];
   const source = /<script[^>]+src=.[^>]*[.](tsx?|jsx)\\b/;
   const needsMore = servers.length || usual.some(pkg) || fs.existsSync("Dockerfile") || Object.keys(pkg(".")?.dependencies || {}).length;
   const plain = needsMore ? null : (pkg(".")?.scripts?.build ? [".", "docs"] : [".", "public", "docs"]).find((d) => fs.existsSync(d + "/index.html") && !source.test(text(d + "/index.html")));
-  if (apps.length && all.length > 1) console.log("several " + all.join(","));
+  const other = servers.filter((d) => d === "." || !servers.includes("."));
+  const own = !apps.length && other.length === 1 ? other[0] : null;
+  const guess = own && script(own);
+  if (own && server(own)) console.log(server(own));
+  else if (fs.existsSync("Dockerfile") && (!apps.length || all.length > 1)) console.log("dockerfile .");
+  else if (guess) console.log("python " + own + " " + guess);
+  else if (own && (isPython(own) || has(own, "go.mod"))) console.log("noserver " + own + (isPython(own) ? " python" : " go"));
+  else if (all.length > 1) console.log("several " + all.join(","));
   else if (apps.length) console.log((starts(apps[0]) ? "node " : "static ") + apps[0]);
   else console.log(plain ? "html " + plain : "none");
 }`;

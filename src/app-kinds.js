@@ -5,11 +5,13 @@
 //   { url }      the deploy is finished and live somewhere else (the pod is already stopped).
 // ctx: { pod (src/pod.js), log, project, isPrivate, deploymentId, upload, polls: { build, upload } }.
 // Kinds and their order are in KINDS; detectKind picks one from a single command on the pod.
-import { APP_DIR, ENV_FILE, LOAD_ENV, PATH_EXPORT, PORT, UP_LOG, fail, jobStartCommand, jobStatusCommand } from './pod.js';
+import { APP_DIR, LOAD_ENV, PATH_EXPORT, PORT, UP_LOG, fail, jobStartCommand, jobStatusCommand } from './pod.js';
 import { linkCheckCommand } from './link-check.js';
 import { uploadScript } from './static-site.js';
 import { domainOf } from './domain.js';
 import { FIND_APP } from './find-app.js';
+import { WITH_DATABASES, appEnv, mongo, postgres } from './pod-services.js';
+import { dockerfile, goApp, noServer, pythonApp } from './server-apps.js';
 import { READY_FILE, SERVE, SERVE_FILE, readyScript, serviceEnv } from './web-api.js';
 
 // ---- flisk: nothing with a package.json to start or build. `flisk up` (needs Docker and Tilt, see ADR 0001).
@@ -19,7 +21,7 @@ const flisk = {
   async run({ pod, log }) {
     // A pod has no Flisk, so say what is missing instead of waiting for a port that never opens.
     if ((await pod.read(`${PATH_EXPORT}; command -v flisk >/dev/null || echo missing`)) === 'missing') {
-      throw fail('nothing to run: ship starts a repo with a package.json start script, builds one with a build script and an index.html, or puts a folder with an index.html online as it is, and this repo has none of them');
+      throw fail('nothing to run: ship starts a repo with a package.json start script, a Python or Go web app or a Dockerfile, builds one with a build script and an index.html, or puts a folder with an index.html online as it is, and this repo has none of them');
     }
     await log('flisk up');
     await pod.step(startupCommand(), 'flisk up');
@@ -31,10 +33,6 @@ const flisk = {
 // The package manager the lockfile names: bun, pnpm and yarn through their own tools, npm otherwise.
 const PM = `if [ -f bun.lock ] || [ -f bun.lockb ]; then PM=bun; elif [ -f pnpm-lock.yaml ] || [ -f pnpm-workspace.yaml ]; then PM="corepack pnpm"; elif [ -f yarn.lock ]; then PM="corepack yarn"; else PM=npm; fi`;
 const hasScript = (name) => `node -e "process.exit(require('./package.json').scripts?.['${name}'] ? 0 : 1)"`;
-// Not the files Flisk writes beside the code: their docs and templates name DATABASE_URL, and no app reads them.
-const NOT_CODE = ['node_modules', '.git', '.agents', '.claude', '.flisk', 'shared-platform-engineering'].map((d) => `--exclude-dir=${d}`).join(' ');
-const codeHas = (pattern) => `grep -rqsE ${NOT_CODE} '${pattern}' .`;
-const addEnv = (line) => `umask 077; echo "${line}" >> "${ENV_FILE}"`;
 // The highest major version that the package.json of the root or of a part asks for. A newer one than the pod's Node is installed with `n`.
 const nodeVersion = (dirs) => [
   `NEED=$(node -p "Math.max(...process.argv.slice(1).map((d) => { let p = {}; try { p = require(d + '/package.json') } catch {} return parseInt((String(p.engines?.node || '').match(/[0-9]+/) || [0])[0]) }))" "$PWD" ${dirs.filter(Boolean).map((d) => `"$PWD/${d}"`).join(' ')})`,
@@ -42,23 +40,6 @@ const nodeVersion = (dirs) => [
 ];
 // Node 25 and newer come without corepack, which runs pnpm and yarn; bun is not part of Node at all.
 const HAVE_PM = `case "$PM" in corepack*) T=corepack ;; bun) T=bun ;; *) T=npm ;; esac; command -v $T >/dev/null || { echo "install $T"; sudo npm i -g $T >/dev/null; hash -r; }`;
-// Debian has no MongoDB package, so the server comes as MongoDB's own tarball. Data stays on the pod.
-const MONGO = 'mongodb-linux-$(uname -m)-ubuntu2404-8.0.13';
-const START_MONGO = `if [ -x /opt/mongodb/bin/mongod ]; then mkdir -p $HOME/mongo; /opt/mongodb/bin/mongod --dbpath $HOME/mongo --bind_ip 127.0.0.1 --port 27017 --fork --logpath $HOME/mongo.log --wiredTigerCacheSizeGB 0.5 >/dev/null 2>&1 || true; fi`;
-const mongo = ['MONGODB_URI', 'MONGO_URI', 'MONGO_URL'].flatMap((v) => [
-  `if [ -z "$${v}" ] && ${codeHas(`process[.]env[.]${v}`)}; then`,
-  '  echo "start a local mongodb"',
-  `  [ -x /opt/mongodb/bin/mongod ] || (curl -fsSL "https://fastdl.mongodb.org/linux/${MONGO}.tgz" -o /tmp/mongo.tgz && sudo mkdir -p /opt/mongodb && sudo tar xzf /tmp/mongo.tgz -C /opt/mongodb --strip-components=1)`,
-  `  ${START_MONGO}`,
-  `  ${addEnv(`${v}=mongodb://127.0.0.1:27017/app`)}`,
-  'fi',
-]);
-// Values an app needs to run at its public address. A project's own secret always wins.
-const appEnv = (appUrl) => [
-  ...(appUrl ? [`if [ -z "$BASE_URL" ] && ${codeHas('process[.]env[.]BASE_URL')}; then ${addEnv(`BASE_URL=${appUrl}`)}; fi`] : []),
-  // Not the value from a repo's example file: that one is public, so sessions could be forged.
-  `if [ -z "$SESSION_SECRET" ] && ${codeHas('process[.]env[.]SESSION_SECRET')}; then ${addEnv("SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -dc 0-9a-f)")}; fi`,
-];
 // A local Postgres when the code asks for DATABASE_URL and no secret sets one, then install, migrate, build.
 // The pod reports 64 CPUs but allows 512 processes, so Next.js (one build worker per CPU) fails with spawn EAGAIN;
 // CIRCLE_NODE_TOTAL is the variable Next reads for its worker count.
@@ -86,23 +67,14 @@ export const nodeBuildScript = (appUrl = null, ...dirs) => [
   LOAD_ENV,
   `cd "${APP_DIR}"`,
   ...nodeVersion(dirs),
-  ...mongo,
+  ...mongo(),
   ...appEnv(appUrl),
-  `if [ -z "$DATABASE_URL" ] && ${codeHas('DATABASE_URL')}; then`,
-  `  echo "start a local postgres"`,
-  `  command -v pg_ctlcluster >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql >/dev/null)`,
-  `  sudo service postgresql start`,
-  `  PW=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \\n')`,
-  `  sudo -u postgres psql -qc "CREATE USER app WITH PASSWORD '$PW'" && sudo -u postgres psql -qc "CREATE DATABASE app OWNER app"`,
-  `  umask 077; echo "DATABASE_URL=postgres://app:$PW@127.0.0.1:5432/app" >> "${ENV_FILE}"`,
-  `  export DATABASE_URL="postgres://app:$PW@127.0.0.1:5432/app"`,
-  'fi',
+  ...postgres(),
   LOAD_ENV,
   ...installIn(dirs.length ? dirs : ['']),
   ...(dirs.length ? dirs : ['']).flatMap(buildIn),
 ].join('\n');
 // Also what the pod runs when it wakes up: Postgres first when this pod has one, then the app's start script on PORT.
-const WITH_DATABASES = `${PATH_EXPORT}; ${LOAD_ENV}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; ${START_MONGO}`;
 export const nodeStartCommand = (dir = '') => `${WITH_DATABASES}; cd "${APP_DIR}" && ${PM} && ${dir ? `cd "${dir}" && ` : ''}(PORT=${PORT} nohup $PM run start > ${UP_LOG} 2>&1 &)`;
 const node = {
   name: 'node',
@@ -181,7 +153,7 @@ const html = {
 const several = {
   name: 'several',
   async run({ dir }) {
-    throw fail(`found more than one app (${dir.split(',').map((d) => (d === '.' ? 'the top folder' : d)).join(', ')}) and cannot run them together. Put a start script in a package.json at the top of the repo, or give each app its own repo`);
+    throw fail(`found more than one app (${dir.split(',').map((d) => (d === '.' ? 'the top folder' : d)).join(', ')}) and cannot run them together. Put a start script in a package.json or a Dockerfile at the top of the repo, or give each app its own repo`);
   },
 };
 
@@ -220,7 +192,7 @@ const otherWeb = {
   },
 };
 
-export const KINDS = { jekyll, node, static: staticSite, html, several, webapi: webApi, api: apiOnly, otherapi: otherApi, otherweb: otherWeb, none: flisk };
+export const KINDS = { jekyll, node, static: staticSite, html, python: pythonApp, go: goApp, dockerfile, noserver: noServer, several, webapi: webApi, api: apiOnly, otherapi: otherApi, otherweb: otherWeb, none: flisk };
 // One command answers the kind's name; anything unknown is a Flisk project for `flisk up`. The search is in src/find-app.js.
 export const siteKindCommand = () => `cd "${APP_DIR}" && if [ -f _config.yml ]; then echo jekyll; else node -e '${FIND_APP}' 2>/dev/null || echo none; fi`;
 export const detectKind = async (pod) => {
