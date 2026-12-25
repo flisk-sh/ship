@@ -159,9 +159,9 @@ describe('node app deploy (no flisk up: the pod has no Docker)', () => {
     expect(find({ 'package.json': json({ scripts: { build: 'x' } }), 'public/index.html': '' })).toBe('none');
     // The source of an app nobody told how to build.
     expect(find({ 'index.html': '<script type="module" src="/src/main.tsx"></script>', 'package.json': '{}' })).toBe('none');
-    for (const server of ['requirements.txt', 'go.mod', 'Dockerfile']) expect(find({ 'index.html': '', [server]: '' })).toBe('none');
+    for (const [server, kind] of [['requirements.txt', 'noserver . python'], ['go.mod', 'noserver . go'], ['Dockerfile', 'dockerfile .'], ['Gemfile', 'none']]) expect(find({ 'index.html': '', [server]: '' })).toBe(kind);
     expect(find({ 'index.html': '', 'backend/package.json': '{}' })).toBe('none');
-    expect(find({ 'index.html': '', 'backend/go.mod': '' })).toBe('none');
+    expect(find({ 'index.html': '', 'backend/go.mod': '' })).toBe('noserver backend go');
     // A server without a start script.
     expect(find({ 'package.json': json({ dependencies: { express: '5' }, scripts: { dev: 'x' } }), 'public/index.html': '' })).toBe('none');
   });

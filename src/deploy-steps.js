@@ -3,7 +3,7 @@
 // Steps: 0 start a machine, 1 get the code, 2 build, 3 go online.
 const MARKS = [
   [3, /^(start the app$|wait for port |upload site to ship|serve |Sevalla build done$)/],
-  [2, /^(node app: |build jekyll site|static site: |web and api: |api: |flisk up$|start Sevalla deployment$)/],
+  [2, /^(node app: |python app: |go app: |dockerfile: |build jekyll site|static site: |web and api: |api: |flisk up$|start Sevalla deployment$)/],
   [1, /^clone /],
 ];
 
