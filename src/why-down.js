@@ -1,5 +1,5 @@
 // Why an app that was started does not answer on PORT, asked on the pod itself (ADR 0037).
-import { APP_DIR, PORT, logCommand } from './pod.js';
+import { APP_DIR, PORT, UP_LOG, logCommand } from './pod.js';
 
 // Prints "UP" or "GONE" (is a process of the app left?), then the ports the app listens on, then a line "LOG" and the app's log.
 // The app's processes are those that work inside its folder, so a database or the provider's own tools are not taken for it.
@@ -23,7 +23,7 @@ for pid in filter(str.isdigit, os.listdir("/proc")):
             except OSError: pass
     except OSError: pass
 print("UP" if up else "GONE", *sorted(mine - {None}))`;
-export const whyDownCommand = () => `cd /; echo ${btoa(LOOK)} | base64 -d | python3 -; echo LOG; ${logCommand('/tmp/up.log')}`;
+export const whyDownCommand = () => `cd /; echo ${btoa(LOOK)} | base64 -d | python3 -; echo LOG; ${logCommand(UP_LOG)}`;
 
 /** One sentence for the person, then the app's log. `answer` is the last HTTP code, 000 for none; `seen` is what the command printed. */
 export function downReason(answer, seen) {

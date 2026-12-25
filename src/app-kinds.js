@@ -5,7 +5,7 @@
 //   { url }      the deploy is finished and live somewhere else (the pod is already stopped).
 // ctx: { pod (src/pod.js), log, project, deploymentId, upload, polls: { build, upload } }.
 // Kinds and their order are in KINDS; detectKind picks one from a single command on the pod.
-import { APP_DIR, ENV_FILE, LOAD_ENV, PATH_EXPORT, PORT, fail, jobStartCommand, jobStatusCommand } from './pod.js';
+import { APP_DIR, ENV_FILE, LOAD_ENV, PATH_EXPORT, PORT, UP_LOG, fail, jobStartCommand, jobStatusCommand } from './pod.js';
 import { linkCheckCommand } from './link-check.js';
 import { uploadScript } from './static-site.js';
 import { domainOf } from './domain.js';
@@ -13,7 +13,7 @@ import { FIND_APP } from './find-app.js';
 import { READY_FILE, SERVE, SERVE_FILE, readyScript, serviceEnv } from './web-api.js';
 
 // ---- flisk: nothing with a package.json to start or build. `flisk up` (needs Docker and Tilt, see ADR 0001).
-export const startupCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; cd "${APP_DIR}" && (nohup flisk up > /tmp/up.log 2>&1 &)`;
+export const startupCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; cd "${APP_DIR}" && (nohup flisk up > ${UP_LOG} 2>&1 &)`;
 const flisk = {
   name: 'none',
   async run({ pod, log }) {
@@ -103,7 +103,7 @@ export const nodeBuildScript = (appUrl = null, ...dirs) => [
 ].join('\n');
 // Also what the pod runs when it wakes up: Postgres first when this pod has one, then the app's start script on PORT.
 const WITH_DATABASES = `${PATH_EXPORT}; ${LOAD_ENV}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; ${START_MONGO}`;
-export const nodeStartCommand = (dir = '') => `${WITH_DATABASES}; cd "${APP_DIR}" && ${PM} && ${dir ? `cd "${dir}" && ` : ''}(PORT=${PORT} nohup $PM run start > /tmp/up.log 2>&1 &)`;
+export const nodeStartCommand = (dir = '') => `${WITH_DATABASES}; cd "${APP_DIR}" && ${PM} && ${dir ? `cd "${dir}" && ` : ''}(PORT=${PORT} nohup $PM run start > ${UP_LOG} 2>&1 &)`;
 const node = {
   name: 'node',
   async run({ pod, log, project, polls, dir }) {
@@ -185,7 +185,7 @@ const several = {
 
 // ---- webapi: a Flisk project's website and its API, both on this pod behind one port. api: its API alone. Both are
 // started by SERVE (ADR 0036, src/web-api.js), from the website's folder or, without one, the API's.
-export const partsStartCommand = (web, api) => `${WITH_DATABASES}; rm -f /tmp/up.exit "${READY_FILE}"; ${serviceEnv(`${APP_DIR}/${api}`)}; cd "${APP_DIR}/${web || api}" && (nohup sh -c 'node ${SERVE_FILE} "${APP_DIR}/${api}" ${web ? 'web' : ''}; echo $? > /tmp/up.exit' > /tmp/up.log 2>&1 &)`;
+export const partsStartCommand = (web, api) => `${WITH_DATABASES}; rm -f /tmp/up.exit "${READY_FILE}"; ${serviceEnv(`${APP_DIR}/${api}`)}; cd "${APP_DIR}/${web || api}" && (nohup sh -c 'node ${SERVE_FILE} "${APP_DIR}/${api}" ${web ? 'web' : ''}; echo $? > /tmp/up.exit' > ${UP_LOG} 2>&1 &)`;
 export const partsBuildScript = (appUrl, web, api) => [
   nodeBuildScript(appUrl, ...(web ? [api, web] : [api])),
   `echo ${btoa(SERVE)} | base64 -d > "${APP_DIR}/${web || api}/${SERVE_FILE}"`,

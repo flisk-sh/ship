@@ -9,6 +9,8 @@ export const STOPPED = [200, 404, 410];
 export const PORT = 3000;
 export const APP_DIR = '$HOME/app';
 export const ENV_FILE = '$HOME/.ship.env';
+// What the app prints, in the person's own folder: it may hold their settings, and /tmp is open to every user of a machine.
+export const UP_LOG = '"$HOME/.ship-up.log"';
 export const PATH_EXPORT = 'export PATH=$HOME/.local/bin:$HOME/.bun/bin:$PATH';
 export const LOAD_ENV = `if [ -f "${ENV_FILE}" ]; then set -a; . "${ENV_FILE}"; set +a; fi`;
 
