@@ -15,14 +15,17 @@ Started 2026-12-22. One step at a time, in this order. A step is done when its c
   - Try it once on the live site with an account that has no provider.
   - ADR: no.
 - [ ] **2. An app keeps its data after sleep.** Today the database is empty after each wake (ADR 0014), so Ship is only good for demos.
-  - ADR: yes, 0032. It compares saving a copy before the stop, a free database on the person's own account, and leaving it as it is.
+  - ADR: 0042 (accepted). The person's own free database. The live screen says that data is lost and takes the address.
+  - Left: try it once on the live site with a real database.
   - Done when a record saved before sleep is there after a wake, checked by the canary.
 - [ ] **3. The success screen shows the site.** A small live preview next to "Open your site", only while the app is up.
   - ADR: no, if it is a plain frame. Yes, if it needs a screenshot service.
 - [ ] **4. The signed-in page works well on a phone.** Add, watch, open and delete a project at 375 px wide, without sideways scrolling.
+  - Checked on 2026-12-25 on a local copy: the list and every tab of a failed and a live project fit 375 px. Look once on the live site.
   - ADR: no.
 - [ ] **5. Other Flisk tools can deploy with Ship.** The platform already can (ADR 0030).
-  - ADR: 0028 here is accepted. Waiting for the owner: 0130 and 0131 in flisk-sh/connectors#355. 0028 adds a second caller to the list of 0030 and needs no new route.
+  - Done: agents and `flisk ship` can ask for a deploy through connectors.flisk.si (ADR 0028; 0130, 0131 and 0153 to 0156 in flisk-sh/connectors).
+  - Left: one real deploy from an agent and one from the terminal, on the live site. Then `flisk ship` can leave its beta.
 
 ## Later
 

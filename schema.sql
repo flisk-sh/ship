@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS deployments (
   slept INTEGER NOT NULL DEFAULT 0,
   woken INTEGER NOT NULL DEFAULT 0,
   sha TEXT,
-  pushed INTEGER NOT NULL DEFAULT 0
+  pushed INTEGER NOT NULL DEFAULT 0,
+  pod_databases TEXT
 );
 CREATE INDEX IF NOT EXISTS deployments_project ON deployments(project_id, created_at);
 

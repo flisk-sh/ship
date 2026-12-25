@@ -34,7 +34,7 @@ async function read(env, person, opts) {
   await settle(env, person, opts);
   const id = person.githubId;
   const projects = await rows(env.DB.prepare('SELECT id, owner, repo, slug, target, provider, sevalla_app_id, created_at FROM projects WHERE user_id = ? ORDER BY created_at').bind(id));
-  const deployments = await rows(env.DB.prepare(`SELECT d.project_id, d.status, d.url, d.sha, d.created_at, (SELECT COUNT(*) FROM site_files f WHERE f.deployment_id = d.id) AS stored_files
+  const deployments = await rows(env.DB.prepare(`SELECT d.project_id, d.status, d.url, d.sha, d.pod_databases, d.created_at, (SELECT COUNT(*) FROM site_files f WHERE f.deployment_id = d.id) AS stored_files
     FROM deployments d JOIN projects p ON p.id = d.project_id WHERE p.user_id = ? ORDER BY d.created_at`).bind(id));
   const names = await rows(env.DB.prepare('SELECT s.project_id, s.name, s.updated_at FROM project_secrets s JOIN projects p ON p.id = s.project_id WHERE p.user_id = ? ORDER BY s.name').bind(id));
   const of = (list, project) => list.filter((r) => r.project_id === project).map(({ project_id: _, ...rest }) => rest);

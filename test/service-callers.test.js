@@ -4,6 +4,7 @@ import { actionOf, CALLERS } from '../src/service-callers.js';
 import { signServiceJwt } from '../src/service-jwt.js';
 import { sessionCookie } from './session.js';
 import { fakeD1 } from './d1.js';
+import { hiddenRepo, publicRepo } from './github-fake.js';
 import { keyEnv } from './fleet-key.js';
 
 const KID = '202612220900';
@@ -103,6 +104,27 @@ describe('calls from the connectors gateway (ADR 0028)', () => {
     expect(list.projects.map((p) => p.id)).toEqual([id]);
     const res = await call(env, 'POST', `/api/projects/${id}/deploy`, await approved('project_deploy'));
     expect([res.status, (await res.json()).needs]).toEqual([409, 'provider']);
+  });
+  test('asks before the person is asked: is there a provider, and can Ship read the repository (ADR 0041)', async () => {
+    const env = env0();
+    const ask = async (repo, connections, githubFetch) => {
+      const request = new Request(`${AUD}/api/projects?deploy=${encodeURIComponent(repo)}`, { headers: { authorization: `Bearer ${await approved('project_list')}` } });
+      const fetchImpl = async () => (connections ? Response.json({ pods: [], connections }) : Response.json({}, { status: 500 }));
+      return (await (await handle(request, env, { fetchImpl, githubFetch })).json()).deploy;
+    };
+    const upstash = { upstash: { hint: 'x' } };
+    expect(await ask('octo/hello', {}, publicRepo)).toMatchObject({ needs: 'provider' });
+    expect(await ask('octo/hello', upstash, hiddenRepo)).toMatchObject({ needs: 'repo', error: expect.stringContaining('to the public') });
+    expect(await ask('octo/hello', upstash, publicRepo)).toBeNull();
+    // Fleet is away: that is no reason to refuse, the deploy itself asks again.
+    expect(await ask('octo/hello', null, publicRepo)).toBeNull();
+    // The provider chosen for this project is not connected.
+    const { id } = await (await addRepo(env)).json();
+    await env.DB.prepare("UPDATE projects SET provider = 'e2b' WHERE id = ?").bind(id).run();
+    expect(await ask('Octo/Hello', upstash, publicRepo)).toMatchObject({ needs: 'provider', error: expect.stringContaining('chosen for this project') });
+    // Asking changes nothing, and nothing else answers it.
+    expect(await ask('not a repo', upstash, publicRepo)).toBeUndefined();
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM deployments').first()).n).toBe(0);
   });
   test('reads a deployment of its person only', async () => {
     const env = env0();

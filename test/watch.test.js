@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { PUSHES_PER_DAY, checkPushes, headSha } from '../src/watch.js';
+import { PUSHES_PER_DAY, checkPushes, headSha, readRepo, repoProblem } from '../src/watch.js';
 import { deploy } from '../src/deploy.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
+import { emptyRepo, hiddenRepo, publicRepo } from './github-fake.js';
 
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
@@ -21,6 +22,22 @@ describe('redeploy on push', () => {
   test('reads HEAD from the git protocol', async () => {
     expect(await headSha('octo', 'hello', refs(NEW))).toBe(NEW);
     expect(await headSha('octo', 'hello', async () => new Response('no', { status: 401 }))).toBeNull();
+  });
+
+  test('says why a repository cannot be read, and nothing when GitHub gives no answer', async () => {
+    const shop = { owner: 'octo', repo: 'shop' };
+    expect(await repoProblem(shop, hiddenRepo)).toContain('GitHub does not show octo/shop to the public');
+    expect(await repoProblem(shop, emptyRepo)).toContain('octo/shop has no commits yet');
+    for (const answer of [publicRepo, async () => new Response('busy', { status: 503 }), async () => new Response('odd'), async () => { throw new Error('offline'); }]) {
+      expect(await repoProblem(shop, answer)).toBeNull();
+    }
+  });
+
+  test('a repository with thousands of refs is read only as far as its first one', async () => {
+    let parts = 0;
+    const body = new ReadableStream({ pull: (c) => { c.enqueue(new TextEncoder().encode(parts++ ? 'more refs\n' : `0000015b${NEW} HEAD\0multi_ack\n`)); } });
+    expect(await readRepo('octo', 'big', async () => new Response(body))).toEqual({ state: 'public', sha: NEW });
+    expect(parts).toBeLessThan(5);
   });
 
   test('a new commit starts one deploy, the same commit none', async () => {

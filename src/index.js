@@ -15,11 +15,12 @@ import { appPath, sevallaClient } from './sevalla.js';
 
 import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
 import { lastDeployments, projectList } from './overview.js';
+import { databaseNames } from './own-database.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
 import { deployError, deployStep } from './deploy-steps.js';
 import { startJob, wakeOnVisit } from './wake.js';
-import { startWatch } from './watch.js';
+import { repoProblem, startWatch } from './watch.js';
 import { fleetClient } from './fleet.js';
 import { deleteProjectRows, personRoute } from './person.js';
 import { practiceRoute } from './practice.js';
@@ -47,6 +48,15 @@ const page = (html, status = 200) => new Response(html, {
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const ID = /^[0-9a-f]{16}$/;
 const tail = (log, n = 30) => String(log || '').split('\n').filter(Boolean).slice(-n).join('\n');
+
+// Why a deploy the person asks for could only fail, or null: nothing to run it on, or a repository Ship cannot read. Said now, not by
+// git in the log of a machine that was started for nothing. Without an answer from GitHub the deploy goes on.
+async function deployProblem(env, project, login, opts) {
+  const blocked = await targetOf(project).ready(env, project, login, opts);
+  if (blocked) return blocked;
+  const error = await repoProblem(project, opts.githubFetch);
+  return error ? { error, needs: 'repo', status: 400 } : null;
+}
 
 export async function handle(request, env, opts = {}) {
   const url = new URL(request.url);
@@ -209,7 +219,14 @@ export async function handle(request, env, opts = {}) {
   if (method === 'GET' && path === '/api/projects') {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
-    return json(await projectList(env, login, { id: myId, fetchImpl: opts.fetchImpl }));
+    const list = await projectList(env, login, { id: myId, fetchImpl: opts.fetchImpl });
+    // ?deploy=owner/name also asks whether a deploy of it could work now, so nobody is asked to approve one that cannot (ADR 0041).
+    const asked = parseRepo(url.searchParams.get('deploy'));
+    if (!asked) return json(list);
+    const had = await env.DB.prepare("SELECT provider FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
+      .bind(login, asked.owner, asked.repo, myId, myId).first();
+    const problem = await deployProblem(env, { ...asked, provider: had?.provider }, login, opts);
+    return json({ ...list, deploy: problem?.needs ? { error: problem.error, needs: problem.needs } : null });
   }
 
   // Stop what a project runs on and keep the project. Refused while a deploy is still running.
@@ -314,7 +331,7 @@ export async function handle(request, env, opts = {}) {
     const target = targetOf(project);
     const cannot = await target.canUse(env, login, myId);
     if (cannot) return json({ error: cannot }, 400);
-    const blocked = await target.ready(env, project, login, opts);
+    const blocked = await deployProblem(env, project, login, opts);
     if (blocked) return json({ error: blocked.error, needs: blocked.needs }, blocked.status);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     await startJob(env, { project, deploymentId, login }, opts);
@@ -406,10 +423,10 @@ export async function handle(request, env, opts = {}) {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
+    const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.pod_databases, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
       JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ? AND ${owns('p.')}`).bind(m[1], login, myId, myId).first();
     if (!d) return json({ error: 'not found' }, 404);
-    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, startedAt: d.created_at });
+    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, podDatabases: databaseNames(d.pod_databases), startedAt: d.created_at });
   }
 
   if (method === 'GET' && path === '/favicon.ico') {

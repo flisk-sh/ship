@@ -3,7 +3,7 @@
 // names, waits until it answers, and only then opens PORT. With a website it runs from inside that folder, so `vite` is the
 // project's own: the built website, and the paths of the `proxy` in vite.config.ts sent to the API, as in development.
 // Without one, PORT leads straight to the API, which `flisk create` binds to localhost only. When the API stops, all of it stops.
-import { PORT } from './pod.js';
+import { PORT, UP_LOG, logCommand } from './pod.js';
 
 export const SERVE_FILE = '.ship-serve.mjs';
 // Made when both answer. An open port is not enough: an API that ignores PORT could hold it.
@@ -65,9 +65,7 @@ export const readyScript = () => [
   '  if [ -f /tmp/up.exit ]; then break; fi',
   '  sleep 2',
   'done',
-  // The error's own line first: a stack trace pushes it out of the few characters the log shows.
-  `grep -m1 -E '(^|[A-Za-z ])[Ee]rror: ' /tmp/up.log | cut -c1-150`,
-  'tail -c 120 /tmp/up.log',
+  logCommand(UP_LOG),
   'exit 1',
 ].join('\n');
 

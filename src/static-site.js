@@ -80,6 +80,11 @@ export async function serveStatic(env, slug, request) {
     const f = await env.DB.prepare('SELECT type, data FROM site_files WHERE deployment_id = ? AND path = ?').bind(dep.id, p).first();
     if (f) return new Response(request.method === 'HEAD' ? null : bytesOf(f.data), { headers: { 'content-type': f.type, 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
   }
+  // A one-page app makes its own addresses in the browser: /about has no file, and the page itself knows what to show (ADR 0040).
+  if (/^[^.]*$/.test(base.split('/').pop()) && (request.headers.get('accept') || '').includes('text/html')) {
+    const { results: pages = [] } = await env.DB.prepare("SELECT path FROM site_files WHERE deployment_id = ? AND path LIKE '%.html' LIMIT 2").bind(dep.id).all();
+    if (pages.length === 1 && pages[0].path === 'index.html') return serveStatic(env, slug, new Request(new URL('/', request.url), { method: request.method }));
+  }
   const nf = await env.DB.prepare("SELECT type, data FROM site_files WHERE deployment_id = ? AND path = '404.html'").bind(dep.id).first();
   return new Response(nf ? bytesOf(nf.data) : 'Not found', { status: 404, headers: { 'content-type': nf ? nf.type : 'text/plain; charset=utf-8' } });
 }

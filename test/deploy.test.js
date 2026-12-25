@@ -19,7 +19,7 @@ describe('deploy', () => {
     const { fleet, deps, row } = setup();
     const r = await deploy(project, deps);
     expect(r.url).toBe('https://app-3000.example.test');
-    expect(names(fleet)).toEqual(['start', 'run', 'run', 'run', 'run', 'run', 'share']);
+    expect(names(fleet)).toEqual(['start', 'run', 'run', 'run', 'run', 'run', 'run', 'share']);
     const clone = fleet.calls[1][2];
     expect(clone).toContain("'https://github.com/octo/hello-world.git'");
     expect(row()).toMatchObject({ status: 'live', pod_id: 'pod1', url: 'https://app-3000.example.test' });
@@ -37,7 +37,7 @@ describe('deploy', () => {
 
   test('a health timeout stops the pod', async () => {
     const { fleet, deps, row } = setup({ run: (id, cmd) => ({ status: 200, data: { stdout: /curl/.test(cmd) ? '000' : '', exitCode: 0 }, error: null }) });
-    await expect(deploy(project, deps)).rejects.toThrow(/timed out/);
+    await expect(deploy(project, deps)).rejects.toThrow('the app did not answer on port 3000 in time');
     expect(fleet.calls.filter((c) => c[0] === 'run' && /curl/.test(c[2])).length).toBe(3);
     expect(names(fleet)).not.toContain('share');
     expect(fleet.calls.at(-1)).toEqual(['stop', 'pod1']);

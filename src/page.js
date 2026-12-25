@@ -93,6 +93,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 14
 .visit{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:8px;background:var(--btn);color:#fff;font-weight:600;font-size:16px;text-decoration:none;margin-bottom:8px}
 .wide{width:100%;margin-bottom:8px}
 .run details{margin-top:14px}.run summary{cursor:pointer;min-height:40px;line-height:40px;color:var(--muted)}
+.keep{border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin:0 0 12px}.keep p{margin:0 0 4px}.run .keep details{margin-top:0}.keep ol{margin:4px 0;padding-left:20px}.keep .secf{margin:8px 0}
 .run .why{border:1px solid var(--bad);border-radius:8px;padding:10px 12px;margin:0 0 12px;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){.steps i,.won,.dot{animation:none!important}}
 /* The start page, for people who are not signed in. */
@@ -182,9 +183,9 @@ live</pre></section>
       </ol>
       <section class="know"><h2>Good to know</h2><dl>
         <dt>Public repos only</dt><dd>Ship cannot read a private repo.</dd>
-        <dt>What it can run</dt><dd>Node apps with a start script, and sites that build to plain HTML. If your app needs Postgres or MongoDB, Ship starts one next to it.</dd>
+        <dt>What it can run</dt><dd>Node apps with a start script, sites that build to plain HTML, and plain HTML pages. If your app needs Postgres or MongoDB, Ship starts one next to it.</dd>
         <dt>Apps go to sleep</dt><dd>An app with a server stops after 30 minutes. The next visit wakes it, which takes a few minutes. Static sites stay online.</dd>
-        <dt>Data does not last</dt><dd>That database starts empty each time the app wakes or is deployed again. To keep data, connect your own database in the project's secrets.</dd>
+        <dt>Data does not last</dt><dd>That database starts empty each time the app wakes or is deployed again. To keep the data, paste the address of your own free database once the app is live.</dd>
       </dl></section>
     </div>
     <div class="grid" id="grid">
@@ -279,7 +280,7 @@ function renderTotal() {
 }
 
 // A new deploy starts from nothing: the steps and the error of the last one go.
-function newRun(p) { Object.assign(p, { status: 'queued', log: '', step: 0, reason: null, startedAt: new Date().toISOString(), sleeping: false }); save(); }
+function newRun(p) { Object.assign(p, { status: 'queued', log: '', step: 0, reason: null, startedAt: new Date().toISOString(), sleeping: false, podDatabases: [] }); save(); }
 
 async function act(p, what) {
   if (what === 'flisk-link') return linkFlisk(p);
@@ -537,6 +538,47 @@ function renderGrid() {
 // A deploy in people's words: what is done, what runs now, and what went wrong where. The server says which step.
 const STEPS = [['Start a machine', 'Starting'], ['Get the code', 'Getting code'], ['Build', 'Building'], ['Go online', 'Going online']];
 let logOpen = false;
+// A database Ship started is lost with the pod (ADR 0042). The way out is one of the person's own; these two have a free plan.
+const OWN_DATABASE = [
+  { label: 'Postgres', names: ['DATABASE_URL'], scheme: /postgres(?:ql)?:[/][/][^ "']+/i, starts: 'postgresql://',
+    steps: ['Sign up at <a href="https://neon.com" target="_blank" rel="noopener">Neon</a>. It is free and asks for no card', 'Create a project, press Connect and turn Connection pooling off', 'Copy the connection string and paste it here'] },
+  { label: 'MongoDB', names: ['MONGODB_URI', 'MONGO_URI', 'MONGO_URL'], scheme: /mongodb(?:[+]srv)?:[/][/][^ "']+/i, starts: 'mongodb+srv://',
+    steps: ['Sign up at <a href="https://www.mongodb.com/atlas" target="_blank" rel="noopener">MongoDB Atlas</a> and create a free cluster with a database user', 'Under Network Access, allow access from anywhere: the address of your app changes at each wake. The password is then all that protects the data, so use a long one', 'Press Connect, then Drivers. Copy the connection string, put the password in it and paste it here'] },
+];
+// The address out of what people paste, which may be a whole psql command. { error } says what is wrong with it.
+function databaseAddress(kind, text) {
+  const address = (kind.scheme.exec(text) || [])[0];
+  if (!address) return { error: 'The address starts with ' + kind.starts };
+  if (/[<>]/.test(address)) return { error: 'Put your database password in the address first, in place of the part between < and >.' };
+  if (/^(localhost|127[.]|0[.]0[.]0[.]0|[[]::1)/i.test(address.replace(/^[^/]*[/][/]/, '').split(/[/?]/)[0].split('@').pop())) return { error: 'That database is on your own computer. The app cannot reach it.' };
+  return { address };
+}
+function keepDataHtml(p) {
+  const names = p.podDatabases || [];
+  const kinds = OWN_DATABASE.filter((k) => k.names.some((n) => names.includes(n)));
+  if (!kinds.length) return '';
+  return '<div class="keep"><p><b>This app' + "'" + 's data is lost when it sleeps</b> or is deployed again.</p>' + kinds.map((k) => '<details><summary>Keep it in your own free ' + k.label + '</summary><ol>'
+    + k.steps.map((s) => '<li>' + s + '</li>').join('') + '</ol><form class="secf" data-keep="' + k.label + '"><input type="password" aria-label="' + k.label + ' address" placeholder="' + k.starts + '..." autocomplete="off" required><button>Save and deploy again</button></form>'
+    + '<p class="muted">The address is stored sealed and never shown again. What is in the app now is not copied.</p><div role="status"></div></details>').join('') + '</div>';
+}
+function bindKeepData(p) {
+  $('body').querySelectorAll('[data-keep]').forEach((form) => form.onsubmit = async (e) => {
+    e.preventDefault();
+    const kind = OWN_DATABASE.find((k) => k.label === form.dataset.keep), input = form.querySelector('input'), button = form.querySelector('button');
+    const say = (t) => { form.parentElement.querySelector('[role=status]').textContent = t; };
+    const { address, error } = databaseAddress(kind, input.value);
+    if (error) return say(error);
+    button.disabled = true;
+    say('Saving...');
+    const body = Object.fromEntries(kind.names.filter((n) => p.podDatabases.includes(n)).map((n) => [n, address]));
+    const r = await api('/api/projects/' + p.id + '/secrets', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    if (!r || !r.ok) { button.disabled = false; return say(r ? (await r.json().catch(() => ({}))).error || 'Could not save it.' : 'Could not reach Ship.'); }
+    input.value = '';
+    say('Saved.');
+    act(p, 'deploy');
+    button.disabled = false;
+  });
+}
 const since = (at) => { const s = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; };
 function stepsHtml(p) {
   if (p.status === 'failed' && p.step === undefined) return '<p class="muted">Reading the log...</p>';
@@ -550,17 +592,18 @@ function renderRun(p) {
   const link = p.url ? '<p><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.url.replace(/^https?:[/][/]/, '')) + '</a></p>' : '';
   const open = (label) => (p.url ? '<a class="visit" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + label + '</a><button type="button" class="ghost wide" id="copy">Copy link</button>' : '');
   let h;
-  if (p.sleeping) h = '<h2>' + esc(p.repo) + ' is asleep</h2><p class="muted">It costs nothing now. The next visit wakes it, which takes a few minutes.</p>' + open('Wake it');
+  if (p.sleeping) h = '<h2>' + esc(p.repo) + ' is asleep</h2><p class="muted">It costs nothing now. The next visit wakes it, which takes a few minutes.</p>' + open('Wake it') + keepDataHtml(p);
   else if (p.status === 'live') {
     const stays = p.static || p.target === 'sevalla' ? 'It stays online.' : stopAfter ? 'It goes to sleep after ' + stopAfter + ' minutes. The next visit wakes it.' : '';
-    h = '<div class="won" aria-hidden="true">✓</div><h2>' + esc(p.repo) + ' is live</h2>' + link + open('Open your site') + '<p class="muted">Anyone with the link can open it. ' + stays + '</p>';
+    h = '<div class="won" aria-hidden="true">✓</div><h2>' + esc(p.repo) + ' is live</h2>' + link + open('Open your site') + '<p class="muted">Anyone with the link can open it. ' + stays + '</p>' + keepDataHtml(p);
   } else if (p.status === 'failed') {
     h = '<h2>The deploy failed</h2>' + stepsHtml(p) + (p.reason ? '<p class="why">' + esc(p.reason) + '</p>' : '') + '<button type="button" class="wide" data-act="deploy">Try again</button>';
   } else if (p.status === 'stopped' || p.status === 'replaced') {
     h = '<h2>' + esc(p.repo) + ' is stopped</h2><p class="muted">Its link does not work now.</p><button type="button" class="wide" data-act="deploy">Start it</button>';
   } else h = '<h2>Putting ' + esc(p.repo) + ' online</h2><p class="muted">' + (p.startedAt ? since(p.startedAt) + ' so far. ' : '') + 'You can close this page; the deploy goes on.</p>' + stepsHtml(p);
-  $('body').innerHTML = '<div class="run">' + h + '<details' + (logOpen ? ' open' : '') + '><summary>Full log</summary><pre>' + esc(p.log || 'No log yet.') + '</pre></details></div>';
-  $('body').querySelector('details').ontoggle = (e) => { logOpen = e.target.open; };
+  $('body').innerHTML = '<div class="run">' + h + '<details class="log"' + (logOpen ? ' open' : '') + '><summary>Full log</summary><pre>' + esc(p.log || 'No log yet.') + '</pre></details></div>';
+  bindKeepData(p);
+  $('body').querySelector('.log').ontoggle = (e) => { logOpen = e.target.open; };
   bindActs($('body'), p);
   if ($('copy')) $('copy').onclick = async () => {
     const ok = await navigator.clipboard.writeText(p.url).then(() => true, () => false);
@@ -744,7 +787,7 @@ async function check(p, since) {
   const r = await res.json().catch(() => ({ error: 'unreadable answer' }));
   // Not signed in (or not this person's deploy): say so, instead of leaving the card at Queued with no message.
   if (r.error) { watching.delete(p.id); return msg(res.status === 401 ? 'Sign in again to see this deploy.' : 'This deploy is not on your account.'); }
-  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.step = r.step; p.reason = r.reason; p.static = r.static; p.startedAt = r.startedAt; p.target = r.target || p.target; p.direct = r.url || p.direct;
+  p.status = r.status; p.url = r.shortDomain || r.domain || r.url || p.url; p.long = r.domain || r.url || p.long; p.log = r.log; p.step = r.step; p.reason = r.reason; p.static = r.static; p.podDatabases = r.podDatabases; p.startedAt = r.startedAt; p.target = r.target || p.target; p.direct = r.url || p.direct;
   save(); renderGrid(); if (current && current.id === p.id) { current = p; if (tab !== 'share' || done(r.status)) renderSide(); }
   if (!done(r.status)) { msg(STEPS[r.step || 0][1] + '...'); again(); }
   else { watching.delete(p.id); msg(r.status === 'live' ? p.repo + ' is live.' : r.status === 'failed' ? 'The deploy of ' + p.repo + ' failed.' : ''); refresh(); }
