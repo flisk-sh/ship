@@ -1,6 +1,7 @@
 // A brand-new person's first deploy, in a real browser: signed out, no provider, one repo.
 import { expect, test } from 'bun:test';
 import { chromePath, openChrome } from './chrome.js';
+import { appEnv } from './private-github.js';
 import { fits, GOOD_KEY, newShip, says } from './local-ship.js';
 
 async function firstDeploy(screen, arrive) {
@@ -84,6 +85,35 @@ async function unreadableRepo(screen) {
   }
 }
 
+// With Ship's GitHub app set up (ADR 0045), a private repo comes with the way to GitHub's page, and is still in the box afterwards.
+async function pickRepo(screen) {
+  const ship = newShip({ more: appEnv });
+  ship.connections.upstash = { hint: 'test' };
+  let chrome;
+  try {
+    chrome = await openChrome(screen);
+    const { until, click, read } = chrome;
+    await chrome.goto(`${ship.origin}/?repo=octo/private`);
+    await until("document.querySelector('#go').textContent === 'Sign in with GitHub'", 'the sign-in button');
+    expect(await read(says('You pick on GitHub which ones Ship may read.'))).toBe(true);
+    await click('#go');
+    await until(says('Press Deploy to put octo/private online.'), 'the way back from sign-in');
+    await click('#go');
+    await until("!!document.querySelector('#pick')", 'the link to GitHub');
+    expect(await read(says('Ship cannot read octo/private. Check the name.'))).toBe(true);
+    expect(await read("document.querySelector('#pick').href")).toBe('https://github.com/apps/flisk-ship/installations/new');
+    expect(await read(fits)).toBe(true);
+    expect(ship.pods).toEqual([]);
+    // GitHub sends the person back to the start page, with words of its own in the address.
+    await chrome.goto(`${ship.origin}/?installation_id=1&setup_action=install`);
+    await until(says('Press Deploy to put octo/private online.'), 'the repo still in the box');
+    expect(chrome.errors).toEqual([]);
+  } finally {
+    await chrome?.close();
+    ship.stop();
+  }
+}
+
 // Without Chrome these are skipped on a person's computer. CI has it, and must not skip them unnoticed.
 const browserTest = chromePath || process.env.CI ? test.concurrent : test.skip;
 
@@ -97,3 +127,5 @@ browserTest('a new person comes from a deploy button, on a phone', () => firstDe
 }), 60000);
 
 browserTest('a private repo is refused in words, before a machine starts, on a phone', () => unreadableRepo({ width: 375, height: 812, mobile: true }), 60000);
+
+browserTest('a private repo comes with the way to let Ship read it, on a phone', () => pickRepo({ width: 375, height: 812, mobile: true }), 60000);

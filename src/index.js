@@ -4,7 +4,7 @@ import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
 import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
 import { serveStatic, uploadRoute } from './static-site.js';
-import { PAGE } from './page.js';
+import { PAGE, PAGE_PRIVATE } from './page.js';
 import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
 import { OWNS, claimRows, owns } from './people.js';
@@ -20,7 +20,8 @@ import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
 import { deployError, deployStep } from './deploy-steps.js';
 import { startJob, wakeOnVisit } from './wake.js';
-import { repoProblem, startWatch } from './watch.js';
+import { startWatch } from './watch.js';
+import { privateReady, repoProblem, sourceRoute } from './private-repo.js';
 import { fleetClient } from './fleet.js';
 import { deleteProjectRows, personRoute } from './person.js';
 import { practiceRoute } from './practice.js';
@@ -54,8 +55,8 @@ const tail = (log, n = 30) => String(log || '').split('\n').filter(Boolean).slic
 async function deployProblem(env, project, login, opts) {
   const blocked = await targetOf(project).ready(env, project, login, opts);
   if (blocked) return blocked;
-  const error = await repoProblem(project, opts.githubFetch);
-  return error ? { error, needs: 'repo', status: 400 } : null;
+  const problem = await repoProblem(env, project, login, opts.githubFetch);
+  return problem ? { ...problem, needs: 'repo', status: 400 } : null;
 }
 
 export async function handle(request, env, opts = {}) {
@@ -77,6 +78,9 @@ export async function handle(request, env, opts = {}) {
 
   // A pod uploading the files of a site it just built (token per running deployment).
   if (path.startsWith('/api/upload/')) return (await uploadRoute(env, request, url)) || json({ error: 'not found' }, 404);
+
+  // A pod cloning a private repository (ADR 0045), with a token per running deployment too.
+  if (path.startsWith('/api/source/')) return sourceRoute(env, request, url, opts.githubFetch);
 
   // Deployed apps read public GitHub through ship, with a key per project; the real token stays in this Worker.
   if (path.startsWith('/gh/')) return githubProxy(env, request, url, opts.fetchImpl);
@@ -112,7 +116,8 @@ export async function handle(request, env, opts = {}) {
   if (method === 'GET' && path === '/') {
     await startWatch(env);
     const mine = await readAccount(env, request);
-    return page(mine ? PAGE.replace('<body class="out">', `<body data-account="${mine.id}">`) : PAGE);
+    const html = privateReady(env) ? PAGE_PRIVATE : PAGE;
+    return page(mine ? html.replace('<body class="out">', `<body data-account="${mine.id}">`) : html);
   }
 
   if (method === 'GET' && path === '/og.png') return new Response(Uint8Array.from(atob(OG_PNG), (c) => c.charCodeAt(0)), {
@@ -225,8 +230,8 @@ export async function handle(request, env, opts = {}) {
     if (!asked) return json(list);
     const had = await env.DB.prepare("SELECT provider FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
       .bind(login, asked.owner, asked.repo, myId, myId).first();
-    const problem = await deployProblem(env, { ...asked, provider: had?.provider }, login, opts);
-    return json({ ...list, deploy: problem?.needs ? { error: problem.error, needs: problem.needs } : null });
+    const problem = await deployProblem(env, { ...asked, provider: had?.provider, user_id: myId }, login, opts);
+    return json({ ...list, deploy: problem?.needs ? { error: problem.install ? `${problem.error} ${problem.install}` : problem.error, needs: problem.needs } : null });
   }
 
   // Stop what a project runs on and keep the project. Refused while a deploy is still running.
@@ -332,7 +337,7 @@ export async function handle(request, env, opts = {}) {
     const cannot = await target.canUse(env, login, myId);
     if (cannot) return json({ error: cannot }, 400);
     const blocked = await deployProblem(env, project, login, opts);
-    if (blocked) return json({ error: blocked.error, needs: blocked.needs }, blocked.status);
+    if (blocked) return json({ error: blocked.error, needs: blocked.needs, install: blocked.install }, blocked.status);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     await startJob(env, { project, deploymentId, login }, opts);
     await startWatch(env);

@@ -14,6 +14,7 @@ import { STOPPED } from './pod.js';
 import { hasUserKey, loadUserKey } from './secrets.js';
 import { deleteSevallaApp, deploySevalla } from './sevalla.js';
 import { uploadToken } from './static-site.js';
+import { privateSource } from './private-repo.js';
 import { proxyBase, proxyKey } from './github-proxy.js';
 
 const origin = (env) => env.PUBLIC_ORIGIN || 'https://ship.flisk.si';
@@ -47,7 +48,7 @@ const fleet = {
     const client = fleetClient(env, login);
     // Only the person's own free providers. When Fleet cannot say which are connected, nothing is started.
     const order = freeOrder(await connectedProviders(env, login).catch(() => []), project.provider || null);
-    await deploy(project, { db: env.DB, fleet: client, deploymentId, secrets, upload, github, order });
+    await deploy(project, { db: env.DB, fleet: client, deploymentId, secrets, upload, github, order, source: () => privateSource(env, project, login, { origin: origin(env), deploymentId }) });
     await retireOldPods(env.DB, client, project.id, deploymentId).catch(() => {});
   },
   // Every pod the project ever had; a pod that cannot be confirmed stopped keeps the project, so it can be retried.

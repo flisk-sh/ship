@@ -3,48 +3,15 @@
 // clones the newest code anyway.
 import { targetOf } from './targets.js';
 import { NOT_THEIRS } from './people.js';
+import { readRepoFor } from './private-repo.js';
 import { startJob } from './wake.js';
 
 export const WATCH_EVERY_MS = 2 * 60 * 1000;
 export const PUSHES_PER_DAY = 10;
 // Free Workers allow 50 outgoing requests in one run; the longest unchecked projects go first.
 const PER_RUN = 20;
-
-const GITHUB_WAIT_MS = 5000;
-
-// What GitHub shows someone without an account, which is how a pod clones: { state, sha }. state is 'public', 'empty' (no commit yet),
-// 'hidden' (private, or it does not exist: GitHub does not say which) or 'unknown' (GitHub gave no usable answer).
-export async function readRepo(owner, repo, fetchImpl = fetch) {
-  try {
-    const res = await fetchImpl(`https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`, { headers: { 'user-agent': 'git/flisk-ship' }, signal: AbortSignal.timeout(GITHUB_WAIT_MS) });
-    if (res.status === 401 || res.status === 404) { await res.body?.cancel(); return { state: 'hidden', sha: null }; }
-    if (!res.ok || !res.body) return { state: 'unknown', sha: null };
-    // HEAD is the first ref. A big repository lists thousands more, so stop as soon as it was read.
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let text = '';
-    while (!text.includes('\0')) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      text += decoder.decode(value, { stream: true });
-    }
-    await reader.cancel();
-    const sha = /([0-9a-f]{40}) HEAD\0/.exec(text)?.[1] || null;
-    return { state: sha ? 'public' : text.includes('capabilities^{}') ? 'empty' : 'unknown', sha };
-  } catch {
-    return { state: 'unknown', sha: null };
-  }
-}
-
-export const headSha = async (owner, repo, fetchImpl) => (await readRepo(owner, repo, fetchImpl)).sha;
-
-// Why a deploy of this repository could only fail, in words for the person, or null. Asked before a machine is started.
-export async function repoProblem({ owner, repo }, fetchImpl) {
-  const { state } = await readRepo(owner, repo, fetchImpl);
-  if (state === 'hidden') return `GitHub does not show ${owner}/${repo} to the public. Check the name, or make the repository public: Ship cannot read a private one.`;
-  if (state === 'empty') return `${owner}/${repo} has no commits yet. Push your code to GitHub first.`;
-  return null;
-}
+// A private repository takes five (ADR 0045). The id fill on the same alarm needs some too.
+const STOP_AT = 35;
 
 // The watcher is one Durable Object with an alarm; waking it again while it runs changes nothing.
 export async function startWatch(env) {
@@ -58,12 +25,15 @@ export async function checkPushes(env, opts = {}, now = Date.now()) {
     WHERE COALESCE(p.target, 'fleet') = 'fleet' AND p.user_id IS NOT ${NOT_THEIRS} AND EXISTS (SELECT 1 FROM deployments d WHERE d.project_id = p.id AND d.status IN ('live', 'queued', 'running'))
     ORDER BY COALESCE(p.checked_at, '') LIMIT ${PER_RUN}`).all();
 
+  let requests = 0;
+  const counted = (...a) => { requests++; return (opts.fetchImpl || fetch)(...a); };
   for (const { user_login: login, ...project } of projects) {
+    if (requests >= STOP_AT) break;
     await env.DB.prepare('UPDATE projects SET checked_at = ? WHERE id = ?').bind(new Date(now).toISOString(), project.id).run();
     if (!(await env.DB.prepare("SELECT 1 AS up FROM deployments WHERE project_id = ? AND status = 'live' LIMIT 1").bind(project.id).first())) continue;
     const last = await env.DB.prepare('SELECT id, status, sha FROM deployments WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(project.id).first();
     if (last.status === 'queued' || last.status === 'running') continue;
-    const head = await headSha(project.owner, project.repo, opts.fetchImpl);
+    const { sha: head } = await readRepoFor(env, project, login, counted);
     if (!head || head === last.sha) continue;
     // A deploy from before ship recorded commits: remember where the repository is now.
     if (!last.sha) {

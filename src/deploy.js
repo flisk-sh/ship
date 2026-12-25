@@ -16,6 +16,13 @@ export {
 
 // Re-validated here, so no caller can reach the shell with an unchecked name. The single quotes cannot be closed by a valid name.
 export const cloneCommand = (owner, repo) => `git clone --depth 1 -- 'https://github.com/${owner}/${repo}.git' "${APP_DIR}"`;
+// A private repository is cloned through ship (ADR 0045). The key for it is in a git settings file, for that one address, and the file is
+// deleted whether the clone works or not, before anything of the app runs. The clone then names GitHub as where it came from.
+const CLONE_FILE = '$HOME/.ship-clone';
+export const CLONE_PATH = CLONE_FILE.replace('$HOME', '~');
+export const cloneSettings = ({ url, header }) => `[http "${url}"]\n\textraHeader = ${header}\n\tuserAgent = git/ship-clone\n`;
+export const prepareCloneCommand = () => `umask 077; : > "${CLONE_FILE}" && chmod 600 "${CLONE_FILE}"`;
+export const clonePrivateCommand = (owner, repo, { url }) => `GIT_CONFIG_GLOBAL="${CLONE_FILE}" git clone --depth 1 -- '${url}' "${APP_DIR}"; C=$?; rm -f "${CLONE_FILE}"; [ $C = 0 ] && git -C "${APP_DIR}" remote set-url origin 'https://github.com/${owner}/${repo}.git'`;
 export const headCommand = () => `git -C "${APP_DIR}" rev-parse HEAD`;
 // Secrets are never part of a command: Fleet keeps the start of every command in its usage log. They go as a file, of which
 // Fleet keeps only the path. The empty file is made first, so it is never readable by others.
@@ -46,13 +53,20 @@ export async function retireOldPods(db, fleet, projectId, keepId) {
 }
 
 export async function deploy(project, deps) {
-  const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null, order = null } = deps;
+  const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null, order = null, source = async () => null } = deps;
   let pod = null;
   let secrets = deps.secrets || {};
   const log = async (line) => db.prepare(`UPDATE deployments SET log = log || ? WHERE id = ?`).bind(`${line}\n`, deploymentId).run();
   const set = async (fields) => {
     const keys = Object.keys(fields);
     await db.prepare(`UPDATE deployments SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...keys.map((k) => fields[k]), deploymentId).run();
+  };
+
+  // A file with a secret in it: made empty and private first, then filled by Fleet's file call.
+  const writeFile = async (prepare, path, text, what) => {
+    const made = await fleet.run(pod.id, prepare);
+    const wrote = made.error || (made.data?.exitCode ?? 0) !== 0 ? made : await fleet.write(pod.id, path, text);
+    if (wrote.error || (wrote.data?.exitCode ?? 0) !== 0) throw fail(`${what} failed: ${wrote.error || 'exit ' + wrote.data?.exitCode}`);
   };
 
   try {
@@ -62,6 +76,8 @@ export async function deploy(project, deps) {
 
     // order: the providers this pod may start on. An empty one must not reach Fleet, which would then pick any.
     if (order && !order.length) throw fail('no free provider to run on: open Providers and connect one (or set this project back to Automatic)');
+    // Asked before the pod, so none is started for a repository that ship may not read any more.
+    const from = await source();
     await log('start pod');
     const made = await fleet.start(order || []);
     if (made.error || !made.data?.id) throw fail(`start pod failed: ${made.error || 'no pod id'}`);
@@ -71,7 +87,9 @@ export async function deploy(project, deps) {
 
     await log(`clone ${parsed.owner}/${parsed.repo}`);
     // The clone also says which commit it got, so a later push is noticed (ADR 0015).
-    const cloned = await pod.step(`${cloneCommand(parsed.owner, parsed.repo)} && ${headCommand()}`, 'clone', 120);
+    if (from) await writeFile(prepareCloneCommand(), CLONE_PATH, cloneSettings(from), 'preparing the clone');
+    const clone = from ? clonePrivateCommand(parsed.owner, parsed.repo, from) : cloneCommand(parsed.owner, parsed.repo);
+    const cloned = await pod.step(`${clone} && ${headCommand()}`, 'clone', 120);
     const sha = String(cloned?.stdout ?? '').trim();
     if (/^[0-9a-f]{40}$/.test(sha)) await set({ sha });
 
@@ -84,13 +102,11 @@ export async function deploy(project, deps) {
     if (names.length) {
       // Names only: values never reach the log.
       await log(`write app secrets: ${names.sort((a, b) => a.localeCompare(b)).join(', ')}`);
-      const made = await fleet.run(pod.id, prepareEnvCommand());
-      const wrote = made.error || (made.data?.exitCode ?? 0) !== 0 ? made : await fleet.write(pod.id, ENV_PATH, envFile(secrets));
-      if (wrote.error || (wrote.data?.exitCode ?? 0) !== 0) throw fail(`writing app secrets failed: ${wrote.error || 'exit ' + wrote.data?.exitCode}`);
+      await writeFile(prepareEnvCommand(), ENV_PATH, envFile(secrets), 'writing app secrets');
     }
 
     const kind = await detectKind(pod);
-    const result = await kind.run({ pod, log, project, deploymentId, upload, polls: { build: buildPolls, upload: uploadPolls } });
+    const result = await kind.run({ pod, log, project, isPrivate: !!from, deploymentId, upload, polls: { build: buildPolls, upload: uploadPolls } });
     if (result.url) {
       // Live somewhere else (a site stored on ship): the pod is not needed any more.
       await set({ status: 'live', url: result.url });

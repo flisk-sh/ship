@@ -31,7 +31,7 @@ In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRep
 ## Other services
 
 - login.flisk.si, to sign you in with GitHub.
-- GitHub, to read a public repository and public account details such as a login name.
+- GitHub, to read a public repository and public account details such as a login name. If you let Ship read a private repository on GitHub, Ship reads its code at each deploy and passes it to the place that runs your app. It keeps no key to it, and you can take the repository back on GitHub at any time.
 - Cloudflare DNS (cloudflare-dns.com), to check whether a short name is free.
 - The place that runs your app: Sevalla with your own key, or a sandbox provider from the list in the app (such as Upstash Box, E2B, Daytona or Morph).
 - fleet.flisk.si, for sandboxes that Flisk starts for you.

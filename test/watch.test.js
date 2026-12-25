@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { PUSHES_PER_DAY, checkPushes, headSha, readRepo, repoProblem } from '../src/watch.js';
+import { PUSHES_PER_DAY, checkPushes } from '../src/watch.js';
+import { readRepo } from '../src/repo.js';
+import { repoProblem } from '../src/private-repo.js';
 import { deploy } from '../src/deploy.js';
 import { fakeD1 } from './d1.js';
 import { fakeFleet } from './fleet-fake.js';
@@ -20,16 +22,16 @@ async function setup({ status = 'live', sha = OLD } = {}) {
 
 describe('redeploy on push', () => {
   test('reads HEAD from the git protocol', async () => {
-    expect(await headSha('octo', 'hello', refs(NEW))).toBe(NEW);
-    expect(await headSha('octo', 'hello', async () => new Response('no', { status: 401 }))).toBeNull();
+    expect((await readRepo('octo', 'hello', refs(NEW))).sha).toBe(NEW);
+    expect((await readRepo('octo', 'hello', async () => new Response('no', { status: 401 }))).sha).toBeNull();
   });
 
   test('says why a repository cannot be read, and nothing when GitHub gives no answer', async () => {
     const shop = { owner: 'octo', repo: 'shop' };
-    expect(await repoProblem(shop, hiddenRepo)).toContain('GitHub does not show octo/shop to the public');
-    expect(await repoProblem(shop, emptyRepo)).toContain('octo/shop has no commits yet');
+    expect((await repoProblem({}, shop, 'octo', hiddenRepo))?.error).toContain('GitHub does not show octo/shop to the public');
+    expect((await repoProblem({}, shop, 'octo', emptyRepo))?.error).toContain('octo/shop has no commits yet');
     for (const answer of [publicRepo, async () => new Response('busy', { status: 503 }), async () => new Response('odd'), async () => { throw new Error('offline'); }]) {
-      expect(await repoProblem(shop, answer)).toBeNull();
+      expect(await repoProblem({}, shop, 'octo', answer)).toBeNull();
     }
   });
 
