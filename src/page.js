@@ -399,7 +399,7 @@ function firstProviderHtml(d) {
   const intro = '<h3>Connect a free provider</h3><p class="muted">Your app runs on a small machine from a provider, on your own free account there. You connect it once.</p>';
   if (!first) return intro + rest.map(providerHtml).join('');
   return intro + '<div class="prov first"><b>' + esc(first.label) + '</b><span class="muted">Recommended. ' + esc(first.credit) + '</span>'
-    + '<ol><li>Open <a href="' + esc(first.keyPage) + '" target="_blank" rel="noopener">' + esc(first.label) + '</a> and sign up</li><li>Create an API key there</li><li>Paste it here</li></ol>'
+    + '<ol><li>Open <a href="' + esc(first.keyPage) + '" target="_blank" rel="noopener">' + esc(first.label) + '</a> and sign up</li><li>Create a Box API key there: open Box, then Settings, then Box API Keys</li><li>Paste it here</li></ol>'
     + connectForm(first) + '<p class="muted" style="margin:8px 0 0">The key is stored sealed and never shown again.</p></div>'
     + '<details><summary>Use another provider</summary>' + rest.map(providerHtml).join('') + '</details>';
 }

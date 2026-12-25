@@ -22,7 +22,9 @@ async function firstDeploy(screen, arrive) {
     await until(says('Connect a free provider'), 'the question for a provider');
     expect(await read(fits)).toBe(true);
     expect(await read("document.querySelector('.prov.first').innerText")).toContain('Upstash');
-    expect(await read("document.querySelector('.prov.first ol a').href")).toStartWith('https://');
+    // Upstash has keys for each of its products. The steps name the right one, and the link opens its page.
+    expect(await read("document.querySelector('.prov.first').innerText")).toContain('Box API key');
+    expect(await read("document.querySelector('.prov.first ol a').href")).toBe('https://console.upstash.com/box?tab=settings&section=api-keys');
     expect(ship.deploys()).toEqual([]);
     expect(ship.pods).toEqual([]);
 
