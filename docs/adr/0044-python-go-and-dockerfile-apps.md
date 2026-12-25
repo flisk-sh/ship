@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # Python, Go and Dockerfile apps go online too
 
