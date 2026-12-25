@@ -4,7 +4,7 @@ import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
 import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
 import { serveStatic, uploadRoute } from './static-site.js';
-import { PAGE, PAGE_PRIVATE } from './page.js';
+import { isPage, pageHtml, sharedPage } from './pages.js';
 import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
 import { OWNS, claimRows, owns } from './people.js';
@@ -21,7 +21,7 @@ import { FACTS } from './fleet-providers.generated.js';
 import { deployError, deployStep } from './deploy-steps.js';
 import { startJob, wakeOnVisit } from './wake.js';
 import { startWatch } from './watch.js';
-import { privateReady, repoProblem, sourceRoute } from './private-repo.js';
+import { repoProblem, sourceRoute } from './private-repo.js';
 import { fleetClient } from './fleet.js';
 import { deleteProjectRows, personRoute } from './person.js';
 import { practiceRoute } from './practice.js';
@@ -36,7 +36,7 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
-const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://flisk.si https://flisk.sh; style-src 'self' 'unsafe-inline' https://flisk.si; font-src https://raw.githubusercontent.com; img-src 'self' data: https://flisk.si; connect-src 'self' https://analytics.flisk.si; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const PAGE_CSP = "default-src 'none'; script-src 'self' https://flisk.si https://flisk.sh; style-src 'self' 'unsafe-inline' https://flisk.si; font-src https://raw.githubusercontent.com; img-src 'self' data: https://github.com https://avatars.githubusercontent.com https://flisk.si; connect-src 'self' https://analytics.flisk.si; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -44,7 +44,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 });
 const page = (html, status = 200) => new Response(html, {
   status,
-  headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_CSP, ...SECURITY_HEADERS },
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': PAGE_CSP, ...SECURITY_HEADERS },
 });
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const ID = /^[0-9a-f]{16}$/;
@@ -113,12 +113,13 @@ export async function handle(request, env, opts = {}) {
   const myId = account?.id ?? null;
   const person = async () => account?.login ?? null;
 
-  if (method === 'GET' && path === '/') {
+  // The pages. Any other address shows the same page with "not found", at the end of this function.
+  if (method === 'GET' && isPage(path)) {
     await startWatch(env);
-    const mine = await readAccount(env, request);
-    const html = privateReady(env) ? PAGE_PRIVATE : PAGE;
-    return page(mine ? html.replace('<body class="out">', `<body data-account="${mine.id}">`) : html);
+    const html = await pageHtml(env, origin);
+    return html ? page(html) : page('<p>Ship could not open its page. Reload to try again.</p>', 503);
   }
+  if (method === 'GET' && sharedPage(path)) return new Response(null, { status: 301, headers: { location: sharedPage(path) } });
 
   if (method === 'GET' && path === '/og.png') return new Response(Uint8Array.from(atob(OG_PNG), (c) => c.charCodeAt(0)), {
     headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', ...SECURITY_HEADERS },
@@ -130,16 +131,16 @@ export async function handle(request, env, opts = {}) {
   });
 
   // Sign-in: identity comes from login.flisk.si (the same GitHub app as chat), through the shared file flisk-session.js.
-  // ?switch=1 opens GitHub's own picker, and ?as=<name> suggests the account in it (flisk-sh/connectors ADR 0133).
+  // ?next= is the page to come back to, on this site only. ?switch=1 opens GitHub's own picker, and ?as=<name> suggests the account in it (flisk-sh/connectors ADR 0133).
   if (method === 'GET' && path === '/auth/start') {
     if (!auth.ready(env)) return page('<p>Sign-in is not set up on this copy of Ship yet.</p>', 503);
-    return auth.start(request, siteOf(env, request), { next: '/' });
+    return auth.start(request, siteOf(env, request));
   }
   if (method === 'GET' && path === '/auth/done') {
-    const { user: who } = auth.ready(env) ? await auth.done(request, siteOf(env, request)) : { user: null };
+    const { user: who, next } = auth.ready(env) ? await auth.done(request, siteOf(env, request)) : { user: null };
     if (!who) return page('<p>The sign-in link expired. <a href="/auth/start">Start again</a>.</p>', 400);
     await claimRows(env, who, opts);
-    return auth.finish(siteOf(env, request), who, '/');
+    return auth.finish(siteOf(env, request), who, next);
   }
   if (method === 'POST' && path === '/auth/logout') {
     const headers = new Headers({ location: '/' });
@@ -147,9 +148,9 @@ export async function handle(request, env, opts = {}) {
     return new Response(null, { status: 303, headers });
   }
   if (method === 'GET' && path === '/api/me') {
-    const login = await readSession(env, request);
-    if (isApprover(env, login)) return json({ login, approver: true, waiting: await waitingCount(env.DB) });
-    return login ? json({ login }) : json({ error: 'not signed in' }, 401);
+    if (!account) return json({ error: 'not signed in' }, 401);
+    const { login, id } = account;
+    return isApprover(env, login) ? json({ login, id, approver: true, waiting: await waitingCount(env.DB) }) : json({ login, id });
   }
 
   let m;
@@ -437,18 +438,7 @@ export async function handle(request, env, opts = {}) {
   if (method === 'GET' && path === '/favicon.ico') {
     return new Response(ICON_SVG, { headers: { 'content-type': 'image/svg+xml' } });
   }
-  if (!path.startsWith('/api/')) {
-    return page(`<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Page not found</title><script src="https://flisk.si/assets/bar.js" defer></script><script src="https://flisk.si/assets/footer.js" defer></script>
-<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">
-<style>body{font:400 16px/1.5 'Flisk Sans',system-ui,-apple-system,"Segoe UI",sans-serif}h1{font-weight:450;letter-spacing:-.016em}</style>
-<h1>Page not found</h1>
-<p><a href="/">Back to Ship</a></p>
-</html>`, 404);
-  }
+  if (!path.startsWith('/api/')) return page((await pageHtml(env, origin)) || '<p>Page not found. <a href="/">Back to Ship</a></p>', 404);
 
   return json({ error: 'not found' }, 404);
 }

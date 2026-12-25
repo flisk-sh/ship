@@ -71,8 +71,8 @@ describe('asking and approving', () => {
       expect((await decide('githolo', 'approve', '', login)).status).toBe(404);
     }
     expect(row('githolo').state).toBe('waiting');
-    expect(await api('ak-lmn', 'GET', '/api/me')).toEqual({ status: 200, login: 'ak-lmn' });
-    expect(await api('odykyi', 'GET', '/api/me')).toEqual({ status: 200, login: 'odykyi', approver: true, waiting: 1 });
+    expect(await api('ak-lmn', 'GET', '/api/me')).toMatchObject({ status: 200, login: 'ak-lmn' });
+    expect(await api('odykyi', 'GET', '/api/me')).toMatchObject({ status: 200, login: 'odykyi', approver: true, waiting: 1 });
     expect(isApprover({}, 'odykyi')).toBe(false);
   });
 

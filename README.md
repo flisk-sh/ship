@@ -12,9 +12,9 @@ Python and Go web apps run natively too: Ship finds how they start (a `Procfile`
 
 The same path installs the newer Node that `engines.node` asks for, and when the code reads them and nothing sets them: starts MongoDB for `MONGODB_URI` / `MONGO_URI` / `MONGO_URL`, sets `BASE_URL` to the project's app.flisk.si address, and sets a random `SESSION_SECRET` (ADR 0008).
 
-Each card shows the pod's provider, price and cost so far, with Stop, Start and Delete. A pod is stopped 30 minutes after its deploy (`PODS_STOP_AFTER_MINUTES`), so none keeps costing unnoticed (ADR 0009).
+The list shows each pod's provider, price and cost so far. A project's own page has Stop, Start and Delete. A pod is stopped 30 minutes after its deploy (`PODS_STOP_AFTER_MINUTES`), so none keeps costing unnoticed (ADR 0009).
 
-**Providers** (top right) connects your own pod providers. Ship starts pods only on ones that are free and can give a public link (ADR 0010).
+**Providers**, in the menu, connects your own pod providers. Ship starts pods only on ones that are free and can give a public link (ADR 0010).
 
 Every merge to `main` deploys, database migrations included, and a daily run picks up Fleet's provider changes. Nothing is run by hand (ADR 0011).
 
@@ -22,11 +22,11 @@ Sign-in is GitHub through login.flisk.si, with the shared `src/flisk-session.js`
 
 ## Addresses
 
-Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also ask for a short one, `<name>.flisk.sh`, in the project's Share tab. It works once an approver at Flisk says yes, and both then work at the same time (ADR 0018, 0022).
+Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also ask for a short one, `<name>.flisk.sh`, on the project's Links screen. It works once an approver at Flisk says yes, and both then work at the same time (ADR 0018, 0022).
 
 - `GET /api/projects/<id>/short` gives the short name, the request and free suggestions (owner only).
 - `PUT` with `{"name": "my-app"}` asks for a name, `{"name": null}` removes the working one, and `DELETE` cancels a request. A taken name answers 409 with `suggestions`.
-- Approvers are the GitHub logins in `SHIP_APPROVERS` (`wrangler.toml`). They get a Requests button, `GET /api/requests`, and `POST /api/requests/<id>` with `{"action": "approve" | "refuse" | "takeback" | "block", "reason": "..."}`. Everything but approve needs a reason, which the person sees.
+- Approvers are the GitHub logins in `SHIP_APPROVERS` (`wrangler.toml`). They get Requests in the menu, `GET /api/requests`, and `POST /api/requests/<id>` with `{"action": "approve" | "refuse" | "takeback" | "block", "reason": "..."}`. Everything but approve needs a reason, which the person sees.
 - Flisk's own names are refused: those of its sites at the last deploy (ADR 0020), and any flisk-sh repository or flisk.si address that exists at that moment (ADR 0025).
 - An old name sends visitors to the new one for 30 days. Deleting a project stops all its addresses (ADR 0026).
 
@@ -38,9 +38,17 @@ Put this in a repo's README (change `owner/name`). It opens ship with the repo f
 
     [![Deploy to Flisk Ship](https://ship.flisk.si/button.svg)](https://ship.flisk.si/?repo=owner/name)
 
+## The pages
+
+`web/` is made from [flisk-sh/portal-template](https://github.com/flisk-sh/portal-template), like Flisk Platform and Flisk Business, so all of them have the same menu (ADR 0046). `web/kit/` is a copy that nobody edits: `bun run --cwd web kit update` takes the newest one. The Worker serves the pages and answers the API.
+
+    bun run build            # makes web/dist, which the Worker and the browser tests need
+    bun test/look.js         # the whole of Ship on this computer, with sample projects and a played sign-in
+
 ## Run the tests
 
-    bun test
+    bun install
+    bun run check            # builds web/ first, then everything
 
 ## Deploy
 
@@ -59,7 +67,7 @@ An app that needs an API key or an auth secret gets it from the project's secret
 
 - `PUT /api/projects/<id>/secrets` with `{"NAME": "value", "OLD": null}` sets or removes values (owner only).
 - `GET /api/projects/<id>/secrets` lists the names. Values are never sent back.
-- On the page: open a project, then the Secrets tab. Save a name and value there, then Redeploy.
+- On the page: open a project, then Secrets in the menu. Save a name and value there, then press Deploy again.
 
 Values are sealed with AES-GCM under the `SECRETS_KEY` Worker secret before they are stored in D1. At deploy the job opens them, writes `$HOME/.ship.env` on the pod (mode 600) with Fleet's file call, so no value is ever part of a command (Fleet logs commands), and the startup command loads that file before `flisk up`, so the values are in the app's environment after every wake-up too. The deployment log shows names only.
 

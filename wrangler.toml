@@ -10,9 +10,15 @@ routes = [
   { pattern = "*.flisk.sh/*", zone_name = "flisk.sh" },
 ]
 
-# Static files are answered by Cloudflare itself and do not count as Worker requests.
+# The pages (ADR 0046). Cloudflare answers a static file by its path on every host of this Worker, before the Worker runs. The apps people
+# deployed are on some of those hosts, so the Worker goes first, and only /_ship/, the scripts and styles of the pages, does without it.
+[build]
+command = "bun run build"
+
 [assets]
-directory = "./public"
+directory = "./web/dist"
+binding = "ASSETS"
+run_worker_first = ["/*", "!/_ship/*"]
 
 [observability]
 enabled = true

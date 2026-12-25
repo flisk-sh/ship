@@ -41,46 +41,50 @@ browserTest('switch account, an old tab, and a link from the platform', async ()
   let chrome;
   try {
     chrome = await openChrome({ width: 375, height: 812, mobile: true });
-    const { until, click, read, goto } = chrome;
+    const { until, press, read, goto } = chrome;
+    // Who is signed in is in the menu, which is a drawer on a phone.
+    const signedInAs = (login) => until(`fetch('/api/me').then((r) => r.json()).then((me) => me.login === '${login}') && document.body.innerText.includes('Projects')`, login);
     const ben = { login: 'ben', id: 8 };
     await goto(`${ship.origin}/auth/start`);
-    await until("document.querySelector('#who')?.textContent === 'newcomer'", 'the first account');
+    await until(says('No projects yet'), 'the first account');
     await read("localStorage.setItem('ship.projects', JSON.stringify({ account: '7', projects: [{ id: 'a1', repo: 'secret/of-newcomer', status: 'live' }] }))");
 
-    // Another tab switches; this page still shows the first account and tries to deploy.
+    // Another tab switches; this page still shows the first account. The form to deploy asks Ship something first, and steps aside.
     Object.assign(ship.person, ben);
     await read("fetch('/auth/start?switch=1').then((r) => r.text()).then(() => true)");
-    await read("post('/api/projects', { repo: 'octo/shop' }).then(() => true)");
+    await press('Deploy a repo');
     await until(says('You switched to ben in another tab.'), 'the notice');
-    expect(await read("getComputedStyle(document.querySelector('.main')).display")).toBe('none');
+    expect(await read(says('GitHub repository'))).toBe(false);
     expect(ship.db.query('SELECT count(*) AS n FROM projects').get().n).toBe(0);
-    await click('#noticego');
-    await until("document.querySelector('#who')?.textContent === 'ben'", 'the second account');
-    expect(await read('document.documentElement.outerHTML')).not.toContain('of-newcomer');
+    await press('Reload');
+    await until(says('No projects yet'), 'the second account');
+    await signedInAs('ben');
+    expect(await read('document.documentElement.outerHTML + JSON.stringify(localStorage)')).not.toContain('of-newcomer');
 
     // The menu switches back, through the picker.
     Object.assign(ship.person, { login: 'newcomer', id: 7 });
-    await click('#acct summary');
+    await press('Open navigation');
+    await press('ben');
+    await press('Switch account');
+    await until(says('No projects yet'), 'the way back');
+    await signedInAs('newcomer');
     expect(await read(fits)).toBe(true);
-    await click('#acct a');
-    await until("document.querySelector('#who')?.textContent === 'newcomer'", 'the way back');
     expect(ship.asked.at(-1)).toEqual({ prompt: 'select_account' });
 
     // The platform was used as ben. Ship asks, and switches only on a press; the repo stays.
     await goto(`${ship.origin}/?repo=octo/shop#account=ben`);
     await until(says('You came here as ben. Ship is signed in as newcomer.'), 'the question');
     expect(await read(fits)).toBe(true);
-    expect(await read('location.href')).toBe(`${ship.origin}/`);
+    await until(`location.href === "${ship.origin}/new"`, "a clean address");
     Object.assign(ship.person, ben);
-    await click('#noticego');
-    await until(says('Signed in as ben. Press Deploy to put octo/shop online.'), 'the repo after the switch');
+    await press('Continue as ben');
+    await until(`${says('Press Deploy to put octo/shop online.')} && !${says('You came here as')}`, 'the repo after the switch');
     expect(ship.asked.at(-1)).toEqual({ prompt: 'select_account', login_hint: 'ben' });
-    expect(await read("document.querySelector('#notice').hidden")).toBe(true);
 
     // The same account, in other letters, is not a question.
     await goto(`${ship.origin}/?again#account=Ben`);
-    await until("location.hash === '' && document.querySelector('#who')?.textContent === 'ben'", 'the page');
-    expect(await read("document.querySelector('#notice').hidden")).toBe(true);
+    await until(`location.hash === '' && ${says('No projects yet')}`, 'the page');
+    expect(await read(says('You came here as'))).toBe(false);
     expect(chrome.errors).toEqual([]);
   } finally {
     await chrome?.close();

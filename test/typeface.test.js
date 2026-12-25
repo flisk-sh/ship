@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { handle } from '../src/index.js';
 import { fakeD1 } from './d1.js';
+import { ASSETS } from './local-ship.js';
 
 const SHEET = '<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">';
-const env0 = () => ({ DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef' });
+const env0 = () => ({ ASSETS, DB: fakeD1(), SESSION_SECRET: 'test-session-secret-0123456789abcdef' });
 const OLD = /fonts\.googleapis|fonts\.gstatic|Mona Sans|Inter\b|Geist/;
 
 async function wakePage() {
@@ -23,7 +23,7 @@ describe('the typeface is Flisk Sans', () => {
     for (const res of [start, missing, wake]) {
       const html = await res.text();
       expect(html).toContain(SHEET);
-      expect(html).toContain("'Flisk Sans'");
+      expect(html).toMatch(/font:[^;}]*Flisk Sans/);
       expect(html).not.toMatch(OLD);
     }
   });
@@ -34,8 +34,10 @@ describe('the typeface is Flisk Sans', () => {
     expect(csp).not.toMatch(/font-src[^;]*'self'/);
     expect(csp).not.toMatch(OLD);
   });
-  test('the privacy page is the shared one on flisk.si, and the old address goes there', () => {
-    const redirects = readFileSync(new URL('../public/_redirects', import.meta.url), 'utf8');
-    expect(redirects).toContain('/privacy https://flisk.si/privacy/ 301');
+  test('the privacy page is the shared one on flisk.si, and an app keeps its own', async () => {
+    const res = await handle(new Request('https://ship.test/privacy'), env0());
+    expect([res.status, res.headers.get('location')]).toEqual([301, 'https://flisk.si/privacy/']);
+    const app = await handle(new Request('https://hello-octo.app.flisk.si/privacy'), env0(), { fetchImpl: async () => new Response('x') });
+    expect(app.headers.get('location')).toBeNull();
   });
 });

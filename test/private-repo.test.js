@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { deployStep } from '../src/deploy-steps.js';
 import { deploy } from '../src/deploy.js';
 import { handle } from '../src/index.js';
-import { PAGE, PAGE_PRIVATE } from '../src/page.js';
+import { ASSETS } from './local-ship.js';
 import { privateReady, privateSource, readRepoFor, repoProblem } from '../src/private-repo.js';
 import { deploymentToken, uploadToken } from '../src/static-site.js';
 import { checkPushes } from '../src/watch.js';
@@ -182,9 +182,9 @@ test('a push to a private repository deploys it, and one run stays under the lim
 });
 
 test('the start page says what is true on this copy of Ship', async () => {
-  const page = async (env) => (await handle(new Request('https://ship.test/'), { SESSION_SECRET: 'x'.repeat(40), ...env })).text();
-  expect(await page({})).toBe(PAGE);
-  expect(await page(appEnv)).toBe(PAGE_PRIVATE);
-  expect(PAGE_PRIVATE).toContain('<dt>Private repos</dt>');
-  expect(PAGE_PRIVATE).not.toMatch(/public repos? only|any public|a public GitHub repo/i);
+  const page = async (env) => (await handle(new Request('https://ship.test/'), { ASSETS, SESSION_SECRET: 'x'.repeat(40), ...env })).text();
+  expect(await page({})).toContain('Ship builds a public GitHub repo');
+  expect(await page({})).not.toContain('data-private');
+  expect(await page(appEnv)).toContain('<html lang="en" data-private="yes">');
+  expect(await page(appEnv)).not.toContain('public GitHub repo');
 });

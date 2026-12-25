@@ -17,7 +17,7 @@ The database holds these tables and fields:
 
 Durable Object: `DEPLOY_JOB`. It is in use, but GEL could not read what is kept in it.
 
-In the browser, `localStorage` (stays on the device until cleared): `ship.projects`.
+In the browser, `localStorage` (stays on the device until cleared): `ship_mode` (light or dark) and the width of the menu. An older version kept a copy of your projects there; the page deletes it.
 
 In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRepo`.
 
@@ -36,6 +36,7 @@ In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRep
 - The place that runs your app: Sevalla with your own key, or a sandbox provider from the list in the app (such as Upstash Box, E2B, Daytona or Morph).
 - fleet.flisk.si, for sandboxes that Flisk starts for you.
 - traces.flisk.si, when Ship itself answers with an error, is very slow or refuses a request because of a limit: the first part of the path, the status, the time and a short error message with quoted text, addresses and emails taken out. No name, and nothing about the apps you deployed or their visitors. Deleted after 14 days.
+- GitHub, for pictures: the page shows your GitHub picture, so GitHub receives your IP address.
 - GitHub, for the typeface: Flisk Sans loads from GitHub (raw.githubusercontent.com, with its stylesheet from flisk.si), so GitHub receives your IP address.
 
 ## Signing in

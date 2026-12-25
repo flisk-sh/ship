@@ -9,40 +9,39 @@ async function firstDeploy(screen, arrive) {
   let chrome;
   try {
     chrome = await openChrome(screen);
-    const { until, click, type, read } = chrome;
+    const { until, press, fill, read } = chrome;
     await arrive(chrome, ship.origin);
 
     // Signing in keeps the repo.
     await until(says('Sign in with GitHub'), 'the sign-in button');
     expect(await read(fits)).toBe(true);
-    await click('#go');
-    await until(says('Signed in as newcomer. Press Deploy to put octo/shop online.'), 'the way back from sign-in');
+    await press('Sign in with GitHub');
+    await until(says('Press Deploy to put octo/shop online.'), 'the way back from sign-in');
 
     // Deploy asks for a provider first. Nothing was started, and nothing failed.
-    await click('#go');
+    await press('Deploy');
     await until(says('Connect a free provider'), 'the question for a provider');
     expect(await read(fits)).toBe(true);
-    expect(await read("document.querySelector('.prov.first').innerText")).toContain('Upstash');
+    expect(await read("document.querySelector('[data-testid=first-provider]').innerText")).toContain('Upstash');
     // Upstash has keys for each of its products. The steps name the right one, and the link opens its page.
-    expect(await read("document.querySelector('.prov.first').innerText")).toContain('Box API key');
-    expect(await read("document.querySelector('.prov.first ol a').href")).toBe('https://console.upstash.com/box?tab=settings&section=api-keys');
+    expect(await read("document.querySelector('[data-testid=first-provider]').innerText")).toContain('Box API key');
+    expect(await read("document.querySelector('[data-testid=first-provider]').querySelector('a').href")).toBe('https://console.upstash.com/box?tab=settings&section=api-keys');
     expect(ship.deploys()).toEqual([]);
     expect(ship.pods).toEqual([]);
 
     // A wrong key says so and can be tried again.
-    await type('.prov.first input', 'wrong');
-    await click('.prov.first button');
+    await fill('Upstash Box', 'wrong');
+    await press('Connect and deploy: Upstash Box');
     await until(says('upstash did not accept this key.'), 'the reason the key was refused');
     expect(ship.pods).toEqual([]);
 
     // The right one goes on with the deploy, without pressing Deploy again.
-    await type('.prov.first input', GOOD_KEY);
-    expect(await read("document.querySelector('.prov.first button').textContent")).toBe('Connect and deploy');
-    await click('.prov.first button');
+    await fill('Upstash Box', GOOD_KEY);
+    await press('Connect and deploy: Upstash Box');
     await until(says('Putting octo/shop online'), 'the steps');
     expect(await read(fits)).toBe(true);
     await until(says('octo/shop is live'), 'the live screen', 30000);
-    expect(await read("document.querySelector('.visit').href")).toBe('https://shop-octo.app.flisk.si/');
+    expect(await read("[...document.querySelectorAll('a')].find((a) => a.innerText.trim() === 'Open your site').href")).toBe('https://shop-octo.app.flisk.si/');
     expect(await read(fits)).toBe(true);
 
     expect(ship.deploys()).toHaveLength(1);
@@ -63,21 +62,21 @@ async function unreadableRepo(screen) {
   let chrome;
   try {
     chrome = await openChrome(screen);
-    const { until, click, type, read } = chrome;
+    const { until, press, fill, read } = chrome;
     await chrome.goto(`${ship.origin}/?repo=octo/private`);
-    await until("document.querySelector('#go').textContent === 'Sign in with GitHub'", 'the sign-in button');
-    await click('#go');
+    await until(says('Sign in with GitHub to deploy octo/private.'), 'the sign-in button');
+    await press('Sign in with GitHub');
     await until(says('Press Deploy to put octo/private online.'), 'the way back from sign-in');
-    await click('#go');
+    await press('Deploy');
     await until(says('Connect a free provider'), 'the question for a provider');
-    await type('.prov.first input', GOOD_KEY);
-    await click('.prov.first button');
+    await fill('Upstash Box', GOOD_KEY);
+    await press('Connect and deploy: Upstash Box');
     await until(says('GitHub does not show octo/private to the public.'), 'the reason');
     expect(await read(fits)).toBe(true);
     // No machine was started for it, and the person can type another name.
     expect(ship.pods).toEqual([]);
     expect(ship.deploys()).toEqual([]);
-    expect(await read("document.querySelector('#go').disabled")).toBe(false);
+    await fill('GitHub repository', 'octo/shop');
     expect(chrome.errors).toEqual([]);
   } finally {
     await chrome?.close();
@@ -92,18 +91,21 @@ async function pickRepo(screen) {
   let chrome;
   try {
     chrome = await openChrome(screen);
-    const { until, click, read } = chrome;
+    const { until, press, read } = chrome;
     await chrome.goto(`${ship.origin}/?repo=octo/private`);
-    await until("document.querySelector('#go').textContent === 'Sign in with GitHub'", 'the sign-in button');
+    await until(says('Sign in with GitHub to deploy octo/private.'), 'the sign-in button');
     expect(await read(says('You pick on GitHub which ones Ship may read.'))).toBe(true);
-    await click('#go');
+    await press('Sign in with GitHub');
     await until(says('Press Deploy to put octo/private online.'), 'the way back from sign-in');
-    await click('#go');
-    await until("!!document.querySelector('#pick')", 'the link to GitHub');
+    await press('Deploy');
+    await until(says('Pick repositories'), 'the link to GitHub');
     expect(await read(says('Ship cannot read octo/private. Check the name.'))).toBe(true);
-    expect(await read("document.querySelector('#pick').href")).toBe('https://github.com/apps/flisk-ship/installations/new');
+    expect(await read("[...document.querySelectorAll('a')].find((a) => a.innerText.trim() === 'Pick repositories').href")).toBe('https://github.com/apps/flisk-ship/installations/new');
     expect(await read(fits)).toBe(true);
     expect(ship.pods).toEqual([]);
+    // The press keeps the repo for the way back. The test stays on this computer, so GitHub's page does not open.
+    await read("document.addEventListener('click', (e) => e.preventDefault(), { capture: true })");
+    await press('Pick repositories');
     // GitHub sends the person back to the start page, with words of its own in the address.
     await chrome.goto(`${ship.origin}/?installation_id=1&setup_action=install`);
     await until(says('Press Deploy to put octo/private online.'), 'the repo still in the box');
@@ -119,7 +121,7 @@ const browserTest = chromePath || process.env.CI ? test.concurrent : test.skip;
 
 browserTest('a new person types a repo on the start page and gets a live link', () => firstDeploy({ width: 1280, height: 800 }, async (chrome, origin) => {
   await chrome.goto(origin);
-  await chrome.type('#repo', 'https://github.com/octo/shop');
+  await chrome.fill('GitHub repository', 'https://github.com/octo/shop');
 }), 60000);
 
 browserTest('a new person comes from a deploy button, on a phone', () => firstDeploy({ width: 375, height: 812, mobile: true }, async (chrome, origin) => {
