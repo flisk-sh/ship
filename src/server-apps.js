@@ -3,7 +3,7 @@
 // because it is made of names from the repo and goes into a command.
 import { APP_DIR, ENV_FILE, LOAD_ENV, PATH_EXPORT, PORT, UP_LOG, fail, logCommand } from './pod.js';
 import { domainOf } from './domain.js';
-import { MONGO_NAMES, RANDOM, WITH_DATABASES, addEnv, appEnv, asWord, codeHas, mongo, postgres } from './pod-services.js';
+import { HAS_POSTGRES, MONGO_NAMES, RANDOM, WITH_DATABASES, addEnv, appEnv, asWord, codeHas, mongo, postgres } from './pod-services.js';
 
 const SAFE = /^[A-Za-z0-9_.-][A-Za-z0-9_./:-]*$/;
 const checked = (text) => {
@@ -11,12 +11,19 @@ const checked = (text) => {
   return text;
 };
 const folder = (dir) => (dir ? `${APP_DIR}/${checked(dir)}` : APP_DIR);
-const services = (appUrl, scheme) => [...mongo(asWord), ...appEnv(appUrl, asWord, ['SECRET_KEY', 'DJANGO_SECRET_KEY', 'SESSION_SECRET']), ...postgres(scheme), LOAD_ENV];
-const apt = (packages) => `(sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${packages} >/dev/null)`;
+// Most pods are Debian or Ubuntu; Vercel's own image is Amazon Linux, which has dnf.
+const install = (apt, dnf) => `if command -v apt-get >/dev/null; then sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${apt} >/dev/null; else sudo dnf install -y -q ${dnf} >/dev/null; fi`;
 
 // ---- python. uv installs every kind of dependency file, and the Python version the project asks for.
 const UV = 'uv==0.14.0';
-const HAVE_UV = `command -v uv >/dev/null || { echo "install uv"; python3 -c 'import ensurepip, venv' 2>/dev/null || ${apt('python3-venv')}; python3 -m venv "$HOME/.ship-uv"; "$HOME/.ship-uv/bin/pip" install -q ${UV}; }`;
+const HAVE_UV = `command -v uv >/dev/null || { echo "install uv"; python3 -c 'import ensurepip, venv' 2>/dev/null || { ${install('python3-venv', 'python3-pip')}; }; python3 -m venv "$HOME/.ship-uv"; "$HOME/.ship-uv/bin/pip" install -q ${UV}; }`;
+// psycopg2 comes as source only and is compiled; psycopg2-binary is not.
+const PG_HEADERS = `if ! command -v pg_config >/dev/null && grep -qsE 'psycopg2([^a-z_-]|$)' requirements.txt pyproject.toml; then echo "install the postgres headers"; ${install('build-essential python3-dev libpq-dev', 'gcc python3-devel libpq-devel')}; fi`;
+const PG_DRIVER = `ls .venv/lib/python*/site-packages | grep -qE '^(psycopg|asyncpg|pg8000)'`;
+// SQLAlchemy 2.1 takes psycopg 3 for a postgresql:// address, also in an app that lists psycopg2 and never named a version of SQLAlchemy.
+const PG_BOTH = `if ls -d .venv/lib/python*/site-packages/psycopg2 .venv/lib/python*/site-packages/sqlalchemy >/dev/null 2>&1; then uv pip install -q 'psycopg[binary]'; fi`;
+// SQLAlchemy refuses postgres://, which some hosts still hand out.
+const PG_SCHEME = 'case "$DATABASE_URL" in postgres://*) export DATABASE_URL="postgresql://${DATABASE_URL#postgres://}" ;; esac';
 const PYTHON_PATH = `export PATH="$PWD/.venv/bin:$HOME/.ship-uv/bin:$PATH" PYTHONPATH="$PWD:$PWD/src" PYTHONUNBUFFERED=1`;
 // Django answers only the host names in ALLOWED_HOSTS and takes a form only from its own origin. The name of a pod differs per provider
 // and visitors come through Ship's address, so these settings are added on top of the project's own.
@@ -39,7 +46,8 @@ const PYTHON_START = {
   // One worker: an app that keeps something in memory would answer differently from each.
   wsgi: ({ target, name }) => `gunicorn --bind 0.0.0.0:${PORT} --threads 8 ${target}:${name}`,
   wsgifactory: ({ target, name }) => `gunicorn --bind 0.0.0.0:${PORT} --threads 8 "${target}:${name}()"`,
-  streamlit: ({ target }) => `streamlit run ${target} --server.port ${PORT} --server.address 0.0.0.0 --server.headless true`,
+  // Its own origin check compares the visitor's address with the pod's, and Ship's address is neither.
+  streamlit: ({ target }) => `streamlit run ${target} --server.port ${PORT} --server.address 0.0.0.0 --server.headless true --server.enableCORS false --server.enableXsrfProtection false`,
   script: ({ target }) => `python ${target}`,
 };
 const SERVER_OF = { asgi: 'uvicorn[standard]', asgifactory: 'uvicorn[standard]', wsgi: 'gunicorn', wsgifactory: 'gunicorn' };
@@ -50,24 +58,30 @@ export const pythonBuildScript = (appUrl, dir, how) => {
   const settings = settingsOf(at);
   return [
     'set -e', PATH_EXPORT, LOAD_ENV, `cd "${folder(dir)}"`,
-    ...services(appUrl, 'postgresql'),
-    HAVE_UV, PYTHON_PATH,
+    ...mongo(asWord), ...appEnv(appUrl, true),
+    HAVE_UV, PYTHON_PATH, PG_HEADERS,
     'echo "install with uv"',
     'if [ -f uv.lock ]; then uv sync -q --frozen --no-dev; else uv venv -q --allow-existing .venv; if [ -f requirements.txt ]; then uv pip install -q -r requirements.txt; else uv pip install -q -r pyproject.toml; fi; fi',
     ...(server ? [`[ -x .venv/bin/${server.split('[')[0]} ] || uv pip install -q '${server}'`] : []),
-    `cd "${at.sub}"`,
+    // Now it shows whether the app has a driver.
+    PG_BOTH,
+    ...postgres('postgresql', PG_DRIVER), LOAD_ENV, PG_SCHEME,
     ...(settings ? [
+      `cd "${at.sub}"`,
       `echo ${btoa(DJANGO)} | base64 -d > ${DJANGO_FILE}`, djangoEnv(settings, appUrl),
       'echo "run migrate"; python manage.py migrate --noinput',
-      ...(at.kind === 'procfile' ? [`if ${codeHas('STATIC_ROOT')}; then python manage.py collectstatic --noinput >/dev/null; fi`] : []),
+      `if ${codeHas('STATIC_ROOT')}; then python manage.py collectstatic --noinput >/dev/null || echo "collectstatic failed, going on"; fi`,
+      `cd "${folder(dir)}"`,
     ] : ['if [ -f alembic.ini ] && command -v alembic >/dev/null; then echo "run alembic upgrade"; alembic upgrade head; fi']),
+    // Flask-Migrate keeps its alembic.ini in migrations/ and needs the app.
+    ...(at.kind.startsWith('wsgi') ? [`if [ -f migrations/alembic.ini ]; then echo "run flask db upgrade"; flask --app ${at.target}:${at.name} db upgrade; fi`] : []),
     ...(at.kind === 'procfile' ? [`if grep -q '^release:' Procfile; then echo "run release"; ${PROCFILE('release')}; fi`] : []),
   ].join('\n');
 };
 export const pythonStartCommand = (appUrl, dir, how) => {
   const at = parse(how);
   const settings = settingsOf(at);
-  return `${WITH_DATABASES}; cd "${folder(dir)}" && ${PYTHON_PATH} && cd "${at.sub}" && ${settings ? `${djangoEnv(settings, appUrl)} && ` : ''}(PORT=${PORT} HOST=0.0.0.0 GRADIO_SERVER_NAME=0.0.0.0 GRADIO_SERVER_PORT=${PORT} nohup ${PYTHON_START[at.kind](at)} > ${UP_LOG} 2>&1 &)`;
+  return `${WITH_DATABASES}; cd "${folder(dir)}" && ${PYTHON_PATH}; ${PG_SCHEME}; ${settings ? `export PYTHONPATH="$PWD/${at.sub}:$PYTHONPATH"; ${djangoEnv(settings, appUrl)}; ` : ''}${at.kind === 'django' ? `cd "${at.sub}"; ` : ''}(PORT=${PORT} HOST=0.0.0.0 GRADIO_SERVER_NAME=0.0.0.0 GRADIO_SERVER_PORT=${PORT} nohup ${PYTHON_START[at.kind](at)} > ${UP_LOG} 2>&1 &)`;
 };
 export const pythonApp = {
   name: 'python',
@@ -89,9 +103,9 @@ const GO_APP = '$HOME/.ship-app';
 const GO_PATH = 'export PATH=$PATH:/usr/local/go/bin GOTOOLCHAIN=auto GOFLAGS="-p=4 -buildvcs=false"';
 export const goBuildScript = (appUrl, dir, main) => [
   'set -e', PATH_EXPORT, LOAD_ENV, `cd "${folder(dir)}"`,
-  ...services(appUrl, 'postgres'),
+  ...mongo(asWord), ...appEnv(appUrl, true), ...postgres('postgres', HAS_POSTGRES), LOAD_ENV,
   GO_PATH,
-  `command -v go >/dev/null || { echo "install go"; ${apt('golang-go')}; }`,
+  `command -v go >/dev/null || { echo "install go"; ${install('golang-go', 'golang')}; }`,
   'echo "go build"',
   `go build -o "${GO_APP}" "./${checked(main)}"`,
 ].join('\n');
@@ -125,9 +139,9 @@ const DOCKER_UP = [
 ];
 // Databases are containers beside the app, reached by their name: 127.0.0.1 inside a container is the container itself.
 const dockerServices = (appUrl) => [
-  ...appEnv(appUrl, asWord, ['SECRET_KEY', 'DJANGO_SECRET_KEY', 'SESSION_SECRET']),
+  ...appEnv(appUrl, true),
   `${D} network create ship >/dev/null 2>&1 || true`,
-  `if [ -z "$DATABASE_URL" ] && ${codeHas('DATABASE_URL')}; then`,
+  `if [ -z "$DATABASE_URL" ] && ${HAS_POSTGRES} && ${codeHas('DATABASE_URL')}; then`,
   '  echo "start a local postgres"',
   `  PW=${RANDOM}`,
   `  ${D} run -q -d --name ship-postgres --network ship -e POSTGRES_USER=app -e POSTGRES_DB=app -e POSTGRES_PASSWORD="$PW" postgres:17-alpine >/dev/null`,
@@ -149,7 +163,10 @@ export const DOCKER_START = [
   `EXPOSED=$(${D} image inspect -f '{{range $p, $x := .Config.ExposedPorts}}{{println $p}}{{end}}' ship-app | sed -n 's/^\\([0-9]*\\)\\/tcp$/\\1/p')`,
   `OWN=$(${D} image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ship-app | sed -n 's/^PORT=\\([0-9][0-9]*\\)$/\\1/p')`,
   'P=$OWN',
-  'if [ -n "$EXPOSED" ] && ! echo "$EXPOSED" | grep -qx "$OWN"; then P=$(echo "$EXPOSED" | head -n 1); fi',
+  'if [ -n "$EXPOSED" ] && ! echo "$EXPOSED" | grep -qx "$OWN"; then',
+  // A base image can expose more than the app uses (Caddy: 80, 443 and its admin port), so what the repo itself says goes first.
+  `  P=; for p in $(sed -nE 's/^[[:space:]]*EXPOSE[[:space:]]+([0-9]+).*/\\1/Ip' "${APP_DIR}/Dockerfile" | tail -n 1) 80 8080 8000 3000 5000 $EXPOSED; do if echo "$EXPOSED" | grep -qx "$p"; then P=$p; break; fi; done`,
+  'fi',
   `P=\${P:-${PORT}}; echo "$P" > "$HOME/.ship-port"`,
   `NAMES=$(sed -nE 's/^(export )?([A-Za-z_][A-Za-z0-9_]*)=.*/-e \\2/p' "${ENV_FILE}" 2>/dev/null || true)`,
   `rm -f /tmp/up.exit "${READY}"; ${D} rm -f ship-app >/dev/null 2>&1 || true`,
@@ -159,7 +176,7 @@ export const DOCKER_START = [
 ].join('\n');
 export const dockerBuildScript = (appUrl) => [
   'set -e', PATH_EXPORT, LOAD_ENV, `cd "${APP_DIR}"`,
-  `command -v dockerd >/dev/null || ${D} info >/dev/null 2>&1 || { echo "install docker"; ${apt('docker.io docker-buildx')} || ${apt('docker.io')} || sudo dnf install -y -q docker; }`,
+  `command -v dockerd >/dev/null || ${D} info >/dev/null 2>&1 || { echo "install docker"; { ${install('docker.io docker-buildx', 'docker')}; } || { ${install('docker.io', 'docker')}; }; }`,
   ...DOCKER_UP,
   'echo "docker build"',
   `${D} build -t ship-app .`,

@@ -40,6 +40,12 @@ describe('how a Python app starts', () => {
     ['a Procfile for Django', { Procfile: 'web: gunicorn a:b\n', 'manage.py': manage("'") }, 'python . procfile:.:shop.settings'],
     ['a Procfile without a web line', { Procfile: 'worker: x\n', 'app.py': flask }, 'python . wsgi:.:app:app'],
     ['only a main.py', { 'main.py': 'print(1)' }, 'python . script:.:main.py'],
+    ['Django in a folder with a Procfile', { Procfile: 'web: x\n', 'site1/manage.py': manage("'") }, 'python . procfile:site1:shop.settings'],
+    ['of two apps the one that uses the other', { 'admin.py': 'admin = FastAPI()', 'service.py': 'from admin import admin\napp = FastAPI()' }, 'python . asgi:.:service:app'],
+    ['of two unrelated apps the one called app', { 'a.py': 'x = FastAPI()', 'b.py': 'app = FastAPI()' }, 'python . asgi:.:b:app'],
+    ['the Streamlit page, not its helper', { 'auth.py': 'import streamlit as st', 'streamlit_app.py': 'import auth\nimport streamlit' }, 'python . streamlit:.:streamlit_app.py'],
+    ['src/ as a package', { 'src/__init__.py': 'def create_app(): return Flask(__name__)' }, 'python . wsgifactory:.:src:create_app'],
+    ['src/ with relative imports', { 'src/main.py': 'from .db import x\napp = FastAPI()' }, 'python . asgi:.:src.main:app'],
     ['tests are no app', { 'test_app.py': flask }, 'noserver . python'],
     ['an indented app is no app', { 'util.py': '  app = Flask(__name__)' }, 'noserver . python'],
   ])('%s', (_, files, answer) => expect(py(files)).toBe(answer));
@@ -98,12 +104,19 @@ test('Django gets every host name and only the project\'s own address for forms'
   expect(seen).toBe("False ['*'] ['https://a.test', 'https://shop-octo.app.flisk.si'] False");
 });
 
+test('BASE_URL is set only for code that has no address of its own for it', () => {
+  const line = goBuildScript('https://shop-octo.app.flisk.si', '', '.').split('\n').find((l) => l.includes('$BASE_URL'));
+  const set = (code) => inHome({ 'a.py': code }, (home) => { execFileSync('sh', ['-c', line], { cwd: home, env: { PATH: process.env.PATH, HOME: home } }); try { return readFileSync(join(home, '.ship.env'), 'utf8').trim(); } catch { return ''; } });
+  for (const code of ["os.environ['BASE_URL']", "os.environ.get('BASE_URL')", 'os.Getenv("BASE_URL")', 'os.getenv("BASE_URL")']) expect(set(code)).toBe('BASE_URL=https://shop-octo.app.flisk.si');
+  for (const code of ["BASE_URL = os.getenv('BASE_URL', 'https://api.example.com')", "BASE_URL = 'https://api.example.com'"]) expect(set(code)).toBe('');
+});
+
 // The start script of a Dockerfile app, with a `docker` that writes down what it is asked.
 describe('running an image', () => {
-  const start = (exposed, env, secrets = '') => inHome({
+  const start = (exposed, env, secrets = '', file = '') => inHome({
     'bin/sudo': '#!/bin/sh\nwhile [ "$1" = -E ]; do shift; done\nexec "$@"\n',
     'bin/docker': `#!/bin/sh\ncase "$*" in *ExposedPorts*) printf '${exposed}' ;; *Config.Env*) printf '${env}' ;; "inspect "*) exit 1 ;; "run "*) echo "$*" > "$HOME/run.txt" ;; esac\n`,
-    'app/x': '', '.ship.env': secrets,
+    'app/Dockerfile': file, '.ship.env': secrets,
   }, (home) => {
     execFileSync('sh', ['-c', `chmod +x "$HOME"/bin/*`], { env: { PATH: process.env.PATH, HOME: home } });
     execFileSync('sh', ['-c', DOCKER_START], { env: { PATH: `${home}/bin:${process.env.PATH}`, HOME: home } });
@@ -112,7 +125,9 @@ describe('running an image', () => {
 
   test('port 3000 leads to EXPOSE, then to the PORT of the image, then to 3000', () => {
     expect(start('8080/tcp\\n', 'PATH=/bin\\n')).toContain('-p 3000:8080 -e PORT=8080 ship-app');
-    expect(start('5000/udp\\n80/tcp\\n443/tcp\\n', '')).toContain('-p 3000:80 ');
+    expect(start('2019/tcp\\n443/tcp\\n443/udp\\n80/tcp\\n', '')).toContain('-p 3000:80 ');
+    expect(start('443/tcp\\n80/tcp\\n9000/tcp\\n', '', '', 'FROM a\nEXPOSE 80\nFROM b\nexpose 9000 9001\n')).toContain('-p 3000:9000 ');
+    expect(start('7001/tcp\\n', '')).toContain('-p 3000:7001 ');
     expect(start('80/tcp\\n8000/tcp\\n', 'PORT=8000\\n')).toContain('-p 3000:8000 ');
     expect(start('', 'PORT=5000\\n')).toContain('-p 3000:5000 ');
     expect(start('', '')).toContain('-p 3000:3000 ');

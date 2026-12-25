@@ -11,6 +11,10 @@ export const RANDOM = '$(head -c 32 /dev/urandom | od -An -tx1 | tr -dc 0-9a-f)'
 // How code names a variable: Node through process.env, any other language as a word of its own.
 const inNode = (name) => `process[.]env[.]${name}`;
 export const asWord = (name) => `\\b${name}\\b`;
+// Only a read of the environment without a default: BASE_URL is often the address of another service, with that as the default.
+const inServer = (name) => `(environ|getenv|Getenv|env)([.]get)?[[(].${name}.[])]|${inNode(name)}`;
+// A database the code can talk to. Without one, DATABASE_URL would break an app that has SQLite to fall back on.
+export const HAS_POSTGRES = codeHas('[Pp]ostgres|psycopg|asyncpg|lib/pq|/pgx|"pg"');
 
 // Debian has no MongoDB package, so the server comes as MongoDB's own tarball. Data stays on the pod.
 const MONGO = 'mongodb-linux-$(uname -m)-ubuntu2404-8.0.13';
@@ -26,15 +30,16 @@ export const mongo = (reads = inNode) => MONGO_NAMES.flatMap((v) => [
 ]);
 
 // Values an app needs to run at its public address.
-export const appEnv = (appUrl, reads = inNode, secrets = ['SESSION_SECRET']) => [
-  ...(appUrl ? [`if [ -z "$BASE_URL" ] && ${codeHas(reads('BASE_URL'))}; then ${addEnv(`BASE_URL=${appUrl}`)}; fi`] : []),
+const SERVER_SECRETS = ['SECRET_KEY', 'DJANGO_SECRET_KEY', 'SESSION_SECRET'];
+export const appEnv = (appUrl, servers = false) => [
+  ...(appUrl ? [`if [ -z "$BASE_URL" ] && ${codeHas((servers ? inServer : inNode)('BASE_URL'))}; then ${addEnv(`BASE_URL=${appUrl}`)}; fi`] : []),
   // Not the value from a repo's example file: that one is public, so sessions could be forged.
-  ...secrets.map((name) => `if [ -z "$${name}" ] && ${codeHas(reads(name))}; then ${addEnv(`${name}=${RANDOM}`)}; fi`),
+  ...(servers ? SERVER_SECRETS : ['SESSION_SECRET']).map((name) => `if [ -z "$${name}" ] && ${codeHas((servers ? asWord : inNode)(name))}; then ${addEnv(`${name}=${RANDOM}`)}; fi`),
 ];
 
 // Python's SQLAlchemy refuses the short scheme postgres://.
-export const postgres = (scheme = 'postgres') => [
-  `if [ -z "$DATABASE_URL" ] && ${codeHas('DATABASE_URL')}; then`,
+export const postgres = (scheme = 'postgres', driver = null) => [
+  `if [ -z "$DATABASE_URL" ] && ${driver ? `${driver} && ` : ''}${codeHas('DATABASE_URL')}; then`,
   `  echo "start a local postgres"`,
   `  command -v pg_ctlcluster >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql >/dev/null)`,
   `  sudo service postgresql start`,
