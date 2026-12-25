@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # Plain HTML pages go online as they are
 

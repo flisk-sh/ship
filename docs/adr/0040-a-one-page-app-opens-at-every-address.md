@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # A one-page app opens at every address
 

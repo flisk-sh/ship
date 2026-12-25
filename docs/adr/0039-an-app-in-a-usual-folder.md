@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # An app in a folder with a usual name is found
 

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # Ship says whether a deploy could work before the person approves it
 

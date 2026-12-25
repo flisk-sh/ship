@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # An app that does not start says why
 
