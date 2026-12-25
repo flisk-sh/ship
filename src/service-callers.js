@@ -1,4 +1,4 @@
-// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0028, 0030 and 0037, flisk-sh/connectors ADR 0132).
+// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0028, 0030 and 0043, flisk-sh/connectors ADR 0132).
 // A change here changes who can put apps online and spend a person's money: keep each list to what the caller uses.
 // The public keys are Worker secrets that flisk-sh/secrets sets (FS1_PUB_<CALLER>_<time>). A caller without one is refused.
 import { CALLERS as PERSON_CALLERS } from './person-data.js';

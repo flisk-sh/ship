@@ -10,7 +10,7 @@ Flisk Platform (flisk-sh/platform) shows a person all Flisk services. Its Deploy
 ## Decision
 
 - Ship accepts a service JWT (flisk-sh/connectors ADR 0129) from one caller, `platform`, checked with that caller's public key. The person is the token's `sub`.
-- It opens five things: list projects, add a project, deploy, stop, and read a deployment (and since [0037](0043-the-platform-may-list-the-last-deploys.md), the last deploys of a project). The list is in `src/service-callers.js`. On every other route a token is refused, also when a cookie comes with it.
+- It opens five things: list projects, add a project, deploy, stop, and read a deployment (and since [0043](0043-the-platform-may-list-the-last-deploys.md), the last deploys of a project). The list is in `src/service-callers.js`. On every other route a token is refused, also when a cookie comes with it.
 - The routes are the same ones the page uses, so the rules are the same too: a project belongs to the person who added it, one deploy at a time, the person's own free providers.
 - A token for a change works once. Used tokens are kept in D1 until they end, 60 seconds.
 - `GET /fs1/check` tells flisk-sh/secrets whether Ship knows a new key. It gives nothing else.
