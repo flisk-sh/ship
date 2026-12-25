@@ -57,6 +57,33 @@ async function firstDeploy(screen, arrive) {
   }
 }
 
+async function unreadableRepo(screen) {
+  const ship = newShip();
+  let chrome;
+  try {
+    chrome = await openChrome(screen);
+    const { until, click, type, read } = chrome;
+    await chrome.goto(`${ship.origin}/?repo=octo/private`);
+    await until("document.querySelector('#go').textContent === 'Sign in with GitHub'", 'the sign-in button');
+    await click('#go');
+    await until(says('Press Deploy to put octo/private online.'), 'the way back from sign-in');
+    await click('#go');
+    await until(says('Connect a free provider'), 'the question for a provider');
+    await type('.prov.first input', GOOD_KEY);
+    await click('.prov.first button');
+    await until(says('GitHub does not show octo/private to the public.'), 'the reason');
+    expect(await read(fits)).toBe(true);
+    // No machine was started for it, and the person can type another name.
+    expect(ship.pods).toEqual([]);
+    expect(ship.deploys()).toEqual([]);
+    expect(await read("document.querySelector('#go').disabled")).toBe(false);
+    expect(chrome.errors).toEqual([]);
+  } finally {
+    await chrome?.close();
+    ship.stop();
+  }
+}
+
 // Without Chrome these are skipped on a person's computer. CI has it, and must not skip them unnoticed.
 const browserTest = chromePath || process.env.CI ? test.concurrent : test.skip;
 
@@ -68,3 +95,5 @@ browserTest('a new person types a repo on the start page and gets a live link', 
 browserTest('a new person comes from a deploy button, on a phone', () => firstDeploy({ width: 375, height: 812, mobile: true }, async (chrome, origin) => {
   await chrome.goto(`${origin}/?repo=octo/shop`);
 }), 60000);
+
+browserTest('a private repo is refused in words, before a machine starts, on a phone', () => unreadableRepo({ width: 375, height: 812, mobile: true }), 60000);

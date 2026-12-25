@@ -134,6 +134,70 @@ describe('node app deploy (no flisk up: the pod has no Docker)', () => {
     expect(find({ ...root, ...web, 'jobs/service.json': part('j', 'worker'), 'jobs/package.json': json({ scripts: { start: 'x' } }) })).toBe('static web - jobs');
   });
 
+  const start = json({ scripts: { start: 'x' } });
+  const site = (dir) => ({ [`${dir}/package.json`]: json({ scripts: { build: 'vite build' } }), [`${dir}/index.html`]: '' });
+
+  test('finds one app in a folder with a usual name, with or without a root package.json (ADR 0039)', () => {
+    expect(find(site('frontend'))).toBe('static frontend');
+    expect(find({ 'package.json': json({ workspaces: ['apps/*'] }), 'apps/web/package.json': start })).toBe('node apps/web');
+    expect(find({ ...site('client'), 'server/package.json': start })).toBe('several client,server');
+    // Half an app: the other half is a server Ship cannot start.
+    expect(find({ ...site('frontend'), 'backend/requirements.txt': '' })).toBe('several frontend,backend');
+    expect(find({ ...site('frontend'), 'go.mod': '' })).toBe('several frontend,.');
+    expect(find({ ...site('frontend'), Dockerfile: '' })).toBe('static frontend');
+    // What was found before is still found first.
+    expect(find({ 'package.json': start, ...site('frontend') })).toBe('node .');
+    expect(find({ 'package.json': '{}', 'services/main/api/package.json': start, ...site('frontend') })).toBe('node services/main/api');
+    expect(find({ 'apps/a$(id)/package.json': start })).toBe('none');
+  });
+
+  test('plain pages are found last, and never for half an app (ADR 0038)', () => {
+    expect(find({ 'index.html': '<h1>hi</h1>' })).toBe('html .');
+    expect(find({ 'README.md': '', 'docs/index.html': '' })).toBe('html docs');
+    expect(find({ 'index.html': '', 'package.json': json({ devDependencies: { prettier: '3' } }) })).toBe('html .');
+    // With a build, public/ is what goes into it, not what comes out.
+    expect(find({ 'package.json': json({ scripts: { build: 'x' } }), 'public/index.html': '' })).toBe('none');
+    // The source of an app nobody told how to build.
+    expect(find({ 'index.html': '<script type="module" src="/src/main.tsx"></script>', 'package.json': '{}' })).toBe('none');
+    for (const server of ['requirements.txt', 'go.mod', 'Dockerfile']) expect(find({ 'index.html': '', [server]: '' })).toBe('none');
+    expect(find({ 'index.html': '', 'backend/package.json': '{}' })).toBe('none');
+    expect(find({ 'index.html': '', 'backend/go.mod': '' })).toBe('none');
+    // A server without a start script.
+    expect(find({ 'package.json': json({ dependencies: { express: '5' }, scripts: { dev: 'x' } }), 'public/index.html': '' })).toBe('none');
+  });
+
+  // One line of the build script, run on a real folder.
+  const runLine = (files, line) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ship-line-'));
+    for (const [name, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, name)), { recursive: true }); writeFileSync(join(dir, name), text); }
+    const out = execFileSync('sh', ['-c', line], { cwd: dir }).toString().trim();
+    rmSync(dir, { recursive: true });
+    return out;
+  };
+
+  test('the Node version is the highest one the root or a part asks for', () => {
+    const need = nodeBuildScript(null, 'frontend').split('\n').find((l) => l.startsWith('NEED='));
+    const engines = (node) => json({ engines: { node } });
+    expect(runLine({ 'frontend/package.json': engines('>=24') }, `${need}; echo $NEED`)).toBe('24');
+    expect(runLine({ 'package.json': engines('^26.1'), 'frontend/package.json': engines('>=24') }, `${need}; echo $NEED`)).toBe('26');
+    expect(runLine({}, `${need}; echo $NEED`)).toBe('0');
+  });
+
+  test('a pnpm-workspace.yaml with only settings is no workspace', () => {
+    const line = nodeBuildScript(null, 'apps/web').split('\n').find((l) => l.includes('WORKSPACES=1'));
+    expect(runLine({ 'pnpm-workspace.yaml': 'packages:\n  - apps/*\n' }, `${line}; echo "[$WORKSPACES]"`)).toBe('[1]');
+    expect(runLine({ 'pnpm-workspace.yaml': 'onlyBuiltDependencies:\n  - esbuild\n' }, `${line}; echo "[$WORKSPACES]"`)).toBe('[]');
+    expect(runLine({ 'package.json': json({ workspaces: ['web'] }) }, `${line}; echo "[$WORKSPACES]"`)).toBe('[1]');
+  });
+
+  test('the tool that installs comes with the pod or is installed: Node 25 has no corepack', () => {
+    const lines = nodeBuildScript().split('\n');
+    const have = lines.find((l) => l.includes('npm i -g $T'));
+    expect(lines.indexOf(have)).toBeLessThan(lines.indexOf('echo "install with $PM"'));
+    const run = (PM) => execFileSync('sh', ['-c', `sudo() { echo "sudo $*" >&2; }; command() { return 1; }; ${have}`], { env: { ...process.env, PM } }).toString().trim();
+    expect(['corepack pnpm', 'corepack yarn', 'bun'].map(run)).toEqual(['install corepack', 'install corepack', 'install bun']);
+  });
+
   test('the env of a service.json reaches the build, quoted, and never over a secret', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ship-env-'));
     writeFileSync(join(dir, 'service.json'), part('a', 'backend', { env: { SCHEMA: "it's $(id)", TAKEN: 'repo', 'BAD;id': 'x', N: 3 } }));

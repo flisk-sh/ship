@@ -5,20 +5,21 @@
 //   { url }      the deploy is finished and live somewhere else (the pod is already stopped).
 // ctx: { pod (src/pod.js), log, project, deploymentId, upload, polls: { build, upload } }.
 // Kinds and their order are in KINDS; detectKind picks one from a single command on the pod.
-import { APP_DIR, ENV_FILE, LOAD_ENV, PATH_EXPORT, PORT, fail, jobStartCommand, jobStatusCommand } from './pod.js';
+import { APP_DIR, ENV_FILE, LOAD_ENV, PATH_EXPORT, PORT, UP_LOG, fail, jobStartCommand, jobStatusCommand } from './pod.js';
 import { linkCheckCommand } from './link-check.js';
 import { uploadScript } from './static-site.js';
 import { domainOf } from './domain.js';
+import { FIND_APP } from './find-app.js';
 import { READY_FILE, SERVE, SERVE_FILE, readyScript, serviceEnv } from './web-api.js';
 
 // ---- flisk: nothing with a package.json to start or build. `flisk up` (needs Docker and Tilt, see ADR 0001).
-export const startupCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; cd "${APP_DIR}" && (nohup flisk up > /tmp/up.log 2>&1 &)`;
+export const startupCommand = () => `${PATH_EXPORT}; ${LOAD_ENV}; cd "${APP_DIR}" && (nohup flisk up > ${UP_LOG} 2>&1 &)`;
 const flisk = {
   name: 'none',
   async run({ pod, log }) {
     // A pod has no Flisk, so say what is missing instead of waiting for a port that never opens.
     if ((await pod.read(`${PATH_EXPORT}; command -v flisk >/dev/null || echo missing`)) === 'missing') {
-      throw fail('nothing to run: ship starts a repo with a package.json start script, or builds one with a build script and an index.html, and this repo has neither');
+      throw fail('nothing to run: ship starts a repo with a package.json start script, builds one with a build script and an index.html, or puts a folder with an index.html online as it is, and this repo has none of them');
     }
     await log('flisk up');
     await pod.step(startupCommand(), 'flisk up');
@@ -28,17 +29,19 @@ const flisk = {
 
 // ---- node: a package.json with a start script, Flisk project or not. Built and started natively (ADR 0001).
 // The package manager the lockfile names: bun, pnpm and yarn through their own tools, npm otherwise.
-const PM = `if [ -f bun.lock ] || [ -f bun.lockb ]; then PM=bun; elif [ -f pnpm-lock.yaml ]; then PM="corepack pnpm"; elif [ -f yarn.lock ]; then PM="corepack yarn"; else PM=npm; fi`;
+const PM = `if [ -f bun.lock ] || [ -f bun.lockb ]; then PM=bun; elif [ -f pnpm-lock.yaml ] || [ -f pnpm-workspace.yaml ]; then PM="corepack pnpm"; elif [ -f yarn.lock ]; then PM="corepack yarn"; else PM=npm; fi`;
 const hasScript = (name) => `node -e "process.exit(require('./package.json').scripts?.['${name}'] ? 0 : 1)"`;
 // Not the files Flisk writes beside the code: their docs and templates name DATABASE_URL, and no app reads them.
 const NOT_CODE = ['node_modules', '.git', '.agents', '.claude', '.flisk', 'shared-platform-engineering'].map((d) => `--exclude-dir=${d}`).join(' ');
 const codeHas = (pattern) => `grep -rqsE ${NOT_CODE} '${pattern}' .`;
 const addEnv = (line) => `umask 077; echo "${line}" >> "${ENV_FILE}"`;
-// The major version package.json asks for. A newer one than the pod's Node is installed with `n`.
-const NODE_VERSION = [
-  `NEED=$(node -p "parseInt((String(require('./package.json').engines?.node || '').match(/[0-9]+/) || [0])[0])")`,
+// The highest major version that the package.json of the root or of a part asks for. A newer one than the pod's Node is installed with `n`.
+const nodeVersion = (dirs) => [
+  `NEED=$(node -p "Math.max(...process.argv.slice(1).map((d) => { let p = {}; try { p = require(d + '/package.json') } catch {} return parseInt((String(p.engines?.node || '').match(/[0-9]+/) || [0])[0]) }))" "$PWD" ${dirs.filter(Boolean).map((d) => `"$PWD/${d}"`).join(' ')})`,
   `if [ "$NEED" -gt "$(node -p 'parseInt(process.versions.node)')" ]; then echo "install node $NEED"; sudo npm i -g n@10 >/dev/null; sudo n "$NEED" >/dev/null; hash -r; fi`,
 ];
+// Node 25 and newer come without corepack, which runs pnpm and yarn; bun is not part of Node at all.
+const HAVE_PM = `case "$PM" in corepack*) T=corepack ;; bun) T=bun ;; *) T=npm ;; esac; command -v $T >/dev/null || { echo "install $T"; sudo npm i -g $T >/dev/null; hash -r; }`;
 // Debian has no MongoDB package, so the server comes as MongoDB's own tarball. Data stays on the pod.
 const MONGO = 'mongodb-linux-$(uname -m)-ubuntu2404-8.0.13';
 const START_MONGO = `if [ -x /opt/mongodb/bin/mongod ]; then mkdir -p $HOME/mongo; /opt/mongodb/bin/mongod --dbpath $HOME/mongo --bind_ip 127.0.0.1 --port 27017 --fork --logpath $HOME/mongo.log --wiredTigerCacheSizeGB 0.5 >/dev/null 2>&1 || true; fi`;
@@ -62,8 +65,8 @@ const appEnv = (appUrl) => [
 // `dirs` is where the app is inside the repo ('' for the root), or its parts in the order they are built. With workspaces,
 // install runs at the root; without, in each folder.
 const enter = (dir) => (dir ? [`cd "${APP_DIR}/${dir}"`] : []);
-const INSTALL = [PM, 'echo "install with $PM"', `if [ "$PM" = npm ] && [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else $PM install; fi`];
-const hasWorkspaces = `node -e "process.exit(require('./package.json').workspaces ? 0 : 1)"`;
+const INSTALL = [PM, HAVE_PM, 'echo "install with $PM"', `if [ "$PM" = npm ] && [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else $PM install; fi`];
+const hasWorkspaces = `node -e "let p = {}; try { p = require('./package.json') } catch {} let y = ''; try { y = require('fs').readFileSync('pnpm-workspace.yaml', 'utf8') } catch {} process.exit(p.workspaces || /^packages:/m.test(y) ? 0 : 1)"`;
 const installIn = (dirs) => (dirs.length === 1 && !dirs[0] ? INSTALL : [
   `if ${hasWorkspaces}; then WORKSPACES=1; else WORKSPACES=; fi`,
   'if [ -n "$WORKSPACES" ]; then', ...INSTALL, 'fi',
@@ -82,7 +85,7 @@ export const nodeBuildScript = (appUrl = null, ...dirs) => [
   PATH_EXPORT,
   LOAD_ENV,
   `cd "${APP_DIR}"`,
-  ...NODE_VERSION,
+  ...nodeVersion(dirs),
   ...mongo,
   ...appEnv(appUrl),
   `if [ -z "$DATABASE_URL" ] && ${codeHas('DATABASE_URL')}; then`,
@@ -100,7 +103,7 @@ export const nodeBuildScript = (appUrl = null, ...dirs) => [
 ].join('\n');
 // Also what the pod runs when it wakes up: Postgres first when this pod has one, then the app's start script on PORT.
 const WITH_DATABASES = `${PATH_EXPORT}; ${LOAD_ENV}; if command -v pg_ctlcluster >/dev/null; then sudo service postgresql start >/dev/null 2>&1; fi; ${START_MONGO}`;
-export const nodeStartCommand = (dir = '') => `${WITH_DATABASES}; cd "${APP_DIR}" && ${PM} && ${dir ? `cd "${dir}" && ` : ''}(PORT=${PORT} nohup $PM run start > /tmp/up.log 2>&1 &)`;
+export const nodeStartCommand = (dir = '') => `${WITH_DATABASES}; cd "${APP_DIR}" && ${PM} && ${dir ? `cd "${dir}" && ` : ''}(PORT=${PORT} nohup $PM run start > ${UP_LOG} 2>&1 &)`;
 const node = {
   name: 'node',
   async run({ pod, log, project, polls, dir }) {
@@ -160,9 +163,29 @@ const staticSite = {
   },
 };
 
+// ---- html: pages that need no build (ADR 0038). Hidden files stay behind, and so do links, which could point out of the repo.
+const SITE = '.ship-site';
+export const copySiteCommand = (dir = '') => `cd "${APP_DIR}/${dir}" && rm -rf "${APP_DIR}/${SITE}" && mkdir "${APP_DIR}/${SITE}" && find . -mindepth 1 -maxdepth 1 \\( ! -name '.*' -o -name .well-known \\) ! -name node_modules -exec cp -R {} "${APP_DIR}/${SITE}/" \\; && find "${APP_DIR}/${SITE}" -type l -delete`;
+const html = {
+  name: 'html',
+  async run(ctx) {
+    await ctx.log(`static site: no build, the files ${ctx.dir ? `in ${ctx.dir}` : 'of the repo'} go online as they are`);
+    await ctx.pod.step(copySiteCommand(ctx.dir), 'copying the site');
+    return publishSite(ctx, SITE);
+  },
+};
+
+// ---- several: folders that each look like an app, and nothing says which one to run or how they belong together (ADR 0039).
+const several = {
+  name: 'several',
+  async run({ dir }) {
+    throw fail(`found more than one app (${dir.split(',').map((d) => (d === '.' ? 'the top folder' : d)).join(', ')}) and cannot run them together. Put a start script in a package.json at the top of the repo, or give each app its own repo`);
+  },
+};
+
 // ---- webapi: a Flisk project's website and its API, both on this pod behind one port. api: its API alone. Both are
 // started by SERVE (ADR 0036, src/web-api.js), from the website's folder or, without one, the API's.
-export const partsStartCommand = (web, api) => `${WITH_DATABASES}; rm -f /tmp/up.exit "${READY_FILE}"; ${serviceEnv(`${APP_DIR}/${api}`)}; cd "${APP_DIR}/${web || api}" && (nohup sh -c 'node ${SERVE_FILE} "${APP_DIR}/${api}" ${web ? 'web' : ''}; echo $? > /tmp/up.exit' > /tmp/up.log 2>&1 &)`;
+export const partsStartCommand = (web, api) => `${WITH_DATABASES}; rm -f /tmp/up.exit "${READY_FILE}"; ${serviceEnv(`${APP_DIR}/${api}`)}; cd "${APP_DIR}/${web || api}" && (nohup sh -c 'node ${SERVE_FILE} "${APP_DIR}/${api}" ${web ? 'web' : ''}; echo $? > /tmp/up.exit' > ${UP_LOG} 2>&1 &)`;
 export const partsBuildScript = (appUrl, web, api) => [
   nodeBuildScript(appUrl, ...(web ? [api, web] : [api])),
   `echo ${btoa(SERVE)} | base64 -d > "${APP_DIR}/${web || api}/${SERVE_FILE}"`,
@@ -195,42 +218,8 @@ const otherWeb = {
   },
 };
 
-export const KINDS = { jekyll, node, static: staticSite, webapi: webApi, api: apiOnly, otherapi: otherApi, otherweb: otherWeb, none: flisk };
-// One command answers the kind's name; anything unknown is a Flisk project for `flisk up`.
-// Looks at the root package.json and, under a root one, at the folders with a service.json (what `flisk create` writes) and at
-// services/*/*. A start script at the root wins. Then the parts that run as plain processes (a service.json with a command):
-// a website with the API its service.json names, a website, an API. Then any app to start, then any page to build.
-// Answers "<kind> <folder> <API folder or -> <parts left out>". No single quotes: it is wrapped in them.
-export const FIND_APP = `const fs = require("fs");
-const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
-const pkg = (d) => read(d + "/package.json");
-const svc = (d) => read(d + "/service.json") || {};
-const ls = (d) => { try { return fs.readdirSync(d).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map((n) => d + "/" + n); } catch { return []; } };
-const parts = pkg(".") ? [...ls(".").map((d) => d.slice(2)).filter((d) => svc(d).appType), ...ls("services").flatMap(ls)].filter((d) => /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/.test(d)) : [];
-const dirs = pkg(".") ? [".", ...parts] : [];
-const page = (d) => pkg(d)?.scripts?.build && fs.existsSync(d + "/index.html");
-const starts = (d) => pkg(d)?.scripts?.start;
-const local = parts.filter((d) => svc(d).command);
-const webs = local.filter((d) => svc(d).appType === "frontend");
-const apis = local.filter((d) => svc(d).appType === "backend");
-const pairs = webs.flatMap((web) => {
-  const uses = [svc(web).backendName, ...[svc(web).dependsOn].flat()];
-  return apis.filter((d) => svc(d).appName && uses.includes(svc(d).appName)).map((api) => [web, api]);
-});
-const pair = pairs.find(([web, api]) => page(web) && starts(api));
-const web = webs.find((d) => page(d) || starts(d));
-const api = apis.find(starts);
-const start = dirs.find(starts);
-const site = dirs.find(page);
-const say = (kind, dir, other = "-") => console.log([kind, dir, other, local.filter((d) => d !== dir && d !== other).join(",")].join(" ").replace(/( -)? *$/, ""));
-if (start === ".") console.log("node .");
-else if (pair) say("webapi", ...pair);
-else if (pairs.length) page(pairs[0][0]) ? say("otherapi", pairs[0][1]) : say("otherweb", pairs[0][0]);
-else if (web) say(page(web) ? "static" : "node", web);
-else if (api) say("api", api);
-else if (start) say("node", start);
-else if (site) say("static", site);
-else console.log("none");`;
+export const KINDS = { jekyll, node, static: staticSite, html, several, webapi: webApi, api: apiOnly, otherapi: otherApi, otherweb: otherWeb, none: flisk };
+// One command answers the kind's name; anything unknown is a Flisk project for `flisk up`. The search is in src/find-app.js.
 export const siteKindCommand = () => `cd "${APP_DIR}" && if [ -f _config.yml ]; then echo jekyll; else node -e '${FIND_APP}' 2>/dev/null || echo none; fi`;
 export const detectKind = async (pod) => {
   const [name, at = '.', api = '-', rest = ''] = (await pod.read(siteKindCommand())).split(' ');

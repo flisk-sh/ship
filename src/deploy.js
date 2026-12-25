@@ -4,6 +4,7 @@
 import { parseRepo } from './validate.js';
 import { envFile } from './secrets.js';
 import { APP_DIR, ENV_FILE, PORT, STOPPED, fail, podSession } from './pod.js';
+import { downReason, whyDownCommand } from './why-down.js';
 import { detectKind } from './app-kinds.js';
 
 export { PORT, ENV_FILE };
@@ -22,7 +23,15 @@ export const ENV_PATH = ENV_FILE.replace('$HOME', '~'); // the same file, as the
 // An app that reads GITHUB_TOKEN and lets GITHUB_API_URL move its API base can use ship's GitHub read proxy (ADR 0002).
 export const githubCheckCommand = () => `cd "${APP_DIR}" && if grep -rqs --exclude-dir=.git --exclude-dir=node_modules GITHUB_API_URL . && grep -rqs --exclude-dir=.git --exclude-dir=node_modules GITHUB_TOKEN .; then echo yes; else echo no; fi`;
 export const healthCommand = (port) => `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${port}/ || true`;
-const healthy = (stdout) => /^[23]\d\d$/.test(String(stdout ?? '').trim());
+// Any answer that is not a server error means the app runs: an API has nothing on `/`, and a closed app asks to sign in (ADR 0037).
+const healthy = (stdout) => /^[234]\d\d$/.test(String(stdout ?? '').trim());
+
+// Values shorter than this ("true", a port) are no secrets, and hiding them would garble the text.
+const SECRET_LENGTH = 8;
+// A value of several lines, such as a private key, is also hidden line by line: a log may hold only some of them.
+const hideSecrets = (text, secrets) => Object.entries(secrets).flatMap(([name, value]) => [...new Set([String(value), ...String(value).split('\n')])].map((part) => [name, part]))
+  .filter(([, value]) => value.length >= SECRET_LENGTH)
+  .sort(([, a], [, b]) => b.length - a.length).reduce((out, [name, value]) => out.replaceAll(value, `[${name}]`), text);
 
 // After a new deploy is live, the project's older pods are stopped: they would keep billing, and the public name
 // already points at the newest live deploy. Their rows become 'replaced'.
@@ -38,6 +47,7 @@ export async function retireOldPods(db, fleet, projectId, keepId) {
 export async function deploy(project, deps) {
   const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null, order = null } = deps;
   let pod = null;
+  let secrets = deps.secrets || {};
   const log = async (line) => db.prepare(`UPDATE deployments SET log = log || ? WHERE id = ?`).bind(`${line}\n`, deploymentId).run();
   const set = async (fields) => {
     const keys = Object.keys(fields);
@@ -64,7 +74,6 @@ export async function deploy(project, deps) {
     const sha = String(cloned?.stdout ?? '').trim();
     if (/^[0-9a-f]{40}$/.test(sha)) await set({ sha });
 
-    let secrets = deps.secrets || {};
     // The project's own GITHUB_TOKEN wins. Without one, an app that can move its API base reads through ship.
     if (github && !secrets.GITHUB_TOKEN && !secrets.GITHUB_API_URL && (await pod.read(githubCheckCommand())) === 'yes') {
       secrets = { ...secrets, GITHUB_TOKEN: github.key, GITHUB_API_URL: github.base };
@@ -90,13 +99,14 @@ export async function deploy(project, deps) {
     }
 
     await log(`wait for port ${PORT}`);
-    let ok = false;
+    let ok = false, answer = '';
     for (let i = 0; i < maxPolls && !ok; i++) {
       const h = await fleet.run(pod.id, healthCommand(PORT));
-      ok = !h.error && healthy(h.data?.stdout);
+      answer = h.error ? '' : String(h.data?.stdout ?? '').trim();
+      ok = healthy(answer);
       if (!ok) await sleep(pollMs);
     }
-    if (!ok) throw fail(`health check timed out after ${maxPolls} tries`);
+    if (!ok) throw fail(downReason(answer, await pod.read(whyDownCommand())));
     await log('app answers');
 
     await log('share port');
@@ -108,7 +118,8 @@ export async function deploy(project, deps) {
     await log(`live at ${shared.data.url}`);
     return { url: shared.data.url, podId: pod.id };
   } catch (e) {
-    const msg = e?.message || String(e);
+    // The message can hold the app's own output, and an app that fails may print its settings.
+    const msg = hideSecrets(e?.message || String(e), secrets);
     if (pod) await log(await pod.stop()).catch(() => {});
     await set({ status: 'failed' }).catch(() => {});
     await log(`error: ${msg}`).catch(() => {});

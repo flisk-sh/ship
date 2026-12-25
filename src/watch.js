@@ -10,10 +10,40 @@ export const PUSHES_PER_DAY = 10;
 // Free Workers allow 50 outgoing requests in one run; the longest unchecked projects go first.
 const PER_RUN = 20;
 
-export async function headSha(owner, repo, fetchImpl = fetch) {
-  const res = await fetchImpl(`https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`, { headers: { 'user-agent': 'git/flisk-ship' } }).catch(() => null);
-  if (!res?.ok) return null;
-  return /([0-9a-f]{40}) HEAD\0/.exec(await res.text())?.[1] || null;
+const GITHUB_WAIT_MS = 5000;
+
+// What GitHub shows someone without an account, which is how a pod clones: { state, sha }. state is 'public', 'empty' (no commit yet),
+// 'hidden' (private, or it does not exist: GitHub does not say which) or 'unknown' (GitHub gave no usable answer).
+export async function readRepo(owner, repo, fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl(`https://github.com/${owner}/${repo}.git/info/refs?service=git-upload-pack`, { headers: { 'user-agent': 'git/flisk-ship' }, signal: AbortSignal.timeout(GITHUB_WAIT_MS) });
+    if (res.status === 401 || res.status === 404) { await res.body?.cancel(); return { state: 'hidden', sha: null }; }
+    if (!res.ok || !res.body) return { state: 'unknown', sha: null };
+    // HEAD is the first ref. A big repository lists thousands more, so stop as soon as it was read.
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!text.includes('\0')) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    await reader.cancel();
+    const sha = /([0-9a-f]{40}) HEAD\0/.exec(text)?.[1] || null;
+    return { state: sha ? 'public' : text.includes('capabilities^{}') ? 'empty' : 'unknown', sha };
+  } catch {
+    return { state: 'unknown', sha: null };
+  }
+}
+
+export const headSha = async (owner, repo, fetchImpl) => (await readRepo(owner, repo, fetchImpl)).sha;
+
+// Why a deploy of this repository could only fail, in words for the person, or null. Asked before a machine is started.
+export async function repoProblem({ owner, repo }, fetchImpl) {
+  const { state } = await readRepo(owner, repo, fetchImpl);
+  if (state === 'hidden') return `GitHub does not show ${owner}/${repo} to the public. Check the name, or make the repository public: Ship cannot read a private one.`;
+  if (state === 'empty') return `${owner}/${repo} has no commits yet. Push your code to GitHub first.`;
+  return null;
 }
 
 // The watcher is one Durable Object with an alarm; waking it again while it runs changes nothing.

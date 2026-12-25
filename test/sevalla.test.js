@@ -1,3 +1,4 @@
+import { publicRepo } from './github-fake.js';
 import { describe, expect, test } from 'bun:test';
 import { API, deploySevalla } from '../src/sevalla.js';
 import { handle } from '../src/index.js';
@@ -381,8 +382,8 @@ describe('Sevalla projects', () => {
       await deploySevalla(p.project, { db: env.DB, deploymentId: p.deploymentId, key, secrets: { API_KEY: 'hunter2-value' }, fetchImpl: sv.fetchImpl, sleep: async () => {} });
     };
     const other = await cookieFor('mallory');
-    expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: other }), env, { startJob })).status).toBe(404);
-    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob });
+    expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: other }), env, { startJob, githubFetch: publicRepo })).status).toBe(404);
+    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob, githubFetch: publicRepo });
     expect(d.status).toBe(202);
     expect(payload.project).toMatchObject({ target: 'sevalla', sevalla_app_id: null });
     expect(JSON.stringify(payload)).not.toContain(KEY);
@@ -398,8 +399,8 @@ describe('Sevalla projects', () => {
     const cookie = await cookieFor('octo');
     await saveKey(env, cookie);
     const { id } = await (await handle(req('/api/projects', { repo: 'octo/hello', target: 'sevalla' }, { cookie }), env)).json();
-    expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {} })).status).toBe(202);
-    expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {} })).status).toBe(409);
+    expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {}, githubFetch: publicRepo })).status).toBe(202);
+    expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {}, githubFetch: publicRepo })).status).toBe(409);
   });
 
   test('two first deploys sent at the same time: one is admitted, the other refused, one job starts', async () => {
@@ -419,7 +420,7 @@ describe('Sevalla projects', () => {
       if (!/FROM projects WHERE id = \? AND user_login/.test(sql)) return st;
       return { bind: (...a) => { const b = st.bind(...a); return { ...b, first: async () => { if (++waiting === 2) release(); await together; return b.first(); } }; } };
     } };
-    const both = await Promise.all([0, 1].map(() => handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob })));
+    const both = await Promise.all([0, 1].map(() => handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob, githubFetch: publicRepo })));
     expect(both.map((r) => r.status).sort()).toEqual([202, 409]);
     expect(started.length).toBe(1);
     expect(db.raw.query('SELECT COUNT(*) AS n FROM deployments WHERE project_id = ?').get(id).n).toBe(1);

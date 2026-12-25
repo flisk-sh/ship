@@ -1,3 +1,4 @@
+import { publicRepo } from './github-fake.js';
 import { describe, expect, test } from 'bun:test';
 import { freeOrder, providerList, whyNot } from '../src/fleet-providers.js';
 import { TARGETS } from '../src/targets.js';
@@ -56,7 +57,7 @@ describe('a deploy asked for by the person', () => {
     e.DB.raw.run("INSERT INTO projects (id, owner, repo, user_login, slug, created_at, provider) VALUES ('00000000000000a1', 'o', 'r', 'octo', 'r-o', 'now', ?)", [provider]);
     let started = 0;
     const cookie = (await sessionCookie(e, { login: 'octo', id: 7 })).split(';')[0];
-    const res = await handle(new Request('https://ship.test/api/projects/00000000000000a1/deploy', { method: 'POST', headers: { cookie, 'x-flisk-account': '7' } }), e, { fetchImpl, startJob: async () => { started++; } });
+    const res = await handle(new Request('https://ship.test/api/projects/00000000000000a1/deploy', { method: 'POST', headers: { cookie, 'x-flisk-account': '7' } }), e, { fetchImpl, githubFetch: publicRepo, startJob: async () => { started++; } });
     return { status: res.status, body: await res.json(), started, rows: e.DB.raw.query('SELECT count(*) AS n FROM deployments').get().n };
   };
 

@@ -74,6 +74,23 @@ describe('serving a committed site', () => {
     expect(nf.status).toBe(404);
     expect(await nf.text()).toBe('custom 404');
   });
+  test('a one-page app opens at its own addresses; a missing file is still missing (ADR 0040)', async () => {
+    const e = env(), t = await uploadToken(e, 'aaaaaaaaaaaaaaaa');
+    for (const [p, b] of [['index.html', '<h1>app</h1>'], ['assets/a.js', 'x']]) await put(e, t, p, b);
+    await put(e, t, 'commit', '', 'POST');
+    e.DB.raw.run("UPDATE deployments SET status = 'live', url = 'https://hello-octo.app.flisk.si' WHERE id = 'aaaaaaaaaaaaaaaa'");
+    const open = (path, accept = 'text/html,*/*;q=0.8') => handle(new Request(`https://hello-octo.app.flisk.si${path}`, { headers: { accept } }), e);
+    for (const path of ['/about', '/users/7/', '/users/7?tab=1']) {
+      const res = await open(path);
+      expect([res.status, await res.text()]).toEqual([200, '<h1>app</h1>']);
+    }
+    expect((await open('/assets/old.js')).status).toBe(404);
+    expect((await open('/api/users', 'application/json')).status).toBe(404);
+    // A second page makes it an ordinary site, where an unknown address is a mistake.
+    e.DB.raw.run("INSERT INTO site_files (deployment_id, path, type, size, data) VALUES ('aaaaaaaaaaaaaaaa', 'about.html', 'text/html', 1, 'x')");
+    expect((await open('/nowhere')).status).toBe(404);
+  });
+
   test('a new committed deploy replaces the old files', async () => {
     const e = env(); await published(e);
     e.DB.raw.run("INSERT INTO deployments (id, project_id, status, log, created_at) VALUES ('cccccccccccccccc', 'p1', 'running', '', '2026-02-01')");
