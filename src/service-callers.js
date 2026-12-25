@@ -1,4 +1,4 @@
-// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0028 and 0030, flisk-sh/connectors ADR 0132).
+// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0028, 0030 and 0043, flisk-sh/connectors ADR 0132).
 // A change here changes who can put apps online and spend a person's money: keep each list to what the caller uses.
 // The public keys are Worker secrets that flisk-sh/secrets sets (FS1_PUB_<CALLER>_<time>). A caller without one is refused.
 import { CALLERS as PERSON_CALLERS } from './person-data.js';
@@ -7,10 +7,10 @@ import { callersWithKeys, ServiceJwtError, serviceJwtOf, verifyServiceJwt } from
 export const CALLERS = {
   // The platform. Every change comes from a button the person pressed there. It cannot delete, or touch settings and keys.
   platform: {
-    actions: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'],
+    actions: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read', 'deployment_list'],
     why: ['person'],
-    // A practice session of the platform (ADR 0151): the same five, on rows of its own, with nothing started (src/practice.js).
-    practice: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read'],
+    // A practice session of the platform (ADR 0151): the same six, on rows of its own, with nothing started (src/practice.js).
+    practice: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read', 'deployment_list'],
   },
   // The connectors gateway, for agents and the Flisk CLI. A read, or a deploy the person approved there: one yes covers adding the
   // project and deploying it. Ship cannot check that yes, it believes the gateway.
@@ -23,6 +23,7 @@ const ROUTES = [
   ['POST', /^\/api\/projects\/[^/]+\/deploy$/, 'project_deploy'],
   ['POST', /^\/api\/projects\/[^/]+\/stop$/, 'project_stop'],
   ['GET', /^\/api\/deployments\/[^/]+$/, 'deployment_read'],
+  ['GET', /^\/api\/projects\/[^/]+\/deployments$/, 'deployment_list'],
 ];
 // The action a route runs, or null: every other route has none, so no service token opens it.
 export const actionOf = (method, path) => ROUTES.find(([m, re]) => m === method && re.test(path))?.[2] ?? null;

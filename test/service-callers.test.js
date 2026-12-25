@@ -57,6 +57,29 @@ describe('calls from the platform', () => {
     // A caller that does not say the id yet is matched by name.
     expect(await ids(undefined)).toEqual([id]);
   });
+  test('the last deploys of a project come newest first, without a log, and only to its person', async () => {
+    const env = env0();
+    const { id } = await add(env);
+    const put = (n, status, over = {}) => env.DB.prepare('INSERT INTO deployments (id, project_id, status, log, created_at, pushed, sha) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(String(n).padStart(16, '0'), id, status, over.log ?? 'a line with a secret', `2026-12-${10 + n}T00:00:00Z`, over.pushed ?? 0, over.sha ?? null).run();
+    for (let n = 1; n <= 10; n++) await put(n, n === 10 ? 'live' : 'replaced');
+    await env.DB.prepare("UPDATE deployments SET woken = 1 WHERE id = '0000000000000009'").run();
+    await put(11, 'failed', { log: 'start pod\nerror: no package.json\n' });
+    await put(12, 'live', { pushed: 1, sha: 'a1b2c3d' });
+    const read = async (over, action = 'deployment_list') => call(env, 'GET', `/api/projects/${id}/deployments`, await token(action, over));
+    const text = await (await read()).text();
+    const { deployments } = JSON.parse(text);
+    expect(text).not.toContain('secret');
+    expect(deployments).toHaveLength(10);
+    expect(deployments[0]).toEqual({ id: '0000000000000012', status: 'live', startedAt: '2026-12-22T00:00:00Z', pushed: true, woken: false, commit: 'a1b2c3d', reason: null });
+    expect(deployments[1]).toMatchObject({ status: 'failed', pushed: false, commit: null, reason: 'no package.json' });
+    // Only one of them can be what runs now.
+    expect(deployments[2]).toMatchObject({ status: 'replaced', woken: false });
+    expect(deployments[3].woken).toBe(true);
+    expect((await read({ login: 'eve' })).status).toBe(404);
+    expect((await read({}, 'deployment_read')).status).toBe(401);
+    expect((await call(env, 'GET', '/api/projects/x/deployments', await token('deployment_list'))).status).toBe(404);
+  });
   test('a token for a change works once', async () => {
     const env = env0();
     const jwt = await token('project_create');

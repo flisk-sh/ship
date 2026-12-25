@@ -7,8 +7,9 @@
 //   steps    the log fills in as time goes by, when the deploy is read, and it ends "live" at an address that cannot exist
 //            (.invalid, RFC 2606). There is no job and no alarm.
 //   sweep    each practice call first deletes the practice rows nobody used for 7 days, so they cannot pile up.
-//   routes   the five of the caller list. Any other path answers 404, and an ordinary token never gets here.
+//   routes   the six of the caller list. Any other path answers 404, and an ordinary token never gets here.
 import { deployError, deployStep } from './deploy-steps.js';
+import { lastDeployments } from './overview.js';
 import { targetOf } from './targets.js';
 import { parseRepo } from './validate.js';
 
@@ -118,6 +119,12 @@ export async function practiceRoute(env, path, method, request, { owner, action 
     if (!(await target.admit(db, project, id, new Date(now).toISOString()))) return json({ error: 'a deploy is still running' }, 409);
     await target.run(env, { project, deploymentId: id });
     return json({ id }, 202);
+  }
+
+  m = /^\/api\/projects\/([^/]+)\/deployments$/.exec(path);
+  if (method === 'GET' && m && action === 'deployment_list') {
+    const project = ID.test(m[1]) ? await mine(m[1]) : null;
+    return project ? json({ deployments: await lastDeployments(db, project.id) }) : json({ error: 'not found' }, 404);
   }
 
   m = /^\/api\/deployments\/([^/]+)$/.exec(path);

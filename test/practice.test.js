@@ -68,6 +68,9 @@ describe('a practice project', () => {
       expect(done).toMatchObject({ status: 'live', step: 3, domain: practiceHost(deploy.body.id), url: `https://${practiceHost(deploy.body.id)}/` });
       expect(done.url).toMatch(/\.practice\.invalid\/$/);
       expect(done.log).toContain('(not a real address)');
+      const past = (login) => as(env, 'GET', `/api/projects/${made.body.id}/deployments`, 'deployment_list', undefined, login ? { login } : {}, out.opts);
+      expect((await past()).body.deployments).toEqual([{ id: deploy.body.id, status: 'live', startedAt: expect.any(String), pushed: false, woken: false, commit: null, reason: null }]);
+      expect((await past('practice-aaaaaaaaaaaa')).status).toBe(404);
       const after = (await as(env, 'GET', '/api/projects', 'project_list', undefined, {}, out.opts)).body.projects[0];
       expect(after).toMatchObject({ status: 'live', deployId: deploy.body.id, domain: practiceHost(deploy.body.id) });
 
