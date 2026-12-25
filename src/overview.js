@@ -5,6 +5,7 @@ import { owns } from './people.js';
 import { fleetClient } from './fleet.js';
 import { domainOf } from './domain.js';
 import { shortDomainOf } from './short-name.js';
+import { databaseNames } from './own-database.js';
 import { SHORT_OF_P } from './short-requests.js';
 
 export const DEFAULT_STOP_AFTER_MINUTES = 30;
@@ -27,7 +28,7 @@ export function maxCost(pod, now) {
 
 export async function projectList(env, login, { id = null, fetchImpl, now = Date.now() } = {}) {
   const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider, p.project_id FROM projects p WHERE p.user_login = ? AND ${owns('p.')} ORDER BY p.created_at DESC`).bind(login, id, id).all();
-  const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.pushed, d.created_at FROM deployments d
+  const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.pushed, d.pod_databases, d.created_at FROM deployments d
     JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? AND ${owns('p.')} ORDER BY d.created_at DESC, d.rowid DESC`).bind(login, id, id).all();
   // Fleet being away must not hide the projects; their pods then show as unknown.
   const listed = await fleetClient(env, login, fetchImpl).list().catch(() => ({ error: 'unreachable' }));
@@ -63,6 +64,8 @@ export async function projectList(env, login, { id = null, fetchImpl, now = Date
         deployId: last?.id || null,
         status,
         static: isStatic,
+        // The addresses of databases that are lost with the pod (ADR 0042).
+        podDatabases: linked && !isStatic ? databaseNames((live || last)?.pod_databases) : [],
         url: status === 'live' ? live?.url || null : null,
         domain: linked ? domainOf(p.slug) : null,
         shortDomain: linked ? shortDomainOf(p.short) : null,

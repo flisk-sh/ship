@@ -15,7 +15,8 @@ Started 2026-12-22. One step at a time, in this order. A step is done when its c
   - Try it once on the live site with an account that has no provider.
   - ADR: no.
 - [ ] **2. An app keeps its data after sleep.** Today the database is empty after each wake (ADR 0014), so Ship is only good for demos.
-  - ADR: yes, 0042 (proposed). It compares saving a copy before the stop, a free database on the person's own account, and leaving it as it is.
+  - ADR: 0042 (accepted). The person's own free database. The live screen says that data is lost and takes the address.
+  - Left: try it once on the live site with a real database.
   - Done when a record saved before sleep is there after a wake, checked by the canary.
 - [ ] **3. The success screen shows the site.** A small live preview next to "Open your site", only while the app is up.
   - ADR: no, if it is a plain frame. Yes, if it needs a screenshot service.
