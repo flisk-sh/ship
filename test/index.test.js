@@ -1,3 +1,4 @@
+import { publicRepo } from './github-fake.js';
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { ICON_SVG } from '../src/icon.js';
@@ -93,7 +94,7 @@ describe('routes', () => {
     const { id } = await p.json();
     // Run the job inline here; in production it runs in the DeployJob Durable Object.
     const startJob = ({ project, deploymentId }) => deploy(project, { db: env.DB, fleet, deploymentId, ...fast });
-    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob, fetchImpl });
+    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob, fetchImpl, githubFetch: publicRepo });
     expect(d.status).toBe(202);
     const dep = await (await handle(req(`/api/deployments/${(await d.json()).id}`, null, { cookie }), env, {})).json();
     expect(dep).toMatchObject({ status: 'live', url: 'https://app-3000.example.test' });
@@ -106,7 +107,7 @@ describe('routes', () => {
     const env = env0();
     const cookie = await cookieFor('octo', env);
     const { id } = await (await handle(req('/api/projects', { repo: 'octo/hello' }, { cookie }), env, {})).json();
-    const dep = (await (await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {}, fetchImpl })).json()).id;
+    const dep = (await (await handle(req(`/api/projects/${id}/deploy`, {}, { cookie }), env, { startJob: async () => {}, fetchImpl, githubFetch: publicRepo })).json()).id;
     env.DB.raw.run("UPDATE deployments SET status = 'failed', log = 'clone octo/hello\nerror: no start script\n' WHERE id = ?", [dep]);
     const got = await (await handle(req(`/api/deployments/${dep}`, null, { cookie }), env, {})).json();
     expect(got).toMatchObject({ status: 'failed', step: 2, reason: 'no start script' });
@@ -119,7 +120,7 @@ describe('routes', () => {
     const other = await cookieFor('mallory', env);
     const { id } = await (await handle(req('/api/projects', { repo: 'octo/hello' }, { cookie: owner }), env, {})).json();
     expect((await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: other }), env, {})).status).toBe(404);
-    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: owner }), env, { startJob: async () => {}, fetchImpl });
+    const d = await handle(req(`/api/projects/${id}/deploy`, {}, { cookie: owner }), env, { startJob: async () => {}, fetchImpl, githubFetch: publicRepo });
     expect(d.status).toBe(202);
     const depId = (await d.json()).id;
     expect((await handle(req(`/api/deployments/${depId}`, null, { cookie: other }), env, {})).status).toBe(404);

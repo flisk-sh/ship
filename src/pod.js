@@ -22,8 +22,14 @@ export const jobStartCommand = (name, script) => {
   const b64 = btoa(`${script}\n`);
   return `rm -f /tmp/${name}.exit; echo ${b64} | base64 -d > /tmp/${name}.sh && (nohup sh -c 'sh /tmp/${name}.sh > /tmp/${name}.log 2>&1; echo $? > /tmp/${name}.exit' > /dev/null 2>&1 &)`;
 };
-// Prints DONE:<exit code> when the job has finished, RUNNING while it has not, then the end of its log.
-export const jobStatusCommand = (name) => `if [ -f /tmp/${name}.exit ]; then echo DONE:$(cat /tmp/${name}.exit); else echo RUNNING; fi; tail -c 300 /tmp/${name}.log 2>/dev/null`;
+// A log to show a person: the line that names the error first, because it becomes the heading and a stack trace would push it out,
+// then the end of the log. Colour codes go. Only whole lines: half a secret could not be found and hidden (src/deploy.js).
+const LOG_END = 1500;
+const LONGEST_LINE = 2000;
+const PLAIN = `sed 's/\\x1b\\[[0-9;]*[A-Za-z]//g'`;
+export const logCommand = (file) => `T=$(tail -c ${LOG_END} ${file} 2>/dev/null | if [ "$(wc -c < ${file} 2>/dev/null || echo 0)" -gt ${LOG_END} ]; then sed 1d; else cat; fi | ${PLAIN}); E=$(${PLAIN} ${file} 2>/dev/null | grep -aviE '^npm (warn|notice)' | grep -am1 -E '(^|[^A-Za-z])([A-Za-z]*Error|error|ERROR|ERR!|fatal)([: ]| TS)' | awk 'length($0) < ${LONGEST_LINE}'); if [ -n "$E" ] && [ "$E" != "$(printf '%s' "$T" | head -n 1)" ]; then printf '%s\\n' "$E"; fi; printf '%s\\n' "$T"`;
+// Prints RUNNING, or DONE:<exit code> when the job has finished, and then its log.
+export const jobStatusCommand = (name) => `if [ -f /tmp/${name}.exit ]; then C=$(cat /tmp/${name}.exit); echo DONE:$C; if [ "$C" = 0 ]; then tail -c 300 /tmp/${name}.log; else ${logCommand(`/tmp/${name}.log`)}; fi; else echo RUNNING; fi`;
 
 export function podSession({ fleet, id, sleep, jobPollMs = 6000 }) {
   // A command that must succeed. `what` names it in the error: "<what> failed: <output>".
@@ -34,13 +40,16 @@ export function podSession({ fleet, id, sleep, jobPollMs = 6000 }) {
   };
   // A command whose trimmed stdout is the answer; a failed call reads as empty.
   const read = async (command) => String((await fleet.run(id, command)).data?.stdout ?? '').trim();
-  // A background job: start it, poll up to `polls` times, return the end of its log. Throws when it cannot start,
+  // A background job: start it, look for as long as `polls` looks take, return the end of its log. Every look is a request at Fleet,
+  // so after the first ten they come 2.5 times slower. Throws when it cannot start,
   // runs out of polls, or exits non-zero: "<what> failed to start", "<what> did not finish in time", "<what> failed: <log>".
   const job = async (name, script, what, polls) => {
     const began = await fleet.run(id, jobStartCommand(name, script));
     if (began.error || (began.data?.exitCode ?? 0) !== 0) throw fail(`${what} failed to start: ${began.error || output(began.data)}`);
-    for (let i = 0; i < polls; i++) {
-      await sleep(jobPollMs);
+    for (let looks = 0, waited = 0; waited < polls; looks++) {
+      const wait = looks < 10 ? 1 : 2.5;
+      waited += wait;
+      await sleep(jobPollMs * wait);
       const out = String((await fleet.run(id, jobStatusCommand(name))).data?.stdout ?? '');
       const m = /^DONE:(\d+)/m.exec(out);
       if (!m) continue;

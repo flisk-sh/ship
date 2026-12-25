@@ -1,4 +1,5 @@
 // Rows are matched by GitHub id as well as login, because a login can pass to someone else (docs/adr/0032).
+import { publicRepo } from './github-fake.js';
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
 import { OWNS, fillIds } from '../src/people.js';
@@ -153,7 +154,7 @@ describe('a login that passed to someone else', () => {
     addProject(env, { userId: 0 });
     env.DB.raw.run(`INSERT INTO deployments (id, project_id, status, log, created_at, slept) VALUES ('1', '${ID}', 'stopped', '', '1', 1)`);
     const started = [];
-    const opts = { startJob: (p) => started.push(p), fetchImpl: github(account()) };
+    const opts = { startJob: (p) => started.push(p), fetchImpl: github(account()), githubFetch: publicRepo };
     const visit = new Request('https://x.test/', { headers: { 'sec-fetch-mode': 'navigate' } });
     expect(await wakeOnVisit(env, visit, ID, opts)).toBeNull();
     env.DB.raw.run("UPDATE deployments SET status = 'live'");
@@ -193,10 +194,10 @@ describe('the one-time fill', () => {
     const env = newEnv();
     addProject(env);
     expect(await fillIds(env, { fetchImpl: github(() => new Response('{}', { status: 403 })) })).toBe(true);
-    await fillIds(env, { fetchImpl: github(account()) });
+    await fillIds(env, { fetchImpl: github(account()), githubFetch: publicRepo });
     expect(idOf(env)).toBe(0);
     addProject(env, { id: 'b'.repeat(16), at: new Date(Date.now() + 1000).toISOString() });
-    await fillIds(env, { fetchImpl: github(account()) });
+    await fillIds(env, { fetchImpl: github(account()), githubFetch: publicRepo });
     expect(idOf(env, 'b'.repeat(16))).toBe(9);
   });
 

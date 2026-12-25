@@ -6,6 +6,8 @@ A repo with a `package.json` start script and no `.flisk/project.json` skips `fl
 
 A project from `flisk create` with a website (`web/`) and an API (`api/`) runs whole, on one pod and one address: Ship builds both, starts the API, and serves the built website with the project's own Vite, which sends API paths on by the `proxy` in `vite.config.ts` (ADR 0036). JavaScript and TypeScript APIs only.
 
+Without a start script Ship also takes: one app in a folder with a usual name, such as `frontend/` or `apps/web/` (ADR 0039), and pages that need no build, an `index.html` in the root, `public/` or `docs/` (ADR 0038). When an app does not answer, the deploy says why: it stopped, it took another port, or it answers with a server error, with the end of its own log (ADR 0037).
+
 The same path installs the newer Node that `engines.node` asks for, and when the code reads them and nothing sets them: starts MongoDB for `MONGODB_URI` / `MONGO_URI` / `MONGO_URL`, sets `BASE_URL` to the project's app.flisk.si address, and sets a random `SESSION_SECRET` (ADR 0008).
 
 Each card shows the pod's provider, price and cost so far, with Stop, Start and Delete. A pod is stopped 30 minutes after its deploy (`PODS_STOP_AFTER_MINUTES`), so none keeps costing unnoticed (ADR 0009).

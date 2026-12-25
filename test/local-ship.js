@@ -2,6 +2,7 @@
 import { DeployJob } from '../src/deploy-job.js';
 import { handle } from '../src/index.js';
 import { fakeD1 } from './d1.js';
+import { emptyRepo, hiddenRepo, publicRepo } from './github-fake.js';
 import { keyEnv, privateKey, publicKey } from './fleet-key.js';
 
 export const GOOD_KEY = 'box_only_for_this_test';
@@ -37,6 +38,8 @@ export function newShip() {
     const stdout = /_config\.yml/.test(cmd) ? 'node' : /build\.exit/.test(cmd) && /DONE/.test(cmd) ? 'DONE:0' : /http_code/.test(cmd) ? '200' : '';
     return Response.json({ stdout, stderr: '', exitCode: 0 });
   };
+  // octo/private and octo/empty are what their names say; every other repository can be read.
+  const githubFetch = (url) => (url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : publicRepo());
   const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv };
   const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login).catch((e) => console.error('the deploy job broke', e)); };
   const server = Bun.serve({
@@ -50,7 +53,7 @@ export function newShip() {
         return Response.redirect(back.href, 302);
       }
       if (url.pathname.startsWith('/v1/')) return fleet(req, url.pathname);
-      return handle(req, env, { startJob });
+      return handle(req, env, { startJob, githubFetch });
     },
   });
   const origin = `http://127.0.0.1:${server.port}`;
