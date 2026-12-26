@@ -52,6 +52,8 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.
 const ID = /^[0-9a-f]{16}$/;
 const tail = (log, n = 30) => String(log || '').split('\n').filter(Boolean).slice(-n).join('\n');
 
+const BAD_FOLDER = 'Write the folder as in the repo, such as apps/web. Letters, digits, dots, - and _ work.';
+
 // Why a deploy the person asks for could only fail, or null: nothing to run it on, or a repository Ship cannot read. Said now, not by
 // git in the log of a machine that was started for nothing. Without an answer from GitHub the deploy goes on.
 async function deployProblem(env, project, login, opts) {
@@ -232,7 +234,7 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     const folder = folderOf((await request.json().catch(() => ({})))?.folder);
-    if (folder === null) return json({ error: 'Write the folder as in the repo, such as apps/web. Letters, digits, dots, - and _ work.' }, 400);
+    if (folder === null) return json({ error: BAD_FOLDER }, 400);
     const res = await env.DB.prepare("UPDATE projects SET folder = ? WHERE id = ? AND user_login = ? AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS).bind(folder || null, m[1], login, myId, myId).run();
     return res?.meta?.changes ? json({ folder: folder || null }) : json({ error: 'not found' }, 404);
   }
@@ -246,7 +248,9 @@ export async function handle(request, env, opts = {}) {
     if (!asked) return json(list);
     const had = await env.DB.prepare("SELECT provider, folder, user_id FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
       .bind(login, asked.owner, asked.repo, myId, myId).first();
-    const problem = await deployProblem(env, { ...asked, provider: had?.provider, folder: had?.folder, user_id: had?.user_id ?? myId }, login, opts);
+    const other = folderOf(url.searchParams.get('folder'));
+    if (other === null) return json({ ...list, deploy: { error: BAD_FOLDER, needs: 'folder' } });
+    const problem = await deployProblem(env, { ...asked, provider: had?.provider, folder: other || had?.folder, user_id: had?.user_id ?? myId }, login, opts);
     return json({ ...list, deploy: problem?.needs ? { error: problem.install ? `${problem.error} ${problem.install}` : problem.error, needs: problem.needs } : null });
   }
 
@@ -347,6 +351,12 @@ export async function handle(request, env, opts = {}) {
     const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, folder, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     project.user_id ??= myId;
+    // {folder} names the app's folder for this deploy and the next ones (ADR 0049). Without it the saved one counts.
+    const other = folderOf((await request.json().catch(() => null))?.folder);
+    if (other === null) return json({ error: BAD_FOLDER, needs: 'folder' }, 400);
+    if (other && (project.target ?? 'fleet') !== 'fleet') return json({ error: 'a folder works only for apps that Ship runs itself', needs: 'folder' }, 400);
+    const isNewFolder = !!other && other !== project.folder;
+    if (other) project.folder = other;
     const deploymentId = newId();
     const now = new Date().toISOString();
     const target = targetOf(project);
@@ -355,6 +365,7 @@ export async function handle(request, env, opts = {}) {
     const blocked = await deployProblem(env, project, login, opts);
     if (blocked) return json({ error: blocked.error, needs: blocked.needs, install: blocked.install }, blocked.status);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
+    if (isNewFolder) await env.DB.prepare('UPDATE projects SET folder = ? WHERE id = ?').bind(other, project.id).run();
     await startJob(env, { project, deploymentId, login }, opts);
     await startWatch(env);
     return json({ id: deploymentId }, 202);
