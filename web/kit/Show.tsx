@@ -22,8 +22,9 @@ export function colorOf(name: string): CoverColor {
 /** One or two letters for a thing without a picture: "octo/shop" is S, "corner-bakery.com" is CB. */
 export function lettersOf(name: string): string {
   const last = name.replace(/^https?:\/\/(www\.)?/, '').split('/').filter(Boolean).pop() ?? '';
-  const words = (last.replace(/(.)\.[a-z.]+$/i, '$1').match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 2);
-  return words.map((w) => [...w][0]).join('').toUpperCase() || '?';
+  // The end of a domain says nothing: "corner-bakery.com" is its first part.
+  const words = (last.split('.').find(Boolean) ?? '').match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.slice(0, 2).map((w) => [...w][0]).join('').toUpperCase() || '?';
 }
 
 export interface OpeningPageProps {
