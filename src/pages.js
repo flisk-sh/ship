@@ -6,6 +6,12 @@ import { privateReady } from './private-repo.js';
 const PAGE = /^\/(?:(?:new|providers|requests|links|secrets|cost|p\/[0-9a-f]{16}(?:\/(?:links|secrets|cost))?)\/?)?$/;
 export const isPage = (path) => PAGE.test(path);
 
+// For search engines: the start page is the only page that opens without a sign-in. Only for ship.flisk.si, never for a deployed app.
+export const CRAWLER_FILES = {
+  '/robots.txt': ['text/plain; charset=utf-8', 'User-agent: *\nAllow: /\n\nSitemap: https://ship.flisk.si/sitemap.xml\n'],
+  '/sitemap.xml': ['application/xml; charset=utf-8', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://ship.flisk.si/</loc></url>\n</urlset>\n'],
+};
+
 // Privacy, terms, about and contact are the shared pages of flisk.si (flisk-sh/gel ADR 0023).
 const SHARED = /^\/(privacy|terms|about|contact)\/?$/;
 export const sharedPage = (path) => { const m = SHARED.exec(path); return m && `https://flisk.si/${m[1]}/`; };
