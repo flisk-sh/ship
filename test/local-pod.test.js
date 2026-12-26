@@ -71,11 +71,12 @@ describe.skipIf(!existsSync('/proc/net/tcp'))('a deploy on a local folder', () =
   }, 30000);
 
   test('an app on its own port is told which one it took', async () => {
-    expect((await put(app(answers(200, 43217)))).log).toContain('error: the app listens on port 43217, not on the one Ship gives it.');
+    // Ports below 32768: Linux gives the ones above to any other connection, so a fixed one there is sometimes taken.
+    expect((await put(app(answers(200, 23217)))).log).toContain('error: the app listens on port 23217, not on the one Ship gives it.');
   }, 30000);
 
   test('an app that took the right port and stays silent is not sent to look at its port', async () => {
-    const { log } = await put(app("for (const p of [process.env.PORT, 43218]) require('net').createServer((c) => c.destroy()).listen(p)"));
+    const { log } = await put(app("for (const p of [process.env.PORT, 23218]) require('net').createServer((c) => c.destroy()).listen(p)"));
     expect(log).toContain('error: the app did not answer on port 3000 in time');
   }, 30000);
 
