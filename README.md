@@ -79,7 +79,7 @@ An app that reads `GITHUB_TOKEN` and lets `GITHUB_API_URL` change its API base (
 
 ## Private repositories
 
-Off until Ship's GitHub App is registered; the steps are in ADR 0045. A person picks on GitHub which repositories the app may read. Ship then asks GitHub at every deploy, wake and push check whether the project's owner may write to the repository, reads it with a key for that one repository that ends after an hour, and stores none of it. The pod clones through `/api/source/<deployment>/`, so no GitHub key reaches it. The app's address is public, and has the repository's name in it.
+Off until Ship's GitHub App is registered, with one command in flisk-sh/secrets (ADR 0045). A person picks on GitHub which repositories the app may read. Ship then asks GitHub at every deploy, wake and push check whether the project's owner may write to the repository, reads it with a key for that one repository that ends after an hour, and stores none of it. The pod clones through `/api/source/<deployment>/`, so no GitHub key reaches it. The app's address is public, and has the repository's name in it.
 
 ## Deploy to Sevalla (your own account)
 
