@@ -3,7 +3,7 @@
 //   canUse(env, login, id)              -> null, or the error a person sees before a project or deploy is made
 //   ready(env, project, login, opts)   -> null, or { error, status, needs } when a deploy the person asks for could only fail
 //   admit(db, project, deploymentId, now) -> true when the queued deployment row was written (false: one is running)
-//   run(env, { project, deploymentId, login, secrets })  the deploy itself, inside the Durable Object job
+//   run(env, { project, deploymentId, login, secrets }, opts)  the deploy itself, inside the Durable Object job
 //   remove(env, project, login, opts)   -> null when what the project runs on is gone, or { error, status }
 //   stop(env, project, login, opts)     -> the same, but the project stays: nothing of it keeps running
 // 'fleet' (a Fleet pod, the default) and 'sevalla' (the owner's own Sevalla account) are the two targets.
@@ -14,6 +14,7 @@ import { STOPPED } from './pod.js';
 import { hasUserKey, loadUserKey } from './secrets.js';
 import { deleteSevallaApp, deploySevalla } from './sevalla.js';
 import { uploadToken } from './static-site.js';
+import { readPlainSite } from './plain-site.js';
 import { privateSource } from './private-repo.js';
 import { proxyBase, proxyKey } from './github-proxy.js';
 
@@ -42,13 +43,13 @@ const fleet = {
   },
   // One deploy at a time: a second one would start a second pod that nothing may ever stop.
   admit: queueIfIdle,
-  async run(env, { project, deploymentId, login, secrets }) {
+  async run(env, { project, deploymentId, login, secrets }, opts = {}) {
     const upload = env.SESSION_SECRET ? { origin: origin(env), token: await uploadToken(env, deploymentId) } : null;
     const github = env.SECRETS_KEY ? { key: await proxyKey(env, project.id), base: proxyBase(origin(env), project.id) } : null;
     const client = fleetClient(env, login);
     // Only the person's own free providers. When Fleet cannot say which are connected, nothing is started.
     const order = freeOrder(await connectedProviders(env, login).catch(() => []), project.provider || null);
-    await deploy(project, { db: env.DB, fleet: client, deploymentId, secrets, upload, github, order, source: () => privateSource(env, project, login, { origin: origin(env), deploymentId }) });
+    await deploy(project, { db: env.DB, fleet: client, deploymentId, secrets, upload, github, order, plain: () => readPlainSite(project, opts.githubFetch), source: () => privateSource(env, project, login, { origin: origin(env), deploymentId, fetchImpl: opts.githubFetch }) });
     await retireOldPods(env.DB, client, project.id, deploymentId).catch(() => {});
   },
   // Every pod the project ever had; a pod that cannot be confirmed stopped keeps the project, so it can be retried.
