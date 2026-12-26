@@ -9,7 +9,7 @@ import { fits, newShip, says } from './local-ship.js';
 import { databaseNames, podDatabasesCommand } from '../src/own-database.js';
 import { projectList } from '../src/overview.js';
 import { envFile } from '../src/secrets.js';
-import { PAGE } from '../src/page.js';
+import { databaseAddress as of, OWN_DATABASE } from '../web/src/words.ts';
 import { fakeD1 } from './d1.js';
 import { keyEnv } from './fleet-key.js';
 
@@ -38,8 +38,7 @@ test('the list says it for a live and a sleeping app, not for a stopped one or a
 });
 
 test('the address is found in what people paste, and one that cannot work is refused in words', () => {
-  const src = PAGE.match(/const OWN_DATABASE = [^]*?\n\];\n/)[0] + PAGE.match(/function databaseAddress[^]*?\n}\n/)[0];
-  const [postgres, mongo, of] = new Function(`${src} return [...OWN_DATABASE, databaseAddress];`)();
+  const [postgres, mongo] = OWN_DATABASE;
   const neon = 'postgresql://me:p%40w@ep-x.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
   expect(of(postgres, ` psql '${neon}' `)).toEqual({ address: neon });
   expect(of(mongo, 'mongodb+srv://me:pw@c0.ab1.mongodb.net/?appName=C0')).toEqual({ address: 'mongodb+srv://me:pw@c0.ab1.mongodb.net/?appName=C0' });
@@ -58,30 +57,29 @@ browserTest('a person is told that data is lost, connects their own database, an
   let chrome;
   try {
     chrome = await openChrome({ width: 375, height: 812, mobile: true });
-    const { until, click, type, read } = chrome;
+    const { until, press, fill, read } = chrome;
     await chrome.goto(`${ship.origin}/?repo=octo/shop`);
     await until(says('Sign in with GitHub'), 'the sign-in button');
-    await click('#go');
+    await press('Sign in with GitHub');
     await until(says('Press Deploy to put octo/shop online.'), 'the way back from sign-in');
-    await click('#go');
+    await press('Deploy');
     await until(says("This app's data is lost when it sleeps"), 'the warning', 30000);
     expect(await read(fits)).toBe(true);
     expect(ship.deploys()[0].log).toContain('the database for DATABASE_URL is on this pod');
 
-    await click('.keep summary');
-    expect(await read("document.querySelector('.keep').innerText")).toContain('Neon');
+    await press('Keep it in your own free Postgres');
+    expect(await read("document.querySelector('[data-testid=keep-data]').innerText")).toContain('Neon');
     expect(await read(fits)).toBe(true);
-    await type('.keep input', 'postgres://localhost/app');
-    await click('.keep form button');
+    await fill('Postgres address', 'postgres://localhost/app');
+    await press('Save and deploy again');
     await until(says('That database is on your own computer.'), 'the reason it was refused');
     expect(ship.deploys()).toHaveLength(1);
 
-    await read("document.querySelector('.keep input').value = ''");
-    await type('.keep input', ADDRESS);
-    await click('.keep form button');
+    await fill('Postgres address', ADDRESS);
+    await press('Save and deploy again');
     await until(says('Putting octo/shop online'), 'the second deploy');
     await until(says('octo/shop is live'), 'the live screen', 30000);
-    expect(await read("!document.querySelector('.keep')")).toBe(true);
+    expect(await read("!document.querySelector('[data-testid=keep-data]')")).toBe(true);
     expect(ship.deploys()).toHaveLength(2);
     expect(ship.written.at(-1)).toBe(`export DATABASE_URL='${ADDRESS}'\n`);
     // The address is nowhere in the page, the browser's storage or the logs.

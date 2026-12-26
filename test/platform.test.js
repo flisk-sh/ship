@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { PAGE } from '../src/page.js';
+import { fliskMatch } from '../web/src/words.ts';
 import { forgetPlatform, platformClient } from '../src/platform.js';
 import { callersWithKeys, verifyServiceJwt } from '../src/service-jwt.js';
 import { sessionCookie } from './session.js';
@@ -219,20 +219,11 @@ describe('the table and the page', () => {
     db.exec(sql);
     expect(db.query('SELECT id, project_id FROM projects').all()).toEqual([{ id: '1', project_id: null }]);
   });
-  test('the page offers the pick next to the field, asks once after sign-in, and writes nothing by itself', () => {
-    for (const s of ['Pick one of your Flisk projects', 'Save to my projects', "api('/api/flisk-projects')", 'This is your Flisk project', 'data-act="flisk-link"']) expect(PAGE).toContain(s);
-    expect(PAGE.match(/loadFlisk\(\);/g)).toHaveLength(1);
-    // The soft match is the repository, equal ignoring case; a link is written only in linkFlisk, from a press.
-    expect(PAGE).toContain('String(a).toLowerCase() === String(b).toLowerCase()');
-    expect(PAGE.match(/flisk-project'/g)).toHaveLength(1);
-  });
   test('the soft match is exact: one project with an equal repository, else nothing', () => {
-    const src = PAGE.match(/const sameRepo[^]*?\n}\n/)[0] + PAGE.match(/function fliskMatch[^]*?\n}\n/)[0];
-    const match = new Function('flisk', `${src}; return fliskMatch;`)({ projects: [{ id: A, name: 'a', repo: 'octo/Shop' }, { id: B, name: 'b', repo: 'octo/shop-2' }] });
-    expect(match({ repo: 'OCTO/shop' })?.id).toBe(A);
-    expect(match({ repo: 'octo/shop-' })).toBeNull();
-    expect(match({ repo: 'octo/other' })).toBeNull();
-    const two = new Function('flisk', `${src}; return fliskMatch;`)({ projects: [{ id: A, repo: 'octo/shop' }, { id: B, repo: 'OCTO/SHOP' }] });
-    expect(two({ repo: 'octo/shop' })).toBeNull();
+    const all = [{ id: A, name: 'a', repo: 'octo/Shop' }, { id: B, name: 'b', repo: 'octo/shop-2' }];
+    expect(fliskMatch(all, 'OCTO/shop')?.id).toBe(A);
+    expect(fliskMatch(all, 'octo/shop-')).toBeNull();
+    expect(fliskMatch(all, 'octo/other')).toBeNull();
+    expect(fliskMatch([{ id: A, name: 'a', repo: 'octo/shop' }, { id: B, name: 'b', repo: 'OCTO/SHOP' }], 'octo/shop')).toBeNull();
   });
 });

@@ -52,13 +52,29 @@ export async function openChrome({ width, height, mobile = false }) {
     const click = async (selector) => {
       const q = JSON.stringify(selector);
       await until(`!!document.querySelector(${q}) && !document.querySelector(${q}).disabled`, selector);
-      const at = await read(`(() => { const e = document.querySelector(${q}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, hit = document.elementFromPoint(x, y); return { x, y, free: !!hit && e.contains(hit) }; })()`);
+      // A drawer or a menu slides in, so what is covered now may be free in a moment.
+      const look = () => read(`(() => { const e = document.querySelector(${q}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, hit = document.elementFromPoint(x, y); return { x, y, free: !!hit && e.contains(hit) }; })()`);
+      let at = await look();
+      for (const end = Date.now() + 2000; !at.free && Date.now() < end; at = await look()) await Bun.sleep(50);
       if (!at.free) throw new Error(`${selector} is covered or off the screen`);
       for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
     };
     const type = async (selector, text) => { await click(selector); await send('Input.insertText', { text }); };
+    // By what a person reads on it: a button or a link, and a field by its label. The last one wins, so a question over the page is answered first.
+    const find = (js, what) => until(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(js.of)})].filter((e) => e.checkVisibility() && (${js.is})(e)).pop(); document.querySelectorAll('[data-found]').forEach((x) => x.removeAttribute('data-found')); if (!e || e.getAttribute('aria-disabled') === 'true') return false; e.setAttribute('data-found', ''); return true; })()`, what);
+    const press = async (name) => {
+      await find({ of: 'button, a, [role=button], [role=menuitem], [role=radio], [role=option]', is: `(e) => [e.getAttribute('aria-label'), e.innerText?.trim()].includes(${JSON.stringify(name)})` }, `the button "${name}"`);
+      await click('[data-found]');
+    };
+    const fill = async (label, text) => {
+      await find({ of: 'input', is: `(e) => e.type !== 'radio' && (e.getAttribute('aria-label') === ${JSON.stringify(label)} || [...(e.labels ?? []), ...(e.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)).filter(Boolean)].some((l) => l.innerText.trim().startsWith(${JSON.stringify(label)})))` }, `the field "${label}"`);
+      await click('[data-found]');
+      await read("document.querySelector('[data-found]').select()");
+      await send('Input.insertText', { text });
+    };
+    const shot = async (file) => { await Bun.write(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
-    return { close, errors, read, until, click, type, goto: (url) => send('Page.navigate', { url }) };
+    return { close, errors, read, until, click, type, press, fill, shot, goto: (url) => send('Page.navigate', { url }) };
   } catch (e) { await close(); throw e; }
 }

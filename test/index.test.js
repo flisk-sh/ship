@@ -1,5 +1,6 @@
 import { publicRepo } from './github-fake.js';
 import { describe, expect, test } from 'bun:test';
+import { ASSETS } from './local-ship.js';
 import { handle } from '../src/index.js';
 import { ICON_SVG } from '../src/icon.js';
 import { parseRepo } from '../src/validate.js';
@@ -58,13 +59,11 @@ describe('sign-in', () => {
     const res = await handle(req('/auth/done?s=abc&flisk_token=x', null, { cookie: '__Host-flisk_ship_state=other' }), env0());
     expect(res.status).toBe(400);
   });
-  test('a signed-out visitor gets the start page, a signed-in person their projects', async () => {
-    const env = env0();
-    const out = await (await handle(req('/'), env)).text();
-    const mine = await (await handle(req('/', null, { cookie: await cookieFor('octo', env) }), env)).text();
-    expect(out).toContain('<body class="out">');
-    expect(mine).toContain('<body data-account="7">');
-    expect(mine).not.toContain('<body class="out">');
+  test('sign-in comes back to the page it started on, and only to a page of Ship', async () => {
+    const env = { ...env0(), LOGIN_PUBLIC_KEY: 'AAAA' };
+    const kept = async (next) => decodeURIComponent((await handle(req(`/auth/start?next=${encodeURIComponent(next)}`), env)).headers.get('set-cookie').split(';')[0].split('.').at(-1));
+    expect(await kept('/new')).toBe('/new');
+    for (const next of ['https://evil.example/', '//evil.example/', '/\\evil.example']) expect(await kept(next)).toBe('/');
   });
   test('the picture for shared links is a 1200 by 630 PNG', async () => {
     const res = await handle(req('/og.png'), env0());
@@ -80,7 +79,7 @@ describe('sign-in', () => {
     const env = env0();
     expect((await handle(req('/api/me'), env)).status).toBe(401);
     const me = await handle(req('/api/me', null, { cookie: await cookieFor('octo', env) }), env);
-    expect(await me.json()).toEqual({ login: 'octo' });
+    expect(await me.json()).toEqual({ login: 'octo', id: 7 });
   });
 });
 
@@ -171,17 +170,28 @@ describe('routes', () => {
   });
 
   // The script lives inside a template string, which eats backslashes: parse what the browser actually gets.
-  test('serves a page whose script parses', async () => {
-    const html = await (await handle(req('/'), env0(), {})).text();
-    const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    expect(scripts.length).toBeGreaterThan(0);
-    for (const script of scripts) expect(() => new Function(script)).not.toThrow();
+  test('every page of Ship is the built one, and any other address says not found with it', async () => {
+    const env = { ...env0(), ASSETS };
+    for (const [path, status] of [['/', 200], ['/new', 200], ['/p/00000000000000a1/secrets', 200], ['/nope', 404]]) {
+      const res = await handle(req(path), env, {});
+      expect([path, res.status, res.headers.get('content-type')]).toEqual([path, status, 'text/html; charset=utf-8']);
+      expect(await res.text()).toContain('src="/_ship/');
+    }
   });
-
-  test('serves the page', async () => {
-    const res = await handle(req('/'), env0(), {});
-    expect(res.headers.get('content-type')).toContain('text/html');
-    expect(await res.text()).toContain('Deploy');
+  test('the page may run no script of its own in the HTML, only files', async () => {
+    const csp = (await handle(req('/'), { ...env0(), ASSETS }, {})).headers.get('content-security-policy');
+    expect(csp).toContain("script-src 'self'");
+    expect(/script-src [^;]*unsafe/.test(csp)).toBe(false);
+  });
+  test("the files of Ship's pages never take the place of a deployed app's own", async () => {
+    // Cloudflare would answer them by their path on every host, so the Worker goes first for all but /_ship/ (ADR 0046).
+    const conf = Bun.TOML.parse(await Bun.file(new URL('../wrangler.toml', import.meta.url)).text());
+    expect(conf.assets.run_worker_first).toEqual(['/*', '!/_ship/*']);
+    expect(conf.assets.not_found_handling).toBeUndefined();
+    let asked = 0;
+    const env = { ...env0(), ASSETS: { fetch: async () => { asked++; return new Response('ship'); } } };
+    for (const path of ['/', '/new', '/about', '/assets/index.js']) await handle(new Request(`https://hello-octo.app.flisk.si${path}`), env, { fetchImpl: async () => new Response('app') });
+    expect(asked).toBe(0);
   });
 });
 

@@ -1,4 +1,5 @@
 // Ship as it is, on this computer. Only login.flisk.si and Fleet are played here.
+import { existsSync } from 'node:fs';
 import { DeployJob } from '../src/deploy-job.js';
 import { handle } from '../src/index.js';
 import { fakeD1 } from './d1.js';
@@ -6,6 +7,11 @@ import { emptyRepo, hiddenRepo, publicRepo } from './github-fake.js';
 import { keyEnv, privateKey, publicKey } from './fleet-key.js';
 
 export const GOOD_KEY = 'box_only_for_this_test';
+
+// The built pages, as Cloudflare serves them: /_ship/ by itself, and the page through the binding (wrangler.toml).
+const DIST = new URL('../web/dist', import.meta.url).pathname;
+if (!existsSync(`${DIST}/index.html`)) throw new Error('The pages are not built. Run: bun run build');
+export const ASSETS = { fetch: async (req) => { const { pathname } = new URL(req.url); return new Response(Bun.file(DIST + (pathname === '/' ? '/index.html' : pathname))); } };
 
 async function loginToken(aud, who) {
   const payload = Buffer.from(JSON.stringify({ aud, ...who, exp: Math.floor(Date.now() / 1000) + 60 })).toString('base64url');
@@ -44,7 +50,7 @@ export function newShip({ database = null, more = {} } = {}) {
   // octo/private and octo/empty are what their names say; every other repository can be read.
   // Ship's own app is let into none.
   const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : publicRepo());
-  const env = { DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
+  const env = { ASSETS, DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
   const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login).catch((e) => console.error('the deploy job broke', e)); };
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
@@ -57,6 +63,7 @@ export function newShip({ database = null, more = {} } = {}) {
         return Response.redirect(back.href, 302);
       }
       if (url.pathname.startsWith('/v1/')) return fleet(req, url.pathname);
+      if (url.pathname.startsWith('/_ship/') && existsSync(DIST + url.pathname)) return ASSETS.fetch(req);
       return handle(req, env, { startJob, githubFetch });
     },
   });

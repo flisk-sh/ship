@@ -33,6 +33,7 @@ jobs:
       test: |
         git clone --quiet --depth 1 https://github.com/flisk-sh/fleet .fleet
         bun scripts/sync-providers.mjs .fleet
+        bun run build
         bun test test
       # migrations/ only, as before: the shared database step would also apply schema.sql.
       # The other flisk.sh sites are kept out of the short-name wildcard before it goes live (ADR 0018).
