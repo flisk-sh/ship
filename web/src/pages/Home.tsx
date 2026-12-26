@@ -5,20 +5,20 @@ import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { CodeBlock } from '@astryxdesign/core/CodeBlock';
 import { Grid } from '@astryxdesign/core/Grid';
-import { List, ListItem } from '@astryxdesign/core/List';
-import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { Page } from '../../kit/Page.tsx';
 import { go } from '../../kit/router.ts';
 import { useSession } from '../../kit/session.tsx';
+import { Cover, Covers, OpeningPage, Part } from '../../kit/Show.tsx';
 import { Failed, LoadingRows } from '../../kit/states.tsx';
 import { tookLink } from '../arrive.ts';
 import { SignInToDeploy } from '../DeployForm.tsx';
 import { OtherAccount } from '../parts.tsx';
 import { NoProjects } from '../ProjectScreen.tsx';
 import { things } from '../project-screens.ts';
+import ship from '../opening.svg';
 import { useShip } from '../ship.tsx';
 import { bare, costLine, linkOf, stateOf, totalLine } from '../words.ts';
 
@@ -26,10 +26,10 @@ import { bare, costLine, linkOf, stateOf, totalLine } from '../words.ts';
 const hasPrivate = document.documentElement.dataset.private === 'yes';
 
 const HOW = [
-  { title: '1. Paste a repo', about: `Any ${hasPrivate ? '' : 'public '}GitHub repo with a web app or a static site. Sign in with GitHub to deploy it.` },
-  { title: '2. Connect a free provider', about: 'Your app runs there, on your account. Ship shows you which one to pick. You do this once. Plain HTML pages do not need it.' },
-  { title: '3. Share the link', about: 'Every app gets its own address. When you push to GitHub, a running app updates by itself.' },
-];
+  { title: '1. Paste a repo', picture: 'code', color: 'yellow', about: `Any ${hasPrivate ? '' : 'public '}GitHub repo with a web app or a static site. Sign in with GitHub to deploy it.` },
+  { title: '2. Connect a free provider', picture: 'fleet', color: 'green', about: 'Your app runs there, on your account. Ship shows you which one to pick. You do this once. Plain HTML pages do not need it.' },
+  { title: '3. Share the link', picture: 'put-my-page-online', color: 'orange', about: 'Every app gets its own address. When you push to GitHub, a running app updates by itself.' },
+] as const;
 const KNOW = [
   hasPrivate
     ? { label: 'Private repos', about: 'You pick on GitHub which ones Ship may read. It cannot change them. The app is still public: anyone with the link can open it, and the repo name is in the link.' }
@@ -41,25 +41,26 @@ const KNOW = [
 
 function Start() {
   return (
-    <Page title="Paste a GitHub repo. Get a live link." about="Ship builds your app and puts it online. It runs on your own free account at a provider, so there is no server to rent." width="mixed">
-      <VStack gap={8}>
-        <SignInToDeploy />
+    <OpeningPage title="Paste a GitHub repo. Get a live link." lead="Ship builds your app and puts it online. It runs on your own free account at a provider, so there is no server to rent."
+      color="blue" picture={ship} action={<SignInToDeploy />}>
+      <Part title="How it works">
+        <Covers>{HOW.map((s) => <Cover key={s.title} title={s.title} picture={s.picture} color={s.color}><Text color="secondary">{s.about}</Text></Cover>)}</Covers>
+      </Part>
+      <Part title="What you see after a deploy" about="An example.">
         <Card padding={5} width="100%">
           <VStack gap={3}>
-            <Text type="supporting" color="secondary">Example: what you see after a deploy</Text>
             <HStack gap={3} vAlign="center" wrap="wrap"><Text weight="semibold" size="lg">octo/shop</Text><HStack gap={2} vAlign="center"><StatusDot variant="success" label="Live" aria-hidden="true" /><Text>Live</Text></HStack></HStack>
             <Text color="secondary">shop-octo.app.flisk.si</Text>
             <CodeBlock width="100%" isWrapped hasLanguageLabel={false} hasCopyButton={false} size="sm" code={'clone octo/shop\ninstall with npm\nrun build\napp answers\nlive'} />
           </VStack>
         </Card>
-        <Grid columns={{ minWidth: 220, max: 3 }} gap={6}>
-          {HOW.map((s) => <VStack key={s.title} gap={1}><Heading level={2}>{s.title}</Heading><Text color="secondary">{s.about}</Text></VStack>)}
+      </Part>
+      <Part title="Good to know">
+        <Grid columns={{ minWidth: 280, max: 2 }} gap={8}>
+          {KNOW.map((k) => <VStack key={k.label} gap={1}><Heading level={3}>{k.label}</Heading><Text color="secondary">{k.about}</Text></VStack>)}
         </Grid>
-        <MetadataList title={<Heading level={2}>Good to know</Heading>} label={{ position: 'top' }}>
-          {KNOW.map((k) => <MetadataListItem key={k.label} label={k.label}><Text>{k.about}</Text></MetadataListItem>)}
-        </MetadataList>
-      </VStack>
-    </Page>
+      </Part>
+    </OpeningPage>
   );
 }
 
@@ -70,21 +71,22 @@ function Projects() {
     if (error && !projects.length) return <Failed message={error} onRetry={() => { void load(); }} />;
     if (!projects.length) return <NoProjects />;
     return (
-      <List hasDividers edge="flush">
+      <Covers>
         {projects.map((p) => {
           const { word, dot } = stateOf(p);
           const link = linkOf(p);
           return (
-            <ListItem key={p.id} href={things.path(p.id)} label={<Text weight="semibold" wordBreak="break-word">{p.repo}</Text>}
-              description={<VStack gap={0.5}>{link && <Text type="supporting" color="secondary" wordBreak="break-word">{bare(link)}</Text>}<Text type="supporting" color="secondary">{costLine(p)}</Text></VStack>}
-              endContent={<HStack gap={2} vAlign="center"><StatusDot variant={dot} label={word} isPulsing={dot === 'warning'} aria-hidden="true" /><Text>{word}</Text></HStack>} />
+            <Cover key={p.id} title={p.repo} href={things.path(p.id)} mark={<HStack gap={2} vAlign="center"><StatusDot variant={dot} label={word} isPulsing={dot === 'warning'} aria-hidden="true" /><Text>{word}</Text></HStack>}>
+              {link && <Text color="secondary" wordBreak="break-word">{bare(link)}</Text>}
+              <Text type="supporting" color="secondary">{costLine(p)}</Text>
+            </Cover>
           );
         })}
-      </List>
+      </Covers>
     );
   };
   return (
-    <Page title="Projects" about={projects?.length ? totalLine(projects) : undefined} width="mixed" actions={projects?.length ? <Button label="Refresh" clickAction={load} /> : undefined}>
+    <Page title="Projects" about={projects?.length ? totalLine(projects) : undefined} width="wide" actions={projects?.length ? <Button label="Refresh" clickAction={load} /> : undefined}>
       <VStack gap={6}>
         <OtherAccount />
         {error && Boolean(projects?.length) && <Banner status="warning" title={error} />}

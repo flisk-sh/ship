@@ -5,7 +5,7 @@ export interface Person { id: number; login: string }
 /** undefined: not known yet. null: signed out. */
 type Who = Person | null | undefined;
 
-const Session = createContext<{ who: Who; signOut: () => Promise<void>; switched: string }>({ who: undefined, signOut: async () => {}, switched: '' });
+const Session = createContext<{ who: Who; signOut: () => Promise<void>; switched: string; hasSignIn: boolean }>({ who: undefined, signOut: async () => {}, switched: '', hasSignIn: true });
 const SWITCHED = 'portal:switched';
 
 export const signInUrl = (next = location.pathname + location.search) => `/auth/start?next=${encodeURIComponent(next)}`;
@@ -37,8 +37,8 @@ export async function call<T>(path: string, init: { method?: string; body?: unkn
   return body;
 }
 
-export function SessionProvider({ children }: { children: ReactNode }) {
-  const [who, setWho] = useState<Who>(undefined);
+export function SessionProvider({ hasSignIn = true, children }: { hasSignIn?: boolean; children: ReactNode }) {
+  const [who, setWho] = useState<Who>(hasSignIn ? undefined : null);
   const [switched, setSwitched] = useState('');
   useEffect(() => {
     const told = (e: Event) => setSwitched((e as CustomEvent<string>).detail);
@@ -46,13 +46,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => removeEventListener(SWITCHED, told);
   }, []);
   useEffect(() => {
+    if (!hasSignIn) return;
     call<{ id: number | null; login: string | null }>('/api/me').then(
       (me) => { openedAs = me.id; setWho(me.id && me.login ? { id: me.id, login: me.login } : null); },
       () => setWho(null),
     );
-  }, []);
+  }, [hasSignIn]);
   const signOut = useCallback(async () => { await call('/auth/logout', { method: 'POST' }); location.assign('/'); }, []);
-  const value = useMemo(() => ({ who, signOut, switched }), [who, signOut, switched]);
+  const value = useMemo(() => ({ who, signOut, switched, hasSignIn }), [who, signOut, switched, hasSignIn]);
   return <Session value={value}>{children}</Session>;
 }
 export const useSession = () => useContext(Session);

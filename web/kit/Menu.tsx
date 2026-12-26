@@ -50,24 +50,24 @@ const MODES: [Mode, string, typeof SunIcon][] = [['system', 'Same as my computer
 /** Appearance and the account, in one menu at the foot of the sidebar. */
 export function Account({ live, isInBar = false }: { live: Live; isInBar?: boolean }) {
   const { mode, setMode } = useLook();
-  const { who, signOut } = useSession();
+  const { who, signOut, hasSignIn } = useSession();
   if (who === undefined) return null;
-  const label = who?.login ?? 'Appearance and sign in';
-  const picture = who ? <PersonPicture login={who.login} /> : <Icon icon={UserCircleIcon} size="sm" />;
+  const label = who?.login ?? (hasSignIn ? 'Appearance and sign in' : 'Appearance');
+  const picture = who ? <PersonPicture login={who.login} /> : <Icon icon={hasSignIn ? UserCircleIcon : SunIcon} size="sm" />;
   return (
     <DropdownMenu menuWidth={240} placement={isInBar ? 'below' : 'above'} alignment={isInBar ? 'end' : 'start'}
       hasChevron={false} button={{ label, variant: 'ghost', icon: picture, isIconOnly: true }}
       renderTrigger={isInBar ? undefined : (trigger) => <SideNavItem {...trigger} label={label} icon={picture} onClick={(e) => trigger.onClick(e as MouseEvent<HTMLElement>)} />}
       items={[
         { type: 'section', title: 'Appearance', items: MODES.map(([id, label, icon]) => ({ label: mode === id ? `${label} (now)` : label, icon, onClick: () => setMode(id) })) },
-        { type: 'section', title: 'Account', items: who
+        ...(!hasSignIn ? [] : [{ type: 'section' as const, title: 'Account', items: who
           ? [
             { label: 'Flisk Account', icon: UserCircleIcon, onClick: () => { window.open('https://account.flisk.si/', '_blank', 'noopener'); } },
             { label: 'Switch account', icon: ArrowsRightLeftIcon, onClick: () => location.assign(switchUrl) },
             { label: 'Sign out', icon: ArrowRightStartOnRectangleIcon, onClick: () => { void signOut(); } },
             ...(live.account ?? []),
           ]
-          : [{ label: 'Sign in with GitHub', icon: UserCircleIcon, onClick: () => location.assign(signInUrl()) }] },
+          : [{ label: 'Sign in with GitHub', icon: UserCircleIcon, onClick: () => location.assign(signInUrl()) }] }]),
       ]} />
   );
 }
@@ -78,7 +78,9 @@ const Switcher = ({ name }: { name: string }) => (
   </NavHeadingMenu>
 );
 
-const Mark = ({ config }: { config: PortalConfig }) => <NavIcon icon={<Icon icon={config.icon} size="sm" />} />;
+const Mark = ({ config }: { config: PortalConfig }) => (config.picture
+  ? <Avatar src={pictureUrl(config.picture)} alt="" name={config.name} shape="rounded" size={32} tooltip={false} aria-hidden="true" />
+  : <NavIcon icon={<Icon icon={config.icon} size="sm" />} />);
 
 /** The chosen thing the menu is about. A closed sidebar has no room for its name, so there it is chosen after opening the sidebar. */
 function Choice({ scope: { label, placeholder, now, options } }: { scope: Scope }) {

@@ -11,6 +11,7 @@ export default definePortal({
   name: 'Flisk Ship',
   slug: 'ship',
   icon: RocketLaunchIcon,
+  picture: 'ship',
   create: { label: 'Deploy a repo', to: '/new', needsSignIn: true },
   menu: [
     { title: 'All projects', items: [
