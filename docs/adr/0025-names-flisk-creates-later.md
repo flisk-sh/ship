@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # New Flisk names win over short names
 
