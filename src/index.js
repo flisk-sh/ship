@@ -3,6 +3,7 @@ import { ICON_SVG } from './icon.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
 import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
+import { previewRoute, servePreview } from './previews.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { CRAWLER_FILES, isPage, pageHtml, sharedPage } from './pages.js';
 import { OG_PNG } from './og.generated.js';
@@ -73,6 +74,8 @@ export async function handle(request, env, opts = {}) {
   // A request forwarded by Founder's Worker for <slug>.app.flisk.si: serve the site that name belongs to.
   // Or a visit to a short name, <name>.flisk.sh. A reserved name nobody holds is another Flisk site: the request goes on to it (ADR 0020).
   const short = shortNameOfHost(url.hostname);
+  // The preview of a pull request, pr-<number>--<name>.flisk.sh (ADR 0050). Nobody can hold a short name with two hyphens in a row.
+  if (short?.includes('--')) return servePreview(env, request, short);
   const found = short === null ? null : await resolveShort(env.DB, short);
   // A name that was changed goes on to the new one for a while (ADR 0026). 307, so no browser keeps it for good.
   if (found?.redirect) return new Response(null, { status: 307, headers: { location: found.redirect + path + url.search, 'cache-control': 'no-store' } });
@@ -83,6 +86,9 @@ export async function handle(request, env, opts = {}) {
 
   // A pod uploading the files of a site it just built (token per running deployment).
   if (path.startsWith('/api/upload/')) return (await uploadRoute(env, request, url)) || json({ error: 'not found' }, 404);
+
+  // A GitHub job that sends or takes away the preview of a pull request (ADR 0050), with the token GitHub signs for it.
+  if (path === '/api/previews') return previewRoute(env, request, opts.githubKeys);
 
   // A pod cloning a private repository (ADR 0045), with a token per running deployment too.
   if (path.startsWith('/api/source/')) return sourceRoute(env, request, url, opts.githubFetch);
@@ -475,7 +481,7 @@ export async function handle(request, env, opts = {}) {
 
 // Problems of Ship itself go to traces.flisk.si (flisk-sh/connectors ADR 0149). This Worker also answers for the apps people deployed, on
 // their own hosts: an error there is theirs, and so are its paths, so nothing about them is sent.
-const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/flisk-projects', '/api/projects', '/api/keys', '/auth/start', '/auth/done', '/auth/logout'] });
+const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/flisk-projects', '/api/projects', '/api/keys', '/api/previews', '/auth/start', '/auth/done', '/auth/logout'] });
 export default {
   fetch: (request, env, ctx) => (new URL(request.url).hostname === 'ship.flisk.si' ? own(request, env, ctx) : handle(request, env)),
 };

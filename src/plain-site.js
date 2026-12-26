@@ -67,6 +67,7 @@ export async function* tarFiles(body, limit = MAX_READ) {
       const type = field(head, 156, 1) || '0';
       if (type === 'x') { next = pax(data); continue; }
       if (type === 'g') continue;
+      if (type === 'L') { next = { path: utf8.decode(data).split('\0')[0] }; continue; } // the same from GNU tar, for a path of more than 100 characters
       const prefix = utf8Field(head, 345, 155);
       const path = (next.path ?? (prefix ? `${prefix}/` : '') + utf8Field(head, 0, 100)).split('/').slice(1).join('/');
       next = {};
