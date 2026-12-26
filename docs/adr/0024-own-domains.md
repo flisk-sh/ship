@@ -1,7 +1,9 @@
 ---
-status: proposed
+status: rejected
 ---
 # A project can use its owner's own domain
+
+Rejected by the owner on 2026-12-26, for now. Flisk spends nothing on it, and nobody has checked whether Cloudflare asks for a payment card. Open it again when a user asks for their own domain.
 
 ## Context
 
