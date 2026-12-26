@@ -60,7 +60,7 @@ export async function* tarFiles(body, limit = MAX_READ) {
       if (!head) throw new Error('cut off');
       if (head.every((b) => b === 0)) return;
       if (field(head, 257, 5) !== 'ustar') throw new Error('not a tar');
-      const size = parseInt(field(head, 124, 12).trim() || '0', 8);
+      const size = Number.parseInt(field(head, 124, 12).trim() || '0', 8);
       if (!(size >= 0 && size <= limit)) throw new Error('too large');
       const data = (await take(Math.ceil(size / BLOCK) * BLOCK))?.subarray(0, size);
       if (!data) throw new Error('cut off');

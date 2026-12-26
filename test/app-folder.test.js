@@ -19,7 +19,7 @@ const START = json({ scripts: { start: 'node s.js' } });
 
 test('a folder is a plain path in the repo, and nothing a shell could read as more', () => {
   for (const [typed, folder] of [['apps/web', 'apps/web'], [' ./apps/web/ ', 'apps/web'], ['/site', 'site'], ['.', ''], ['', ''], [null, ''], [undefined, ''], ['a.b-c_d', 'a.b-c_d']]) expect([typed, folderOf(typed)]).toEqual([typed, folder]);
-  for (const typed of ['..', '../x', 'a/../b', 'a//b', '-rf', 'a b', 'a"b', '$(id)', '`id`', 'a;b', 'a\nb', '.hidden', 'x'.repeat(201), 3, {}]) expect([typed, folderOf(typed)]).toEqual([typed, null]);
+  for (const typed of ['..', '../x', 'a/../b', 'a//b', '-rf', 'a b', 'a"b', '$(id)', '`id`', 'a;b', 'a\nb', '.hidden', 'x'.repeat(201), `x${'/'.repeat(1e6)}x`, 3, {}]) expect([typed, folderOf(typed)]).toEqual([typed, null]);
 });
 
 test('the folders a deploy found are read back from its log', () => {
