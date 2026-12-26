@@ -45,10 +45,10 @@ function objects(Class) {
 const newEnv = (more) => ({ DB: fakeD1(), PREVIEW_REPOS: `1:${REPO}`, PREVIEW_SITE: objects(PreviewSite), PREVIEW_LIST: objects(PreviewList), ...more });
 
 // The same command as the job on GitHub.
-function tar(files) {
+function tar(files, format = 'posix') {
   const root = mkdtempSync(join(tmpdir(), 'preview-'));
   for (const [name, data] of Object.entries(files)) { mkdirSync(dirname(join(root, 'site', name)), { recursive: true }); writeFileSync(join(root, 'site', name), data); }
-  execFileSync('tar', ['--format=posix', '-czf', join(root, 'site.tar.gz'), '-C', join(root, 'site'), '.']);
+  execFileSync('tar', [`--format=${format}`, '-czf', join(root, 'site.tar.gz'), '-C', join(root, 'site'), '.']);
   const out = readFileSync(join(root, 'site.tar.gz'));
   rmSync(root, { recursive: true });
   return out;
@@ -116,6 +116,12 @@ describe('what a visitor gets', () => {
     expect(Buffer.compare(Buffer.from(await (await open(env, '/big.bin')).arrayBuffer()), Buffer.from(big))).toBe(0);
     expect(await (await open(env, '/z.txt')).text()).toBe('after');
   });
+});
+
+test.each(['posix', 'gnu', 'ustar'])('a long path keeps its name in a %s tar', async (format) => {
+  const env = newEnv(), dir = `${'long-folder-name/'.repeat(7)}`;
+  await send(env, { body: tar({ ...PAGES, [`${dir}a.txt`]: 'a', [`${dir}b.txt`]: 'b' }, format) });
+  expect([await (await open(env, `/${dir}a.txt`)).text(), await (await open(env, `/${dir}b.txt`)).text()]).toEqual(['a', 'b']);
 });
 
 describe('staying inside the free plan', () => {
