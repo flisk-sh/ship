@@ -93,7 +93,7 @@ function One({ one: p }: { one: Project }) {
     try { await remove(p); } catch (e) { setProblem(e); setIsDeleting(false); setIsSure(false); }
   };
   return (
-    <Page title={p.repo} trail={[{ label: 'Projects', to: '/' }]} width="mixed"
+    <Page title={p.repo} isThing trail={[{ label: 'Projects', to: '/' }]} width="mixed"
       mark={<HStack gap={2} vAlign="center"><StatusDot variant={dot} label={word} isPulsing={isRunning} aria-hidden="true" /><Text>{word}</Text></HStack>}>
       <VStack gap={6}>
         {missed && <Banner status="warning" title={missed.words} endContent={missed.isSignedOut ? <Button size="sm" label="Sign in" href={signInUrl(location.pathname)} /> : undefined} />}

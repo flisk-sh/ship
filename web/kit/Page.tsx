@@ -1,31 +1,20 @@
-// The frame of one screen: where you are, its title, its actions, the content, and an optional panel at the side.
+// The frame of one screen: a coloured top with where you are, its title and its actions, then the content, and an optional panel at the side.
+// The top scrolls away and the bar under it stays (docs/adr/0006-a-coloured-opening.md).
 //   wide (over 1024)   content | panel
 //   narrow             the panel opens as a sheet from the bottom
 //   phone (under 768)  the menu is a drawer (AppShell does that)
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
-import { Avatar } from '@astryxdesign/core/Avatar';
+import type { ReactNode } from 'react';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { BreadcrumbItem, Breadcrumbs } from '@astryxdesign/core/Breadcrumbs';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Icon } from '@astryxdesign/core/Icon';
-import { Layout, LayoutContent, LayoutHeader, LayoutPanel } from '@astryxdesign/core/Layout';
+import { Layout, LayoutContent, LayoutPanel } from '@astryxdesign/core/Layout';
 import { ResizeHandle, useResizable } from '@astryxdesign/core/Resizable';
 import { HStack, StackItem, VStack } from '@astryxdesign/core/Stack';
-import { Heading, Text } from '@astryxdesign/core/Text';
+import { Heading } from '@astryxdesign/core/Text';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
-import { pictureUrl } from './config.ts';
-
-/** Tables and charts take the room there is; text, forms and settings are easier to read when they are narrow. `wide` is for cards (Show.tsx). */
-const WIDTH = { full: undefined, wide: 1200, mixed: 960, text: 640 } as const;
-
-export const PortalName = createContext('');
-// The title in index.html says what the portal is, so the first page keeps it.
-const homeTitle = typeof document === 'undefined' ? '' : document.title;
-
-/** What the browser tab says. */
-export function useTitle(title: string, portal: string) {
-  useEffect(() => { document.title = location.pathname === '/' ? homeTitle : `${title} · ${portal}`; }, [title, portal]);
-}
+import { useHere, useTitle } from './here.ts';
+import { Bar, Body, Sheet, Top } from './Show.tsx';
 
 export interface PagePanel { title: string; isOpen: boolean; onClose: () => void; children: ReactNode }
 
@@ -34,6 +23,8 @@ export interface PageProps {
   about?: string;
   /** The way back up: [{ label: 'Projects', to: '/projects' }]. The page itself is added. */
   trail?: { label: string; to: string }[];
+  /** The page of one thing itself: the tile shows the letters of its name, as its card does, and not the picture of the menu. */
+  isThing?: boolean;
   /** The Flisk service that does the work of this page, with its picture as in the menu: { name: 'Flisk Ship', picture: 'ship' }. */
   from?: { name: string; picture: string };
   /** Next to the title: a status, a label. */
@@ -42,7 +33,8 @@ export interface PageProps {
   actions?: ReactNode;
   /** Under the title and always in view: tabs, search, filters. */
   bar?: ReactNode;
-  width?: keyof typeof WIDTH;
+  /** Tables and charts take the room there is; text, forms and settings are easier to read when they are narrow. `wide` is for cards (Show.tsx). */
+  width?: 'full' | 'wide' | 'mixed' | 'text';
   /** The content takes all the room, to the edges: a <Window>. */
   isFilled?: boolean;
   panel?: PagePanel;
@@ -61,35 +53,18 @@ function Panel({ title, onClose, children }: Omit<PagePanel, 'isOpen'>) {
   );
 }
 
-export function Page({ title, about, from, trail, mark, actions, bar, width = 'full', isFilled = false, panel, children }: PageProps) {
-  useTitle(title, useContext(PortalName));
+export function Page({ title, about, isThing = false, from, trail, mark, actions, bar, width = 'full', isFilled = false, panel, children }: PageProps) {
+  useTitle(title);
+  const here = useHere();
   const isNarrow = useMediaQuery('(max-width: 1024px)');
-  const isPhone = useMediaQuery('(max-width: 767px)');
   const side = useResizable({ defaultSize: 380, minSize: 320, maxSize: 520 });
-  const padding = isPhone ? 4 : 6;
   const inside = panel && <Panel title={panel.title} onClose={panel.onClose}>{panel.children}</Panel>;
+  const way = trail && <Breadcrumbs>{trail.map((t) => <BreadcrumbItem key={t.to} href={t.to}>{t.label}</BreadcrumbItem>)}<BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>;
+  const top = <><Top title={title} about={about} from={from?.name} mark={mark} actions={actions} trail={way} picture={isThing ? undefined : from?.picture ?? here.picture} />{bar && <Bar>{bar}</Bar>}</>;
   return (
     <>
-      <Layout height="fill" contentWidth={WIDTH[width]}
-        header={(
-          <LayoutHeader padding={padding} paddingBlockEnd={bar || isFilled ? padding : 0} hasDivider={Boolean(bar) || isFilled}>
-            <VStack gap={4}>
-              {trail && <Breadcrumbs>{trail.map((t) => <BreadcrumbItem key={t.to} href={t.to}>{t.label}</BreadcrumbItem>)}<BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>}
-              <HStack gap={4} vAlign="center" wrap="wrap">
-                <StackItem size="fill">
-                  <VStack gap={1}>
-                    <HStack gap={3} vAlign="center" wrap="wrap"><Heading level={1}>{title}</Heading>{mark}</HStack>
-                    {about && <Text color="secondary">{about}</Text>}
-                    {from && <HStack gap={2} vAlign="center"><Avatar src={pictureUrl(from.picture)} alt="" name={from.name} shape="rounded" size="xsm" tooltip={false} aria-hidden="true" /><Text type="supporting" color="secondary" data-translate="no">{from.name}</Text></HStack>}
-                  </VStack>
-                </StackItem>
-                {actions && <HStack gap={2} wrap="wrap">{actions}</HStack>}
-              </HStack>
-              {bar}
-            </VStack>
-          </LayoutHeader>
-        )}
-        content={<LayoutContent padding={isFilled ? 0 : padding}>{children}</LayoutContent>}
+      <Layout height="fill" header={isFilled ? <Sheet isTop>{top}</Sheet> : undefined}
+        content={<LayoutContent padding={0}>{isFilled ? children : <Sheet>{top}<Body width={width}>{children}</Body></Sheet>}</LayoutContent>}
         end={panel?.isOpen && !isNarrow ? (
           <>
             <ResizeHandle isReversed hasDivider resizable={side.props} label="Resize the panel" />

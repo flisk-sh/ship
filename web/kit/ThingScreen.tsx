@@ -1,11 +1,10 @@
 // The pages around a chosen thing: finding it for a screen, and choosing one when the address names none (docs/adr/0005).
 import { useEffect, type ComponentType, type ReactNode } from 'react';
-import { Avatar } from '@astryxdesign/core/Avatar';
-import { List, ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
 import type { Params } from './config.ts';
 import { Page } from './Page.tsx';
 import { go, useRoute } from './router.ts';
+import { Cover, Covers } from './Show.tsx';
 import { Failed, LoadingRows, Missing } from './states.tsx';
 import type { Things } from './things.ts';
 
@@ -46,15 +45,12 @@ export function thingPages<T extends { id: string }>({ things, useAll, nameOf, a
       if (error && !all.length) return <Failed message={error} onRetry={() => { void load(); }} />;
       if (!all.length) return empty;
       return (
-        <List hasDividers edge="flush">
-          {all.map((t) => (
-            <ListItem key={t.id} href={things.path(t.id, part)} label={<Text weight="semibold">{nameOf(t)}</Text>} description={aboutOf?.(t)}
-              startContent={<Avatar name={nameOf(t)} shape="rounded" size="md" tooltip={false} />} />
-          ))}
-        </List>
+        <Covers columns={4}>
+          {all.map((t) => <Cover key={t.id} title={nameOf(t)} href={things.path(t.id, part)}>{aboutOf && <Text color="secondary">{aboutOf(t)}</Text>}</Cover>)}
+        </Covers>
       );
     };
-    return <Page title={open?.label ?? ''} about={words.choose} width="mixed">{body()}</Page>;
+    return <Page title={open?.label ?? ''} about={words.choose} width="wide">{body()}</Page>;
   }
 
   /** The way back up from a screen: the list, then the thing. */
