@@ -1,7 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # Ship's pages are made from the portal template
+
+The owner accepted this on 2026-12-26.
 
 ## In short
 
