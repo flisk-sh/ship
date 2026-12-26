@@ -3,6 +3,8 @@ status: accepted
 ---
 # Three ways to a short address, and their order
 
+Since 2026-12-26 only the first way, asking for approval, is open. The owner rejected own domains (ADR 0024) and sponsoring (ADR 0023) for now.
+
 ## Context
 
 ADR 0018 lets a project have a short address. Giving names out to whoever asks first is too risky on Flisk's own domain. The owner wants three ways, all of them built: ask and be approved, sponsor, or bring an own domain.

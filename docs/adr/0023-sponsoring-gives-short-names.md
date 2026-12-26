@@ -1,7 +1,11 @@
 ---
-status: proposed
+status: rejected
 ---
 # One sponsored dollar gives one short name
+
+Rejected by the owner on 2026-12-26, for now. A sponsorship gives no short name. People ask for one, and an approver approves or refuses each request (ADR 0022).
+
+The code already works this way: it does not read sponsorships, and a new name waits for an approver. Two names come without a new approval, and neither is about money: a person's own approved name that they take back within 30 days, and the replacement Ship offers when Flisk takes a name back (ADR 0025).
 
 ## Context
 

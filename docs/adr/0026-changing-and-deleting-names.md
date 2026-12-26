@@ -17,7 +17,7 @@ People share links. If an old name is free at once, a stranger can take it a sec
 | Taken back for abuse | Stops at once, nobody can have it again | Removed at once, cannot be added again |
 
 - An old name is **held for 30 days**: only the same person can have it back, without a new approval. After that anyone may ask for it.
-- A new name needs approval or a sponsored place, like the first one. The old name keeps working until the new one is approved.
+- A new name needs approval, like the first one. The old name keeps working until the new one is approved.
 - A held name does not count towards the person's limit.
 - Deleting an app also ends its waiting requests. The question before deleting lists every address that will stop.
 - If Cloudflare cannot remove an own domain, the app is kept and the person can try again, as for pods. A daily check removes leftovers.
