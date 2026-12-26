@@ -8,7 +8,7 @@ import type { PortalEnv } from './server/portal.ts';
 const b64u = (b: ArrayBuffer | string) => Buffer.from(b as string).toString('base64url');
 // The address of the stand-in for the Worker. No such site exists: the Worker always opens /start of an origin, and here that would be a
 // page of the portal. So a redirect to it goes to /dev-login of this server.
-const DEV_LOGIN = 'http://dev-login.invalid';
+const DEV_LOGIN = 'https://dev-login.invalid';
 type Handle = (req: Request, env: never, ctx: { waitUntil(work: Promise<unknown>): void }) => Promise<Response>;
 
 function worker(handle: Handle, extra: Record<string, unknown>): Plugin {

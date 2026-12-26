@@ -26,7 +26,7 @@ const ink = (group?: number) => (group === undefined ? 'var(--color-text-seconda
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 /** Fills its parent. */
-export function Map({ label, mid, around, onPick }: MapProps) {
+function PointMap({ label, mid, around, onPick }: MapProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [spots, setSpots] = useState<Spot[]>([]);
@@ -50,18 +50,18 @@ export function Map({ label, mid, around, onPick }: MapProps) {
     const el = frame.current;
     if (!el || !size.w) return;
     const lay = () => {
-      const of = new globalThis.Map([...el.querySelectorAll<HTMLElement>('[data-point]')].map((e) => [e.dataset.point ?? '', e]));
+      const of = new Map([...el.querySelectorAll<HTMLElement>('[data-point]')].map((e) => [e.dataset.point ?? '', e]));
       const sized = (p: MapPoint): Sized => ({ id: p.id, w: of.get(p.id)?.offsetWidth ?? 0, h: of.get(p.id)?.offsetHeight ?? 0, next: p.next?.filter((n) => of.has(n.id)).map(sized) });
       setSpots(place(sized({ ...mid, next: undefined }), around.map(sized), size.w, size.h));
     };
     lay();
     let isOn = true;
     // The typeface can arrive later and is wider or narrower.
-    document.fonts?.ready.then(() => { if (isOn) lay(); });
+    void document.fonts?.ready.then(() => { if (isOn) lay(); });
     return () => { isOn = false; };
   }, [key, size, mid, around]);
 
-  const at = new globalThis.Map(spots.map((s) => [s.id, s]));
+  const at = new Map(spots.map((s) => [s.id, s]));
   const center = { x: size.w / 2, y: size.h / 2 };
   const move = isStill ? undefined : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms';
   return (
@@ -91,3 +91,5 @@ export function Map({ label, mid, around, onPick }: MapProps) {
     </div>
   );
 }
+
+export { PointMap as Map };
