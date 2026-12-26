@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { DeployJob } from '../src/deploy-job.js';
 import { handle } from '../src/index.js';
 import { fakeD1 } from './d1.js';
-import { emptyRepo, hiddenRepo, publicRepo } from './github-fake.js';
+import { emptyRepo, hiddenRepo, publicRepo, tarRepo } from './github-fake.js';
 import { keyEnv, privateKey, publicKey } from './fleet-key.js';
 
 export const GOOD_KEY = 'box_only_for_this_test';
@@ -49,9 +49,9 @@ export function newShip({ database = null, more = {} } = {}) {
   };
   // octo/private and octo/empty are what their names say; every other repository can be read.
   // Ship's own app is let into none.
-  const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : publicRepo());
+  const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : url.startsWith('https://codeload.github.com/octo/pages/') ? tarRepo({ 'index.html': '<h1>My page</h1>' }) : publicRepo());
   const env = { ASSETS, DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
-  const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login).catch((e) => console.error('the deploy job broke', e)); };
+  const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login, { githubFetch }).catch((e) => console.error('the deploy job broke', e)); };
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
     async fetch(req) {

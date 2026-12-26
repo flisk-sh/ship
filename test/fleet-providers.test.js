@@ -1,4 +1,4 @@
-import { publicRepo } from './github-fake.js';
+import { hiddenRepo, publicRepo } from './github-fake.js';
 import { describe, expect, test } from 'bun:test';
 import { freeOrder, providerList, whyNot } from '../src/fleet-providers.js';
 import { TARGETS } from '../src/targets.js';
@@ -45,7 +45,7 @@ describe('free providers only', () => {
     const fleet = fakeFleet({ morph: { hint: '1234' } });
     const real = globalThis.fetch;
     globalThis.fetch = fleet.fetchImpl;
-    try { await TARGETS.fleet.run(e, { project: { id: 'p1', owner: 'o', repo: 'r' }, deploymentId: 'd1', login: 'octo', secrets: {} }).catch(() => {}); } finally { globalThis.fetch = real; }
+    try { await TARGETS.fleet.run(e, { project: { id: 'p1', owner: 'o', repo: 'r' }, deploymentId: 'd1', login: 'octo', secrets: {} }, { githubFetch: hiddenRepo }).catch(() => {}); } finally { globalThis.fetch = real; }
     expect(fleet.calls.map((c) => `${c[0]} ${c[1]}`)).toEqual(['GET /v1/connections']);
     expect(e.DB.raw.query("SELECT log FROM deployments WHERE id = 'd1'").get().log).toContain('no free provider');
   });

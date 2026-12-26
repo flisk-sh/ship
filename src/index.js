@@ -19,6 +19,7 @@ import { databaseNames } from './own-database.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
 import { deployError, deployStep } from './deploy-steps.js';
+import { asksNoMachine } from './deploy-job.js';
 import { startJob, wakeOnVisit } from './wake.js';
 import { startWatch } from './watch.js';
 import { repoProblem, sourceRoute } from './private-repo.js';
@@ -54,7 +55,8 @@ const tail = (log, n = 30) => String(log || '').split('\n').filter(Boolean).slic
 // git in the log of a machine that was started for nothing. Without an answer from GitHub the deploy goes on.
 async function deployProblem(env, project, login, opts) {
   const blocked = await targetOf(project).ready(env, project, login, opts);
-  if (blocked) return blocked;
+  // Pages that need no build are the one thing that goes online without a provider (ADR 0047).
+  if (blocked) return blocked.needs === 'provider' && (await asksNoMachine(env, project, opts.githubFetch)) ? null : blocked;
   const problem = await repoProblem(env, project, login, opts.githubFetch);
   return problem ? { ...problem, needs: 'repo', status: 400 } : null;
 }
