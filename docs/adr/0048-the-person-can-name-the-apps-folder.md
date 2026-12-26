@@ -20,7 +20,7 @@ Ship finds an app at the top of a repository and in folders with usual names. Tw
 ## Limits
 
 - A repository is still one project, so a second app of the same repository cannot be online beside the first.
-- The API for agents and `flisk ship` cannot set the folder yet. Their deploy uses the one saved on the page, and the error names where to set it.
+- Agents and `flisk ship` could not set the folder at first. ADR 0049 adds it.
 - Projects on Sevalla do not use it.
 
 ## Alternatives

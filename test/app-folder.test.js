@@ -9,6 +9,7 @@ import { detectKind } from '../src/app-kinds.js';
 import { handle } from '../src/index.js';
 import { readPlainSite } from '../src/plain-site.js';
 import { fakeD1 } from './d1.js';
+import { keyEnv } from './fleet-key.js';
 import { publicRepo, tarRepo } from './github-fake.js';
 import { sessionCookie } from './session.js';
 import { chromePath, openChrome } from './chrome.js';
@@ -113,6 +114,34 @@ test('only its owner sets the folder, and the next deploy gets it', async () => 
   expect((await put('')).status).toBe(200);
   expect(saved()).toBeNull();
   expect((await handle(new Request(`https://ship.test/api/projects/${ID}/folder`, { method: 'PUT', body: '{}' }), env, {})).status).toBe(401);
+});
+
+test('a deploy can name the folder, and it stays for the next one (ADR 0049)', async () => {
+  const jobs = [];
+  const env = { ...keyEnv, DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), DEPLOY_JOB: { idFromName: (n) => n, get: () => ({ fetch: async (url, init) => { if (url === 'https://job/start') jobs.push(JSON.parse(init.body)); return Response.json({ plain: true }); } }) } };
+  const headers = { cookie: (await sessionCookie(env, { login: 'octo', id: 7 })).split(';')[0], 'x-flisk-account': '7' };
+  const github = async (url) => (url.includes('codeload') ? tarRepo({ 'landing/index.html': '' }) : publicRepo());
+  const opts = { githubFetch: github, fetchImpl: async () => Response.json({ pods: [], connections: { upstash: { hint: 'x' } } }) };
+  const call = async (method, path, body) => { const res = await handle(new Request(`https://ship.test${path}`, { method, headers, body: body && json(body) }), env, opts); return { status: res.status, body: await res.json() }; };
+  env.DB.raw.run(`INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at) VALUES ('${ID}', 'o', 'r', 'octo', 7, 'r-o', 'now')`);
+  const saved = () => env.DB.raw.query('SELECT folder FROM projects').get().folder;
+  const deploy = (body) => call('POST', `/api/projects/${ID}/deploy`, body);
+
+  expect(await deploy({ folder: '../x' })).toMatchObject({ status: 400, body: { needs: 'folder' } });
+  expect(saved()).toBeNull();
+  const first = await deploy({ folder: './landing/' });
+  expect(first.status).toBe(202);
+  expect(saved()).toBe('landing');
+  // Refused, because the first still runs: the folder stays as it was.
+  expect((await deploy({ folder: 'other' })).status).toBe(409);
+  expect(saved()).toBe('landing');
+  env.DB.raw.run("UPDATE deployments SET status = 'failed'");
+  expect((await deploy()).status).toBe(202);
+  expect(jobs.map((j) => j.project.folder)).toEqual(['landing', 'landing']);
+  expect((await call('GET', '/api/projects?deploy=o/r&folder=..')).body.deploy).toMatchObject({ needs: 'folder' });
+  expect((await call('GET', '/api/projects?deploy=o/r&folder=landing')).body.deploy).toBeNull();
+  env.DB.raw.run("UPDATE projects SET target = 'sevalla'");
+  expect(await deploy({ folder: 'web' })).toMatchObject({ status: 400, body: { needs: 'folder' } });
 });
 
 const browserTest = chromePath || process.env.CI ? test : test.skip;
