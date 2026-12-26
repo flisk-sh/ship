@@ -57,7 +57,7 @@ B stays possible: only `src/private-repo.js` knows where the right comes from.
 
 ## Consequences
 
-- The Worker holds the app's private key. Whoever takes it can read every repository picked for Ship, until the key is replaced on GitHub. It cannot write.
+- The Worker and flisk-sh/secrets hold the app's private key. Whoever takes it can read every repository picked for Ship, until the key is replaced on GitHub. It cannot write.
 - The repository's name is in the app's address (`shop-octo.app.flisk.si`) and on its "Waking" page. A private name becomes public with the first deploy.
 - A Jekyll site copies files it does not know into the site, from a private repository too. `exclude` in `_config.yml` keeps them out.
 - Files in Git LFS and private submodules are not fetched.
@@ -67,11 +67,6 @@ B stays possible: only `src/private-repo.js` knows where the right comes from.
 
 ## What the owner has to do
 
-Only an owner of flisk-sh on GitHub can do this. Never paste the key into a chat, a file or a pull request.
+Run one command in flisk-sh/secrets and press **Create GitHub App** on the page it opens. Nobody copies a key: flisk-sh/secrets keeps it, checks that the app can only read code, and gives this Worker its three secrets, `GITHUB_READ_APP_ID`, `GITHUB_READ_APP_SLUG` and `GITHUB_READ_APP_KEY`. The command and the reasons are in ADR 0040 of [flisk-sh/secrets](https://github.com/flisk-sh/secrets/tree/main/docs/adr). Then try it with one private test repository.
 
-1. Register a GitHub App named `Flisk Ship` in the organisation's settings. Homepage and Setup URL `https://ship.flisk.si/`. Webhook off. Repository permissions: Contents read-only, Metadata read-only, everything else no access. Installable on any account.
-2. Generate a private key. GitHub downloads it as a file.
-3. In Cloudflare, at `flisk-ship`, Settings, Variables and Secrets, add three values, all of the type **Secret** (a deploy deletes the type Text): `GITHUB_READ_APP_ID` (the App ID), `GITHUB_READ_APP_SLUG` (the last part of the app's public address) and `GITHUB_READ_APP_KEY` (the whole content of the file). Then delete the file.
-4. Try it with one private test repository.
-
-To switch it off, delete `GITHUB_READ_APP_KEY`.
+To switch it off, delete the app on GitHub: its key stops working at once. The start page offers private repositories until the three secrets are gone from the Worker too.
