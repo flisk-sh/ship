@@ -15,6 +15,7 @@ import { appPath, sevallaClient } from './sevalla.js';
 
 import { TARGET_NAMES, TARGETS, targetOf } from './targets.js';
 import { lastDeployments, projectList } from './overview.js';
+import { folderOf, foundFolders } from './app-folder.js';
 import { databaseNames } from './own-database.js';
 import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
@@ -224,6 +225,18 @@ export async function handle(request, env, opts = {}) {
     return res?.meta?.changes ? json({ provider }) : json({ error: 'not found' }, 404);
   }
 
+  // The folder the app is in; null or '' lets Ship find it (ADR 0048). It counts from the next deploy.
+  m = /^\/api\/projects\/([^/]+)\/folder$/.exec(path);
+  if (m && method === 'PUT') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const folder = folderOf((await request.json().catch(() => ({})))?.folder);
+    if (folder === null) return json({ error: 'Write the folder as in the repo, such as apps/web. Letters, digits, dots, - and _ work.' }, 400);
+    const res = await env.DB.prepare("UPDATE projects SET folder = ? WHERE id = ? AND user_login = ? AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS).bind(folder || null, m[1], login, myId, myId).run();
+    return res?.meta?.changes ? json({ folder: folder || null }) : json({ error: 'not found' }, 404);
+  }
+
   if (method === 'GET' && path === '/api/projects') {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
@@ -231,9 +244,9 @@ export async function handle(request, env, opts = {}) {
     // ?deploy=owner/name also asks whether a deploy of it could work now, so nobody is asked to approve one that cannot (ADR 0041).
     const asked = parseRepo(url.searchParams.get('deploy'));
     if (!asked) return json(list);
-    const had = await env.DB.prepare("SELECT provider, user_id FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
+    const had = await env.DB.prepare("SELECT provider, folder, user_id FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND COALESCE(target, 'fleet') = 'fleet' AND " + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
       .bind(login, asked.owner, asked.repo, myId, myId).first();
-    const problem = await deployProblem(env, { ...asked, provider: had?.provider, user_id: had?.user_id ?? myId }, login, opts);
+    const problem = await deployProblem(env, { ...asked, provider: had?.provider, folder: had?.folder, user_id: had?.user_id ?? myId }, login, opts);
     return json({ ...list, deploy: problem?.needs ? { error: problem.install ? `${problem.error} ${problem.install}` : problem.error, needs: problem.needs } : null });
   }
 
@@ -331,7 +344,7 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     // Only the person who created the project may deploy it.
-    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, folder, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     project.user_id ??= myId;
     const deploymentId = newId();
@@ -434,7 +447,7 @@ export async function handle(request, env, opts = {}) {
     const d = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.log, d.static, d.pod_databases, d.created_at, p.slug, ${SHORT_OF_P} AS short, p.target FROM deployments d
       JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_login = ? AND ${owns('p.')}`).bind(m[1], login, myId, myId).first();
     if (!d) return json({ error: 'not found' }, 404);
-    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, podDatabases: databaseNames(d.pod_databases), startedAt: d.created_at });
+    return json({ id: d.id, projectId: d.project_id, target: d.target, status: d.status, url: d.url, domain: d.status === 'live' ? domainOf(d.slug) : null, shortDomain: d.status === 'live' ? shortDomainOf(d.short) : null, log: tail(d.log), step: deployStep(d.log), reason: d.status === 'failed' ? deployError(d.log) : null, static: !!d.static, podDatabases: databaseNames(d.pod_databases), appFolders: d.status === 'failed' ? foundFolders(d.log) : [], startedAt: d.created_at });
   }
 
   if (method === 'GET' && path === '/favicon.ico') {

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { costLine, linkOf, money, repoName, since, stateOf, totalLine, withRun, type Project, type Run } from '../src/words.ts';
 
-const project = (more: Partial<Project> = {}): Project => ({ id: 'p1', repo: 'octo/shop', target: 'fleet', provider: null, fliskProjectId: null, deployId: 'd1', status: 'live', sleeping: false, static: false, podDatabases: [], url: null, domain: null, shortDomain: null, runningPods: 0, maxCost: 0, pod: null, ...more });
+const project = (more: Partial<Project> = {}): Project => ({ id: 'p1', repo: 'octo/shop', target: 'fleet', provider: null, folder: null, fliskProjectId: null, deployId: 'd1', status: 'live', sleeping: false, static: false, podDatabases: [], url: null, domain: null, shortDomain: null, runningPods: 0, maxCost: 0, pod: null, ...more });
 const run = (more: Partial<Run> = {}): Run => ({ id: 'd1', projectId: 'p1', target: 'fleet', status: 'live', url: 'https://pod', domain: 'https://long', shortDomain: null, log: 'x', static: false, podDatabases: ['DATABASE_URL'], startedAt: '2026-01-01', ...more });
 
 test('a pasted GitHub address becomes owner/repo', () => {

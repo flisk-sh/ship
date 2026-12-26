@@ -1,5 +1,6 @@
 // Plain HTML pages go online without a machine (ADR 0047). Ship reads the public repository's archive from GitHub itself and stores the
 // files. It says "plain" only when src/find-app.js on a pod would say `html` too; for everything else it answers null and the pod decides.
+import { folderOf } from './app-folder.js';
 import { readRepo } from './repo.js';
 import { MAX_FILE, commitSite, storeFiles } from './static-site.js';
 import { missingLinks } from './link-check.js';
@@ -87,7 +88,6 @@ const SOURCE = /<script[^>]+src=.[^>]*[.](tsx?|jsx)\b/;
 function isMore({ path, data }) {
   if (/(^|\/)node_modules\//.test(path)) return false;
   if (MANIFESTS.includes(name(path)) || AT_ROOT.includes(path)) return true;
-  if (name(path) === '.gitattributes') return ARCHIVE_RULE.test(utf8.decode(data));
   if (name(path) !== 'package.json') return false;
   if (path !== 'package.json') return true;
   try {
@@ -100,14 +100,20 @@ function isMore({ path, data }) {
 const isShown = (path) => (!path.startsWith('.') || path.startsWith('.well-known/')) && !path.startsWith('node_modules/');
 
 // { dir, sha, files: [{ path, data }] } when a public repository is nothing but pages, or null: not that, too big, or GitHub did not answer.
-export async function readPlainSite({ owner, repo }, fetchImpl = fetch, limit = MAX_READ) {
+export async function readPlainSite({ owner, repo, folder: chosen }, fetchImpl = fetch, limit = MAX_READ) {
+  const folder = folderOf(chosen);
+  if (folder === null) return null;
+  const top = folder ? `${folder}/` : '';
   try {
     const { state, sha } = await readRepo(owner, repo, fetchImpl);
     if (state !== 'public') return null;
     const res = await fetchImpl(`https://codeload.github.com/${owner}/${repo}/tar.gz/${sha}`, { headers: { 'user-agent': 'flisk-ship' }, redirect: 'manual', signal: AbortSignal.timeout(WAIT_MS) });
     if (!res.ok || !res.body) { await res.body?.cancel(); return null; }
     const all = [];
-    for await (const file of tarFiles(res.body, limit)) {
+    for await (const { path, data } of tarFiles(res.body, limit)) {
+      if (name(path) === '.gitattributes' && ARCHIVE_RULE.test(utf8.decode(data))) return null;
+      if (!path.startsWith(top)) continue;
+      const file = { path: path.slice(top.length), data };
       if (isMore(file) || all.length >= MAX_ENTRIES) return null;
       all.push(file);
     }
@@ -115,7 +121,7 @@ export async function readPlainSite({ owner, repo }, fetchImpl = fetch, limit = 
       const index = all.find((f) => f.path === `${dir}index.html`);
       if (!index || SOURCE.test(utf8.decode(index.data))) continue;
       const files = all.filter((f) => f.path.startsWith(dir)).map((f) => ({ ...f, path: f.path.slice(dir.length) })).filter((f) => isShown(f.path));
-      return { dir: dir.slice(0, -1), sha, files };
+      return { dir: (top + dir).slice(0, -1), sha, files };
     }
     return null;
   } catch {

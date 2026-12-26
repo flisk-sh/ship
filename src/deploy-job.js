@@ -17,10 +17,10 @@ const RETRY_STOP_MS = 5 * 60 * 1000;
 
 const isPlain = async (project, fetchImpl) => Boolean(await readPlainSite(project, fetchImpl));
 // The same question, from a request.
-export async function asksNoMachine(env, { owner, repo }, fetchImpl) {
-  if (!env.DEPLOY_JOB) return isPlain({ owner, repo }, fetchImpl);
+export async function asksNoMachine(env, { owner, repo, folder }, fetchImpl) {
+  if (!env.DEPLOY_JOB) return isPlain({ owner, repo, folder }, fetchImpl);
   const job = env.DEPLOY_JOB.get(env.DEPLOY_JOB.idFromName(`plain:${owner}/${repo}`.toLowerCase()));
-  return job.fetch('https://job/plain', { method: 'POST', body: JSON.stringify({ owner, repo }) }).then((r) => r.json(), () => false);
+  return job.fetch('https://job/plain', { method: 'POST', body: JSON.stringify({ owner, repo, folder }) }).then((r) => r.json(), () => false);
 }
 
 export class DeployJob {

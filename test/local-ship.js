@@ -19,8 +19,8 @@ async function loginToken(aud, who) {
   return `${payload}.${Buffer.from(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(payload))).toString('base64url')}`;
 }
 
-/** `database` is the address the app asks for, which Ship makes on the pod unless a secret has it. `person` is who login.flisk.si says is there; a test may change it. `more` is added to Ship's settings. `asked` keeps what Ship asked login for. */
-export function newShip({ database = null, more = {} } = {}) {
+/** `kind` says what a pod finds in the repository. `database` is the address the app asks for, which Ship makes on the pod unless a secret has it. `person` is who login.flisk.si says is there; a test may change it. `more` is added to Ship's settings. `asked` keeps what Ship asked login for. */
+export function newShip({ database = null, more = {}, kind = () => 'node' } = {}) {
   const person = { login: 'newcomer', id: 7 };
   const asked = [];
   const connections = {};
@@ -44,7 +44,7 @@ export function newShip({ database = null, more = {} } = {}) {
     if (body.content !== undefined) written.push(body.content);
     const cmd = body.command || '';
     if (database && cmd.includes('.ship.env') && cmd.includes('grep -oE')) return Response.json({ stdout: written.some((w) => w.includes(`export ${database}=`)) ? '' : database, stderr: '', exitCode: 0 });
-    const stdout = /_config\.yml/.test(cmd) ? 'node' : /build\.exit/.test(cmd) && /DONE/.test(cmd) ? 'DONE:0' : /http_code/.test(cmd) ? '200' : '';
+    const stdout = /_config\.yml/.test(cmd) ? kind(cmd) : /build\.exit/.test(cmd) && /DONE/.test(cmd) ? 'DONE:0' : /http_code/.test(cmd) ? '200' : '';
     return Response.json({ stdout, stderr: '', exitCode: 0 });
   };
   // octo/private and octo/empty are what their names say; every other repository can be read.

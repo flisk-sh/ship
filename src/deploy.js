@@ -118,7 +118,7 @@ export async function deploy(project, deps) {
       await writeFile(prepareEnvCommand(), ENV_PATH, envFile(secrets), 'writing app secrets');
     }
 
-    const kind = await detectKind(pod);
+    const kind = await detectKind(pod, project.folder);
     const result = await kind.run({ pod, log, project, isPrivate: !!from, deploymentId, upload, polls: { build: buildPolls, upload: uploadPolls } });
     if (result.url) {
       // Live somewhere else (a site stored on ship): the pod is not needed any more.
