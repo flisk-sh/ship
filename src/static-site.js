@@ -1,6 +1,6 @@
 // Built static sites live in D1, not on a pod: free, no card, no expiry. A pod builds the site, uploads the files here
 // with a token that only works for that one running deployment, and stops. Ship then serves the files itself.
-const MAX_FILE = 1_900_000; // D1 rows hold about 2 MB
+export const MAX_FILE = 1_900_000; // D1 rows hold about 2 MB
 const MAX_FILES = 3000;
 const MAX_SITE = 50_000_000;
 const TYPES = {
@@ -37,6 +37,25 @@ export function cleanPath(p) {
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+const insertFile = (db, id, path, body) => db.prepare('INSERT OR REPLACE INTO site_files (deployment_id, path, type, size, data) VALUES (?, ?, ?, ?, ?)').bind(id, path, typeOf(path), body.byteLength, body);
+// Files that Ship read itself (src/plain-site.js), a few at a time so that one call to the database stays small.
+const BATCH_FILES = 50;
+const BATCH_BYTES = 2_000_000;
+export async function storeFiles(db, id, files) {
+  let batch = [], bytes = 0;
+  for (const { path, data } of files) {
+    if (batch.length && (batch.length >= BATCH_FILES || bytes + data.byteLength > BATCH_BYTES)) { await db.batch(batch); batch = []; bytes = 0; }
+    batch.push(insertFile(db, id, path, data.slice().buffer));
+    bytes += data.byteLength;
+  }
+  if (batch.length) await db.batch(batch);
+}
+// The files of this deployment become the site. The newest build replaces older ones: their files are no longer reachable, so free the space.
+export async function commitSite(db, id, projectId) {
+  await db.prepare('UPDATE deployments SET static = 1 WHERE id = ?').bind(id).run();
+  await db.prepare('DELETE FROM site_files WHERE deployment_id != ? AND deployment_id IN (SELECT id FROM deployments WHERE project_id = ?)').bind(id, projectId).run();
+}
+
 // PUT /api/upload/<deployment>/<path>   and   POST /api/upload/<deployment>/commit  (Authorization: Bearer <upload token>)
 export async function uploadRoute(env, request, url) {
   const m = /^\/api\/upload\/([0-9a-f]{16})(?:\/(.+))?$/.exec(url.pathname);
@@ -50,9 +69,7 @@ export async function uploadRoute(env, request, url) {
   if (request.method === 'POST' && m[2] === 'commit') {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM site_files WHERE deployment_id = ?').bind(id).first();
     if (!n?.n) return json({ error: 'no files uploaded' }, 400);
-    await env.DB.prepare('UPDATE deployments SET static = 1 WHERE id = ?').bind(id).run();
-    // The newest build replaces older ones: their files are no longer reachable, so free the space.
-    await env.DB.prepare('DELETE FROM site_files WHERE deployment_id != ? AND deployment_id IN (SELECT id FROM deployments WHERE project_id = ?)').bind(id, dep.project_id).run();
+    await commitSite(env.DB, id, dep.project_id);
     return json({ files: n.n });
   }
   if (request.method !== 'PUT' || !m[2]) return json({ error: 'not found' }, 404);
@@ -62,7 +79,7 @@ export async function uploadRoute(env, request, url) {
   if (body.byteLength > MAX_FILE) return json({ error: 'file too large' }, 413);
   const tot = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM site_files WHERE deployment_id = ?').bind(id).first();
   if (tot.n >= MAX_FILES || tot.bytes + body.byteLength > MAX_SITE) return json({ error: 'site too large' }, 413);
-  await env.DB.prepare('INSERT OR REPLACE INTO site_files (deployment_id, path, type, size, data) VALUES (?, ?, ?, ?, ?)').bind(id, path, typeOf(path), body.byteLength, body).run();
+  await insertFile(env.DB, id, path, body).run();
   return json({ ok: true }, 201);
 }
 

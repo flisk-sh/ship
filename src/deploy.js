@@ -6,6 +6,8 @@ import { envFile } from './secrets.js';
 import { APP_DIR, ENV_FILE, PORT, STOPPED, fail, podSession } from './pod.js';
 import { downReason, whyDownCommand } from './why-down.js';
 import { detectKind } from './app-kinds.js';
+import { publishPlainSite } from './plain-site.js';
+import { domainOf } from './domain.js';
 import { databaseNames, podDatabasesCommand } from './own-database.js';
 
 export { PORT, ENV_FILE };
@@ -53,7 +55,7 @@ export async function retireOldPods(db, fleet, projectId, keepId) {
 }
 
 export async function deploy(project, deps) {
-  const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null, order = null, source = async () => null } = deps;
+  const { db, fleet, deploymentId, github = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 3000, maxPolls = 40, buildPollMs = 6000, buildPolls = 150, uploadPolls = 100, upload = null, order = null, source = async () => null, plain = async () => null } = deps;
   let pod = null;
   let secrets = deps.secrets || {};
   const log = async (line) => db.prepare(`UPDATE deployments SET log = log || ? WHERE id = ?`).bind(`${line}\n`, deploymentId).run();
@@ -73,6 +75,17 @@ export async function deploy(project, deps) {
     const parsed = parseRepo(`${project.owner}/${project.repo}`);
     if (!parsed) throw fail('invalid repo name');
     await set({ status: 'running' });
+
+    // Pages that need no build need no machine and no provider either (ADR 0047).
+    const site = project.slug ? await plain() : null;
+    if (site) {
+      await log(`clone ${parsed.owner}/${parsed.repo}`);
+      await publishPlainSite(db, { deploymentId, projectId: project.id, site, log });
+      const url = domainOf(project.slug);
+      await set({ status: 'live', url, sha: site.sha });
+      await log(`live at ${url}`);
+      return { url, podId: null };
+    }
 
     // order: the providers this pod may start on. An empty one must not reach Fleet, which would then pick any.
     if (order && !order.length) throw fail('no free provider to run on: open Providers and connect one (or set this project back to Automatic)');
@@ -105,7 +118,7 @@ export async function deploy(project, deps) {
       await writeFile(prepareEnvCommand(), ENV_PATH, envFile(secrets), 'writing app secrets');
     }
 
-    const kind = await detectKind(pod);
+    const kind = await detectKind(pod, project.folder);
     const result = await kind.run({ pod, log, project, isPrivate: !!from, deploymentId, upload, polls: { build: buildPolls, upload: uploadPolls } });
     if (result.url) {
       // Live somewhere else (a site stored on ship): the pod is not needed any more.

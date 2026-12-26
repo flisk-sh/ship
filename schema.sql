@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS projects (
   sevalla_env_names TEXT,
   -- The one provider this project's pods start on; NULL lets ship pick among the person's free ones (ADR 0010).
   provider TEXT,
+  -- The folder of the repository that the app is in; NULL lets ship find it (ADR 0048).
+  folder TEXT,
   checked_at TEXT,
   user_id INTEGER,
   -- The id of the Flisk project in flisk-sh/platform this one is, or NULL. A pointer only (migrations/0012).

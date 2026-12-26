@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { detectKind, siteKindCommand } from '../src/app-kinds.js';
 import { databaseNames, podDatabasesCommand } from '../src/own-database.js';
 import { fail } from '../src/pod.js';
-import { DOCKER_START, dockerBuildScript, dockerReadyScript, goBuildScript, goStartCommand, pythonBuildScript, pythonStartCommand } from '../src/server-apps.js';
+import { dockerBuildScript, dockerReadyScript, dockerUpScript, goBuildScript, goStartCommand, pythonBuildScript, pythonStartCommand } from '../src/server-apps.js';
 
 function inHome(files, work) {
   const home = mkdtempSync(join(tmpdir(), 'ship-server-'));
@@ -90,7 +90,7 @@ describe('Go, Dockerfile and what goes first', () => {
 test('the scripts are valid shell', () => {
   const hows = ['procfile:.:-', 'procfile:.:a.settings', 'django:site1:a.settings', 'asgi:.:a:b', 'asgifactory:.:a:b', 'wsgi:.:a:b', 'wsgifactory:.:a:b', 'streamlit:.:a.py', 'script:.:a.py'];
   const url = 'https://shop-octo.app.flisk.si';
-  const scripts = [...hows.flatMap((how) => [pythonBuildScript(url, 'api', how), pythonStartCommand(url, 'api', how)]), goBuildScript(url, '', 'cmd/server'), goStartCommand(''), dockerBuildScript(url), DOCKER_START, dockerReadyScript()];
+  const scripts = [...hows.flatMap((how) => [pythonBuildScript(url, 'api', how), pythonStartCommand(url, 'api', how)]), goBuildScript(url, '', 'cmd/server'), goStartCommand(''), dockerBuildScript(url), dockerUpScript(), dockerUpScript("svc"), dockerReadyScript()];
   for (const script of scripts) expect(spawnSync('sh', ['-n'], { input: script, encoding: 'utf8' }).stderr).toBe('');
 });
 
@@ -119,7 +119,7 @@ describe('running an image', () => {
     'app/Dockerfile': file, '.ship.env': secrets,
   }, (home) => {
     execFileSync('sh', ['-c', `chmod +x "$HOME"/bin/*`], { env: { PATH: process.env.PATH, HOME: home } });
-    execFileSync('sh', ['-c', DOCKER_START], { env: { PATH: `${home}/bin:${process.env.PATH}`, HOME: home } });
+    execFileSync('sh', ['-c', dockerUpScript()], { env: { PATH: `${home}/bin:${process.env.PATH}`, HOME: home } });
     for (let i = 0; i < 50; i++) { try { return readFileSync(join(home, 'run.txt'), 'utf8').trim(); } catch { Bun.sleepSync(100); } }
   });
 

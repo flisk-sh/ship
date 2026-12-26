@@ -27,7 +27,7 @@ const hasPrivate = document.documentElement.dataset.private === 'yes';
 
 const HOW = [
   { title: '1. Paste a repo', about: `Any ${hasPrivate ? '' : 'public '}GitHub repo with a web app or a static site. Sign in with GitHub to deploy it.` },
-  { title: '2. Connect a free provider', about: 'Your app runs there, on your account. Ship shows you which one to pick. You do this once.' },
+  { title: '2. Connect a free provider', about: 'Your app runs there, on your account. Ship shows you which one to pick. You do this once. Plain HTML pages do not need it.' },
   { title: '3. Share the link', about: 'Every app gets its own address. When you push to GitHub, a running app updates by itself.' },
 ];
 const KNOW = [

@@ -4,7 +4,7 @@ export type Status = 'queued' | 'running' | 'live' | 'failed' | 'stopped' | 'rep
 export interface Pod { id: string; provider: string; cpu: number; ram: number; pricePerHour: number | null; started: string; stopped: string | null; status: string; stopsAt: string | null }
 /** A project as GET /api/projects tells it. */
 export interface Project {
-  id: string; repo: string; target: string; provider: string | null; fliskProjectId: string | null; deployId: string | null; status: Status;
+  id: string; repo: string; target: string; provider: string | null; folder: string | null; fliskProjectId: string | null; deployId: string | null; status: Status;
   sleeping: boolean; static: boolean; podDatabases: string[]; url: string | null; domain: string | null; shortDomain: string | null;
   runningPods: number; maxCost: number; pod: Pod | null;
 }
@@ -12,6 +12,8 @@ export interface Project {
 export interface Run {
   id: string; projectId: string; target: string; status: Status; url: string | null; domain: string | null; shortDomain: string | null;
   log: string; step?: number; reason?: string | null; static: boolean; podDatabases: string[]; startedAt: string;
+  /** The folders with an app in them, when the deploy found several and could not choose. */
+  appFolders?: string[];
 }
 export interface FliskProject { id: string; name: string; repo: string }
 

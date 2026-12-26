@@ -6,7 +6,7 @@ A repo with a `package.json` start script and no `.flisk/project.json` skips `fl
 
 A project from `flisk create` with a website (`web/`) and an API (`api/`) runs whole, on one pod and one address: Ship builds both, starts the API, and serves the built website with the project's own Vite, which sends API paths on by the `proxy` in `vite.config.ts` (ADR 0036). JavaScript and TypeScript APIs only.
 
-Without a start script Ship also takes: one app in a folder with a usual name, such as `frontend/` or `apps/web/` (ADR 0039), and pages that need no build, an `index.html` in the root, `public/` or `docs/` (ADR 0038). When an app does not answer, the deploy says why: it stopped, it took another port, or it answers with a server error, with the end of its own log (ADR 0037).
+Without a start script Ship also takes: one app in a folder with a usual name, such as `frontend/` or `apps/web/` (ADR 0039), or in the folder you choose on the project's page (ADR 0048), and pages that need no build, an `index.html` in the root, `public/` or `docs/` (ADR 0038). Such pages from a public repo need no machine and no provider: Ship reads and stores them itself (ADR 0047). When an app does not answer, the deploy says why: it stopped, it took another port, or it answers with a server error, with the end of its own log (ADR 0037).
 
 Python and Go web apps run natively too: Ship finds how they start (a `Procfile`, Django, FastAPI, Flask, Streamlit, or a Go main package), installs, migrates and starts them. A repo that only a `Dockerfile` explains is built and run with Docker, on providers whose machines can run it, such as Freestyle and Vercel (ADR 0044).
 

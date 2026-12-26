@@ -15,6 +15,7 @@ import { Page } from '../../kit/Page.tsx';
 import { LoadingRows } from '../../kit/states.tsx';
 import { signInUrl } from '../arrive.ts';
 import { Asked, useDeploying } from '../Deploying.tsx';
+import { AppFolder } from '../AppFolder.tsx';
 import { KeepData } from '../KeepData.tsx';
 import { Problem } from '../parts.tsx';
 import { projectScreen } from '../ProjectScreen.tsx';
@@ -118,6 +119,7 @@ function One({ one: p }: { one: Project }) {
         <Asked of={deploying} repo={p.repo} />
         <Problem of={problem} />
         {isUp && <KeepData p={p} onSaved={deploying.press} />}
+        {!isRunning && p.target === 'fleet' && <AppFolder key={`${p.id} ${p.deployId ?? ''}`} p={p} found={p.status === 'failed' ? run?.appFolders ?? [] : []} onSaved={deploying.press} />}
         <Collapsible defaultIsOpen={false} trigger={<Text weight="medium">Full log</Text>}>
           {run?.log ? <CodeBlock code={run.log} width="100%" isWrapped size="sm" hasLanguageLabel={false} maxHeight={420} /> : <Text color="secondary">No log yet.</Text>}
         </Collapsible>

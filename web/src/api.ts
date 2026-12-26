@@ -35,6 +35,7 @@ export const addProject = (body: { repo: string; target: string; flisk_project_i
 export const stopProject = (id: string) => call(`/api/projects/${id}/stop`, { method: 'POST', body: {} });
 export const deleteProject = (id: string) => call(`/api/projects/${id}`, { method: 'DELETE' });
 export const chooseProvider = (id: string, provider: string | null) => call(`/api/projects/${id}/provider`, { method: 'PUT', body: { provider } });
+export const chooseFolder = (id: string, folder: string) => call(`/api/projects/${id}/folder`, { method: 'PUT', body: { folder } });
 
 export const readProviders = () => call<Providers>('/api/providers');
 export const connectProvider = (id: string, fields: Record<string, string>) => call(`/api/providers/${id}`, { method: 'PUT', body: fields });

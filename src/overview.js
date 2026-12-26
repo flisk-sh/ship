@@ -27,7 +27,7 @@ export function maxCost(pod, now) {
 }
 
 export async function projectList(env, login, { id = null, fetchImpl, now = Date.now() } = {}) {
-  const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider, p.project_id FROM projects p WHERE p.user_login = ? AND ${owns('p.')} ORDER BY p.created_at DESC`).bind(login, id, id).all();
+  const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider, p.folder, p.project_id FROM projects p WHERE p.user_login = ? AND ${owns('p.')} ORDER BY p.created_at DESC`).bind(login, id, id).all();
   const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.pushed, d.pod_databases, d.created_at FROM deployments d
     JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? AND ${owns('p.')} ORDER BY d.created_at DESC, d.rowid DESC`).bind(login, id, id).all();
   // Fleet being away must not hide the projects; their pods then show as unknown.
@@ -59,6 +59,7 @@ export async function projectList(env, login, { id = null, fetchImpl, now = Date
         repo: `${p.owner}/${p.repo}`,
         target: p.target,
         provider: p.provider || null,
+        folder: p.folder || null,
         // The Flisk project it is linked to, or null (flisk-sh/connectors ADR 0151).
         fliskProjectId: p.project_id || null,
         deployId: last?.id || null,

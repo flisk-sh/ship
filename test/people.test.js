@@ -72,7 +72,7 @@ describe('who owns a row', () => {
     for (const [method, path, body] of [
       ['POST', `/api/projects/${ID}/deploy`], ['POST', `/api/projects/${ID}/stop`], ['DELETE', `/api/projects/${ID}`],
       ['GET', `/api/projects/${ID}/secrets`], ['GET', `/api/projects/${ID}/short`], ['GET', `/api/deployments/${ID}`],
-      ['PUT', `/api/projects/${ID}/provider`, { provider: null }],
+      ['PUT', `/api/projects/${ID}/provider`, { provider: null }], ['PUT', `/api/projects/${ID}/folder`, { folder: 'web' }],
     ]) expect([path, (await call(env, 7, method, path, body)).status]).toEqual([path, 404]);
     expect((await call(env, 7, 'GET', '/api/keys')).body.sevalla).toBe(false);
     await call(env, 7, 'DELETE', '/api/keys/sevalla');

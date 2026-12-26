@@ -151,7 +151,7 @@ export function ShipProvider({ children }: { children: ReactNode }) {
     // A new deploy starts from nothing: the steps and the error of the last one go.
     change((all) => {
       const old = all?.find((x) => x.id === p.id);
-      const next: Project = { provider: null, fliskProjectId: null, url: null, domain: null, shortDomain: null, runningPods: 0, maxCost: 0, pod: null, static: false, ...old, ...p, deployId, status: 'queued', sleeping: false, podDatabases: [] };
+      const next: Project = { provider: null, folder: null, fliskProjectId: null, url: null, domain: null, shortDomain: null, runningPods: 0, maxCost: 0, pod: null, static: false, ...old, ...p, deployId, status: 'queued', sleeping: false, podDatabases: [] };
       return old ? all!.map((x) => (x === old ? next : x)) : [next, ...(all ?? [])];
     });
     go(things.path(p.id));

@@ -156,7 +156,7 @@ const dockerServices = (appUrl) => [
   ]),
 ];
 // Also what the pod runs when it wakes up. -e NAME without a value passes the variable on, so no value is part of a command.
-export const DOCKER_START = [
+export const dockerUpScript = (dir = '') => [
   PATH_EXPORT, LOAD_ENV, ...DOCKER_UP,
   `for db in ship-postgres ship-mongo; do ${D} start $db >/dev/null 2>&1 || true; done`,
   `if ${D} inspect ship-postgres >/dev/null 2>&1; then for i in $(seq 1 30); do ${D} exec ship-postgres pg_isready -q -h 127.0.0.1 -U app && break; sleep 1; done; fi`,
@@ -165,23 +165,23 @@ export const DOCKER_START = [
   'P=$OWN',
   'if [ -n "$EXPOSED" ] && ! echo "$EXPOSED" | grep -qx "$OWN"; then',
   // A base image can expose more than the app uses (Caddy: 80, 443 and its admin port), so what the repo itself says goes first.
-  `  P=; for p in $(sed -nE 's/^[[:space:]]*EXPOSE[[:space:]]+([0-9]+).*/\\1/Ip' "${APP_DIR}/Dockerfile" | tail -n 1) 80 8080 8000 3000 5000 $EXPOSED; do if echo "$EXPOSED" | grep -qx "$p"; then P=$p; break; fi; done`,
+  `  P=; for p in $(sed -nE 's/^[[:space:]]*EXPOSE[[:space:]]+([0-9]+).*/\\1/Ip' "${folder(dir)}/Dockerfile" | tail -n 1) 80 8080 8000 3000 5000 $EXPOSED; do if echo "$EXPOSED" | grep -qx "$p"; then P=$p; break; fi; done`,
   'fi',
   `P=\${P:-${PORT}}; echo "$P" > "$HOME/.ship-port"`,
   `NAMES=$(sed -nE 's/^(export )?([A-Za-z_][A-Za-z0-9_]*)=.*/-e \\2/p' "${ENV_FILE}" 2>/dev/null || true)`,
   `rm -f /tmp/up.exit "${READY}"; ${D} rm -f ship-app >/dev/null 2>&1 || true`,
   // The shell around it stays in the app's folder while the container runs, so src/why-down.js sees that the app is up.
-  `cd "${APP_DIR}"; export D_RUN="run --rm --name ship-app --network ship -p ${PORT}:$P $NAMES -e PORT=$P ship-app"`,
+  `cd "${folder(dir)}"; export D_RUN="run --rm --name ship-app --network ship -p ${PORT}:$P $NAMES -e PORT=$P ship-app"`,
   `(nohup sh -c '${D} $D_RUN; C=$?; echo "the container stopped with exit code $C"; echo $C > /tmp/up.exit' > ${UP_LOG} 2>&1 &)`,
 ].join('\n');
-export const dockerBuildScript = (appUrl) => [
-  'set -e', PATH_EXPORT, LOAD_ENV, `cd "${APP_DIR}"`,
+export const dockerBuildScript = (appUrl, dir = '') => [
+  'set -e', PATH_EXPORT, LOAD_ENV, `cd "${folder(dir)}"`,
   `command -v dockerd >/dev/null || ${D} info >/dev/null 2>&1 || { echo "install docker"; { ${install('docker.io docker-buildx', 'docker')}; } || { ${install('docker.io', 'docker')}; }; }`,
   ...DOCKER_UP,
   'echo "docker build"',
   `${D} build -t ship-app .`,
   ...dockerServices(appUrl),
-  `echo ${btoa(DOCKER_START)} | base64 -d > "${DOCKER_FILE}"`,
+  `echo ${btoa(dockerUpScript(dir))} | base64 -d > "${DOCKER_FILE}"`,
 ].join('\n');
 export const dockerStartCommand = () => `sh "${DOCKER_FILE}"`;
 // Docker holds port 3000 as soon as the container is there, so a wrong port looks like silence from outside. This looks inside: which
@@ -207,12 +207,13 @@ export const dockerReadyScript = () => [
 ].join('\n');
 export const dockerfile = {
   name: 'dockerfile',
-  async run({ pod, log, project, polls }) {
+  async run({ pod, log, project, polls, dir }) {
+    if (dir) await log(`the app is in ${dir}`);
     await log('dockerfile: build the image and run it with Docker on the pod');
     if ((await pod.read(canDockerCommand())) === 'no') {
       throw fail('this repo needs Docker for its Dockerfile, and this provider cannot run it. Freestyle and Vercel can: connect one in Providers, choose it for this project in Details, and deploy again');
     }
-    await pod.job('build', dockerBuildScript(domainOf(project.slug)), 'build', polls.build);
+    await pod.job('build', dockerBuildScript(domainOf(project.slug), dir), 'build', polls.build);
     await log('start the app');
     await pod.step(dockerStartCommand(), 'start');
     await pod.job('ready', dockerReadyScript(), 'start', polls.build);

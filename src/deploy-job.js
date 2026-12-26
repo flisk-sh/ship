@@ -9,10 +9,19 @@ import { loadSecrets } from './secrets.js';
 import { targetOf } from './targets.js';
 import { STOPPED } from './pod.js';
 import { stopAfterMinutes } from './overview.js';
+import { readPlainSite } from './plain-site.js';
 import { WATCH_EVERY_MS, checkPushes } from './watch.js';
 
 const CHECK_AFTER_MS = 15 * 60 * 1000;
 const RETRY_STOP_MS = 5 * 60 * 1000;
+
+const isPlain = async (project, fetchImpl) => Boolean(await readPlainSite(project, fetchImpl));
+// The same question, from a request.
+export async function asksNoMachine(env, { owner, repo, folder }, fetchImpl) {
+  if (!env.DEPLOY_JOB) return isPlain({ owner, repo, folder }, fetchImpl);
+  const job = env.DEPLOY_JOB.get(env.DEPLOY_JOB.idFromName(`plain:${owner}/${repo}`.toLowerCase()));
+  return job.fetch('https://job/plain', { method: 'POST', body: JSON.stringify({ owner, repo, folder }) }).then((r) => r.json(), () => false);
+}
 
 export class DeployJob {
   constructor(state, env) {
@@ -21,6 +30,8 @@ export class DeployJob {
   }
 
   async fetch(request) {
+    // Is this repository only pages? Asked here, because a request of its own has too little time to unpack an archive (ADR 0047).
+    if (new URL(request.url).pathname === '/plain') return Response.json(await isPlain(await request.json()));
     // The one object named 'watch' looks for pushes (ADR 0015).
     if (new URL(request.url).pathname === '/watch') {
       await this.state.storage.put('watch', true);
@@ -34,11 +45,11 @@ export class DeployJob {
     return new Response(null, { status: 202 });
   }
 
-  async run(project, deploymentId, login) {
+  async run(project, deploymentId, login, opts) {
     try {
       // Opened here, inside the job, so secret values never sit in the job's stored payload.
       const secrets = this.env.SECRETS_KEY ? await loadSecrets(this.env, project.id) : {};
-      await targetOf(project).run(this.env, { project, deploymentId, login, secrets });
+      await targetOf(project).run(this.env, { project, deploymentId, login, secrets }, opts);
     } catch {
       // deploy() already wrote the error into the deployment row
     }

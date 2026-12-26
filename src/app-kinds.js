@@ -12,6 +12,7 @@ import { domainOf } from './domain.js';
 import { FIND_APP } from './find-app.js';
 import { WITH_DATABASES, appEnv, mongo, postgres } from './pod-services.js';
 import { dockerfile, goApp, noServer, pythonApp } from './server-apps.js';
+import { folderOf, foundLine } from './app-folder.js';
 import { READY_FILE, SERVE, SERVE_FILE, readyScript, serviceEnv } from './web-api.js';
 
 // ---- flisk: nothing with a package.json to start or build. `flisk up` (needs Docker and Tilt, see ADR 0001).
@@ -21,7 +22,7 @@ const flisk = {
   async run({ pod, log }) {
     // A pod has no Flisk, so say what is missing instead of waiting for a port that never opens.
     if ((await pod.read(`${PATH_EXPORT}; command -v flisk >/dev/null || echo missing`)) === 'missing') {
-      throw fail('nothing to run: ship starts a repo with a package.json start script, a Python or Go web app or a Dockerfile, builds one with a build script and an index.html, or puts a folder with an index.html online as it is, and this repo has none of them');
+      throw fail('nothing to run: ship starts a repo with a package.json start script, a Python or Go web app or a Dockerfile, builds one with a build script and an index.html, or puts a folder with an index.html online as it is, and this repo has none of them. When the app is in another folder, set it under App folder');
     }
     await log('flisk up');
     await pod.step(startupCommand(), 'flisk up');
@@ -91,15 +92,15 @@ const node = {
 // ---- jekyll: a static site. The pod has no Ruby by default, so it installs it and builds with the base path cleared
 // (the site is served from the root, so /agentic-comparison/... links would 404). With upload set up and a site name,
 // the files go to ship (D1) and the pod is stopped: the site needs no pod and does not expire. Otherwise _site is served.
-export const jekyllBuildCommand = () => `cd "${APP_DIR}" && (command -v bundle >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ruby-full ruby-bundler build-essential zlib1g-dev)) && bundle config set --local path vendor/bundle && bundle install && bundle exec jekyll build --baseurl ""`;
+export const jekyllBuildCommand = (dir = '') => `cd "${dir ? `${APP_DIR}/${dir}` : APP_DIR}" && (command -v bundle >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ruby-full ruby-bundler build-essential zlib1g-dev)) && bundle config set --local path vendor/bundle && bundle install && bundle exec jekyll build --baseurl ""`;
 export const serveSiteCommand = (out = '_site') => `cd "${APP_DIR}/${out}" && (nohup python3 -m http.server ${PORT} --bind 0.0.0.0 > /tmp/http.log 2>&1 &)`;
 export const uploadJobScript = (up, out = '_site') => uploadScript({ ...up, dir: `${APP_DIR}/${out}` });
 const jekyll = {
   name: 'jekyll',
-  async run({ pod, log, project, deploymentId, upload, polls }) {
+  async run({ pod, log, project, deploymentId, upload, polls, dir }) {
     await log('build jekyll site (first run installs ruby, a few minutes)');
-    await pod.job('build', jekyllBuildCommand(), 'jekyll build', polls.build);
-    return publishSite({ pod, log, project, deploymentId, upload, polls }, '_site');
+    await pod.job('build', jekyllBuildCommand(dir), 'jekyll build', polls.build);
+    return publishSite({ pod, log, project, deploymentId, upload, polls }, dir ? `${dir}/_site` : '_site');
   },
 };
 
@@ -152,8 +153,10 @@ const html = {
 // ---- several: folders that each look like an app, and nothing says which one to run or how they belong together (ADR 0039).
 const several = {
   name: 'several',
-  async run({ dir }) {
-    throw fail(`found more than one app (${dir.split(',').map((d) => (d === '.' ? 'the top folder' : d)).join(', ')}) and cannot run them together. Put a start script in a package.json or a Dockerfile at the top of the repo, or give each app its own repo`);
+  async run({ log, dir }) {
+    const folders = dir.split(',').filter((d) => d !== '.');
+    await log(foundLine(folders));
+    throw fail(`found more than one app (${dir.split(',').map((d) => (d === '.' ? 'the top folder' : d)).join(', ')}) and cannot run them together. Choose one under App folder, or put a start script in a package.json or a Dockerfile at the top of the repo that runs them all`);
   },
 };
 
@@ -194,16 +197,24 @@ const otherWeb = {
 
 export const KINDS = { jekyll, node, static: staticSite, html, python: pythonApp, go: goApp, dockerfile, noserver: noServer, several, webapi: webApi, api: apiOnly, otherapi: otherApi, otherweb: otherWeb, none: flisk };
 // One command answers the kind's name; anything unknown is a Flisk project for `flisk up`. The search is in src/find-app.js.
-export const siteKindCommand = () => `cd "${APP_DIR}" && if [ -f _config.yml ]; then echo jekyll; else node -e '${FIND_APP}' 2>/dev/null || echo none; fi`;
-export const detectKind = async (pod) => {
-  const [name, at = '.', api = '-', rest = ''] = (await pod.read(siteKindCommand())).split(' ');
+// With a folder the search sees that folder and nothing around it (ADR 0048).
+export const siteKindCommand = (folder = '') => `cd "${folder ? `${APP_DIR}/${folder}` : APP_DIR}" && if [ -f _config.yml ]; then echo jekyll; else node -e '${FIND_APP}' 2>/dev/null || echo none; fi`;
+const noFolder = (folder, words) => ({ name: 'none', async run() { throw fail(`${words}. Change App folder, or empty it so that Ship looks by itself`); } });
+export const detectKind = async (pod, chosen = '') => {
+  const folder = folderOf(chosen);
+  if (folder === null) return noFolder(chosen, 'this app folder has a name that Ship cannot use');
+  if (folder && (await pod.read(`[ -d "${APP_DIR}/${folder}" ] || echo missing`)) === 'missing') return noFolder(folder, `the repo has no folder ${folder}`);
+  const [name, at = '.', api = '-', rest = ''] = (await pod.read(siteKindCommand(folder))).split(' ');
   const kind = KINDS[name] || flisk;
-  const dir = at === '.' ? '' : at;
+  if (folder && kind === flisk) return noFolder(folder, `nothing to run in ${folder}: Ship found no start script, web app, Dockerfile or index.html there`);
+  // The answer is about the chosen folder; the steps start at the top of the repo.
+  const inRepo = (list) => list.split(',').map((d) => [folder, d === '.' ? '' : d].filter(Boolean).join('/') || '.').join(',');
+  const dir = inRepo(at);
   return {
     name: kind.name,
     async run(ctx) {
-      if (rest) await ctx.log(`not started, Ship runs one website and one API: ${rest}`);
-      return kind.run({ ...ctx, dir, api });
+      if (rest) await ctx.log(`not started, Ship runs one website and one API: ${inRepo(rest)}`);
+      return kind.run({ ...ctx, dir: dir === '.' ? '' : dir, api: kind === webApi ? inRepo(api) : api });
     },
   };
 };

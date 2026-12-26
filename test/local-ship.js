@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { DeployJob } from '../src/deploy-job.js';
 import { handle } from '../src/index.js';
 import { fakeD1 } from './d1.js';
-import { emptyRepo, hiddenRepo, publicRepo } from './github-fake.js';
+import { emptyRepo, hiddenRepo, publicRepo, tarRepo } from './github-fake.js';
 import { keyEnv, privateKey, publicKey } from './fleet-key.js';
 
 export const GOOD_KEY = 'box_only_for_this_test';
@@ -19,8 +19,8 @@ async function loginToken(aud, who) {
   return `${payload}.${Buffer.from(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(payload))).toString('base64url')}`;
 }
 
-/** `database` is the address the app asks for, which Ship makes on the pod unless a secret has it. `person` is who login.flisk.si says is there; a test may change it. `more` is added to Ship's settings. `asked` keeps what Ship asked login for. */
-export function newShip({ database = null, more = {} } = {}) {
+/** `kind` says what a pod finds in the repository. `database` is the address the app asks for, which Ship makes on the pod unless a secret has it. `person` is who login.flisk.si says is there; a test may change it. `more` is added to Ship's settings. `asked` keeps what Ship asked login for. */
+export function newShip({ database = null, more = {}, kind = () => 'node' } = {}) {
   const person = { login: 'newcomer', id: 7 };
   const asked = [];
   const connections = {};
@@ -44,14 +44,14 @@ export function newShip({ database = null, more = {} } = {}) {
     if (body.content !== undefined) written.push(body.content);
     const cmd = body.command || '';
     if (database && cmd.includes('.ship.env') && cmd.includes('grep -oE')) return Response.json({ stdout: written.some((w) => w.includes(`export ${database}=`)) ? '' : database, stderr: '', exitCode: 0 });
-    const stdout = /_config\.yml/.test(cmd) ? 'node' : /build\.exit/.test(cmd) && /DONE/.test(cmd) ? 'DONE:0' : /http_code/.test(cmd) ? '200' : '';
+    const stdout = /_config\.yml/.test(cmd) ? kind(cmd) : /build\.exit/.test(cmd) && /DONE/.test(cmd) ? 'DONE:0' : /http_code/.test(cmd) ? '200' : '';
     return Response.json({ stdout, stderr: '', exitCode: 0 });
   };
   // octo/private and octo/empty are what their names say; every other repository can be read.
   // Ship's own app is let into none.
-  const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : publicRepo());
+  const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : url.startsWith('https://codeload.github.com/octo/pages/') ? tarRepo({ 'index.html': '<h1>My page</h1>' }) : publicRepo());
   const env = { ASSETS, DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
-  const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login).catch((e) => console.error('the deploy job broke', e)); };
+  const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login, { githubFetch }).catch((e) => console.error('the deploy job broke', e)); };
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
     async fetch(req) {

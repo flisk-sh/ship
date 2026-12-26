@@ -11,7 +11,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useSession } from '../kit/session.tsx';
 import { readKeys, saveFlisk, saveSevallaKey } from './api.ts';
 import { keepRepo, keptRepo, signInUrl } from './arrive.ts';
-import { Asked, needsProvider, useDeploying } from './Deploying.tsx';
+import { Asked, useDeploying } from './Deploying.tsx';
 import { Problem } from './parts.tsx';
 import { useShip } from './ship.tsx';
 import { isRepo, repoName, sameRepo } from './words.ts';
@@ -65,7 +65,7 @@ function FromFlisk({ repo, picked, onPick }: { repo: string; picked: string; onP
 
 export function DeployForm() {
   const { who } = useSession();
-  const { deployRepo, loadProviders, flisk } = useShip();
+  const { deployRepo, flisk } = useShip();
   const [waited] = useState(() => keptRepo(who?.login));
   const [text, setText] = useState(waited);
   const [picked, setPicked] = useState('');
@@ -86,7 +86,6 @@ export function DeployForm() {
       await saveSevallaKey(typed);
       setHasKey(true);
     }
-    if (!isSevalla && !(await loadProviders()).order.length) throw needsProvider();
     // A project picked from the person's Flisk projects points to it, only while the box still says the same repository.
     const flisked = flisk.projects.find((f) => f.id === picked && sameRepo(f.repo, repo));
     await deployRepo(repo, target, flisked?.id);
