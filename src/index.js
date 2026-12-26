@@ -4,7 +4,7 @@ import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
 import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
 import { serveStatic, uploadRoute } from './static-site.js';
-import { isPage, pageHtml, sharedPage } from './pages.js';
+import { CRAWLER_FILES, isPage, pageHtml, sharedPage } from './pages.js';
 import { OG_PNG } from './og.generated.js';
 import { BUTTON_SVG } from './button.js';
 import { OWNS, claimRows, owns } from './people.js';
@@ -123,6 +123,10 @@ export async function handle(request, env, opts = {}) {
     await startWatch(env);
     const html = await pageHtml(env, origin);
     return html ? page(html) : page('<p>Ship could not open its page. Reload to try again.</p>', 503);
+  }
+  if ((method === 'GET' || method === 'HEAD') && Object.hasOwn(CRAWLER_FILES, path)) {
+    const [type, body] = CRAWLER_FILES[path];
+    return new Response(method === 'HEAD' ? null : body, { headers: { 'content-type': type, 'cache-control': 'public, max-age=3600', ...SECURITY_HEADERS } });
   }
   if (method === 'GET' && sharedPage(path)) return new Response(null, { status: 301, headers: { location: sharedPage(path) } });
 
