@@ -85,7 +85,9 @@ export async function uploadRoute(env, request, url) {
 
 // The files that can answer an address, in the order to try them.
 export function filesFor(pathname) {
-  const base = cleanPath(pathname.replace(/\/+$/, '')) ?? '';
+  let end = pathname.length;
+  while (pathname[end - 1] === '/') end--; // not a pattern: a visitor picks the address, and /\/+$/ is slow on many slashes
+  const base = cleanPath(pathname.slice(0, end)) ?? '';
   return { base, tries: pathname.endsWith('/') || pathname === '' ? [`${base ? base + '/' : ''}index.html`] : [base, `${base}.html`, `${base}/index.html`] };
 }
 
