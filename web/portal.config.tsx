@@ -12,6 +12,7 @@ export default definePortal({
   slug: 'ship',
   icon: RocketLaunchIcon,
   picture: 'ship',
+  color: 'blue',
   create: { label: 'Deploy a repo', to: '/new', needsSignIn: true },
   menu: [
     { title: 'All projects', items: [

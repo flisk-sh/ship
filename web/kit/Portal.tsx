@@ -1,5 +1,5 @@
 // The whole portal around the screens. src/main.tsx gives it portal.config.tsx and nothing else.
-import { Fragment, StrictMode, Suspense, useEffect, useState } from 'react';
+import { Fragment, StrictMode, Suspense, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { Banner } from '@astryxdesign/core/Banner';
@@ -11,7 +11,8 @@ import { Finder } from './Finder.tsx';
 import { Guard, reloadOnMissingFile } from './Guard.tsx';
 import { LookProvider, useLook } from './look.tsx';
 import { Sidebar, TopBar } from './Menu.tsx';
-import { Page, PortalName } from './Page.tsx';
+import { HereContext, pictureAt } from './here.ts';
+import { Page } from './Page.tsx';
 import { listenToLinks, useRoute } from './router.ts';
 import { SessionProvider, useSession } from './session.tsx';
 import { LoadingRows, Missing, SignIn } from './states.tsx';
@@ -40,6 +41,7 @@ function Shell({ config }: { config: PortalConfig }) {
   const { path } = useRoute();
   const { frame } = useLook();
   const [isFinding, setIsFinding] = useState(false);
+  const here = useMemo(() => ({ name: config.name, color: config.color ?? 'blue', picture: pictureAt([...live.first ?? [], ...config.menu, ...live.menu ?? []], path) ?? config.picture }), [config, live, path]);
   const search = () => setIsFinding(true);
   useHotkeys([{ keys: 'mod+k', onPress: () => setIsFinding((o) => !o), allowInInputs: true }]);
   useEffect(() => listenToLinks((to) => Boolean(findScreen(config.screens, to))), [config]);
@@ -48,7 +50,7 @@ function Shell({ config }: { config: PortalConfig }) {
       <AppShell variant={frame.background} contentPadding={0}
         topNav={frame.menu === 'side' ? undefined : <TopBar config={config} live={live} path={path} onSearch={search} hasMenu={frame.menu === 'top'} />}
         sideNav={frame.menu === 'top' ? undefined : <Sidebar config={config} live={live} path={path} onSearch={search} hasHeading={frame.menu === 'side'} />}>
-        <Screens config={config} path={path} />
+        <HereContext value={here}><Screens config={config} path={path} /></HereContext>
       </AppShell>
       <Finder config={config} live={live} isOpen={isFinding} setIsOpen={setIsFinding} />
     </>
@@ -62,7 +64,7 @@ export function openPortal(config: PortalConfig) {
   reloadOnMissingFile();
   createRoot(root).render(
     <StrictMode>
-      <LookProvider slug={config.slug}><LayerProvider><SessionProvider hasSignIn={!config.hasNoSignIn}><PortalName value={config.name}><Around><Shell config={config} /></Around></PortalName></SessionProvider></LayerProvider></LookProvider>
+      <LookProvider slug={config.slug}><LayerProvider><SessionProvider hasSignIn={!config.hasNoSignIn}><Around><Shell config={config} /></Around></SessionProvider></LayerProvider></LookProvider>
     </StrictMode>,
   );
 }

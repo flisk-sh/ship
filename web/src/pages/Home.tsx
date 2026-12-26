@@ -42,7 +42,7 @@ const KNOW = [
 function Start() {
   return (
     <OpeningPage title="Paste a GitHub repo. Get a live link." lead="Ship builds your app and puts it online. It runs on your own free account at a provider, so there is no server to rent."
-      color="blue" picture={ship} action={<SignInToDeploy />}>
+      picture={ship} action={<SignInToDeploy />}>
       <Part title="How it works">
         <Covers>{HOW.map((s) => <Cover key={s.title} title={s.title} picture={s.picture} color={s.color}><Text color="secondary">{s.about}</Text></Cover>)}</Covers>
       </Part>

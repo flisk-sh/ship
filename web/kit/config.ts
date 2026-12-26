@@ -3,6 +3,9 @@ import type { ComponentType, ReactNode } from 'react';
 import type { IconType } from '@astryxdesign/core/Icon';
 import type { StatusDotVariant } from '@astryxdesign/core/StatusDot';
 
+export const COLORS = ['blue', 'cyan', 'green', 'orange', 'pink', 'purple', 'teal', 'yellow'] as const;
+export type CoverColor = (typeof COLORS)[number];
+
 export type Params = Record<string, string>;
 
 export interface Screen {
@@ -67,6 +70,8 @@ export interface PortalConfig {
   icon: IconType;
   /** The portal's own color picture of the Flisk family, shown next to its name in place of the icon: "ship". */
   picture?: string;
+  /** The colour on top of every page. Each portal has its own, so a person sees at once where they are. Blue when left out. */
+  color?: CoverColor;
   menu: MenuSection[];
   screens: Screen[];
   /** The one thing people come here to make. It gets the button on top of the menu. */
