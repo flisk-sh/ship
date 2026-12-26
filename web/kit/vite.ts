@@ -6,6 +6,9 @@ import { defineConfig, type Connect, type Plugin } from 'vite';
 import type { PortalEnv } from './server/portal.ts';
 
 const b64u = (b: ArrayBuffer | string) => Buffer.from(b as string).toString('base64url');
+// The address of the stand-in for the Worker. No such site exists: the Worker always opens /start of an origin, and here that would be a
+// page of the portal. So a redirect to it goes to /dev-login of this server.
+const DEV_LOGIN = 'http://dev-login.invalid';
 type Handle = (req: Request, env: never, ctx: { waitUntil(work: Promise<unknown>): void }) => Promise<Response>;
 
 function worker(handle: Handle, extra: Record<string, unknown>): Plugin {
@@ -26,13 +29,13 @@ function worker(handle: Handle, extra: Record<string, unknown>): Plugin {
       } else if (/^\/(api|auth)\/|^\/healthz$/.test(url.pathname)) {
         const chunks: Buffer[] = [];
         for await (const c of req) chunks.push(c as Buffer);
-        const env = { ...shared, PUBLIC_ORIGIN: origin, LOGIN_ORIGIN: `${origin}/dev-login` } satisfies PortalEnv;
+        const env = { ...shared, PUBLIC_ORIGIN: origin, LOGIN_ORIGIN: DEV_LOGIN } satisfies PortalEnv;
         const body = chunks.length ? Buffer.concat(chunks) : undefined;
         out = await handle(new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body }), env as never, { waitUntil() {} });
       }
       if (!out) { next(); return; }
       res.statusCode = out.status;
-      out.headers.forEach((v, k) => { if (k !== 'set-cookie') res.setHeader(k, v); });
+      out.headers.forEach((v, k) => { if (k !== 'set-cookie') res.setHeader(k, v.startsWith(`${DEV_LOGIN}/`) ? v.replace(DEV_LOGIN, '/dev-login') : v); });
       const cookies = out.headers.getSetCookie();
       if (cookies.length) res.setHeader('set-cookie', cookies);
       // In pieces, as they come: an answer can be a stream.

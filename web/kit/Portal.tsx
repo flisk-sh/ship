@@ -62,7 +62,7 @@ export function openPortal(config: PortalConfig) {
   reloadOnMissingFile();
   createRoot(root).render(
     <StrictMode>
-      <LookProvider slug={config.slug}><LayerProvider><SessionProvider><PortalName value={config.name}><Around><Shell config={config} /></Around></PortalName></SessionProvider></LayerProvider></LookProvider>
+      <LookProvider slug={config.slug}><LayerProvider><SessionProvider hasSignIn={!config.hasNoSignIn}><PortalName value={config.name}><Around><Shell config={config} /></Around></PortalName></SessionProvider></LayerProvider></LookProvider>
     </StrictMode>,
   );
 }

@@ -31,13 +31,21 @@ test('only the start page is open to visitors', () => {
   expect(portal.screens.filter((s) => !s.needsSignIn).map((s) => s.path)).toEqual(['/']);
 });
 
-test('there is no stylesheet of our own', () => {
+test('there is no stylesheet except the two of the kit', () => {
   const files = ['src', 'kit', 'public'].flatMap((d) => readdirSync(root + d, { recursive: true }).map((f) => `${d}/${f}`));
-  expect(files.filter((f) => /\.(css|scss|less|html?)$/.test(f))).toEqual(['kit/flisk-sans.css']);
+  expect(files.filter((f) => /\.(css|scss|less|html?)$/.test(f)).sort()).toEqual(['kit/flisk-sans.css', 'kit/show.css']);
 });
 
 test('the words on the pages are true for the server', () => {
   expect(read('src/pages/Home.tsx')).toContain(`stops after ${DEFAULT_STOP_AFTER_MINUTES} minutes`);
   expect(read('src/ConnectProvider.tsx')).toContain("const FIRST = 'upstash'");
   expect(whyNot('upstash')).toBeNull();
+});
+
+test('the drawing of the first page is safe, small and still for a person who asked for less motion', () => {
+  const svg = readFileSync(new URL('../src/opening.svg', import.meta.url), 'utf8');
+  expect(svg).toStartWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 400">');
+  expect(svg).not.toMatch(/<script|<image|href=|\son\w+=/);
+  expect(svg.length).toBeLessThan(8000);
+  expect((svg.split('prefers-reduced-motion: no-preference')[0] ?? '')).not.toContain('animation');
 });

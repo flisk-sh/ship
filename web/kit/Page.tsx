@@ -15,12 +15,17 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { pictureUrl } from './config.ts';
 
-/** Tables and charts take the room there is; text, forms and settings are easier to read when they are narrow. */
-const WIDTH = { full: undefined, mixed: 960, text: 640 } as const;
+/** Tables and charts take the room there is; text, forms and settings are easier to read when they are narrow. `wide` is for cards (Show.tsx). */
+const WIDTH = { full: undefined, wide: 1200, mixed: 960, text: 640 } as const;
 
 export const PortalName = createContext('');
 // The title in index.html says what the portal is, so the first page keeps it.
 const homeTitle = typeof document === 'undefined' ? '' : document.title;
+
+/** What the browser tab says. */
+export function useTitle(title: string, portal: string) {
+  useEffect(() => { document.title = location.pathname === '/' ? homeTitle : `${title} · ${portal}`; }, [title, portal]);
+}
 
 export interface PagePanel { title: string; isOpen: boolean; onClose: () => void; children: ReactNode }
 
@@ -57,8 +62,7 @@ function Panel({ title, onClose, children }: Omit<PagePanel, 'isOpen'>) {
 }
 
 export function Page({ title, about, from, trail, mark, actions, bar, width = 'full', isFilled = false, panel, children }: PageProps) {
-  const portal = useContext(PortalName);
-  useEffect(() => { document.title = location.pathname === '/' ? homeTitle : `${title} · ${portal}`; }, [title, portal]);
+  useTitle(title, useContext(PortalName));
   const isNarrow = useMediaQuery('(max-width: 1024px)');
   const isPhone = useMediaQuery('(max-width: 767px)');
   const side = useResizable({ defaultSize: 380, minSize: 320, maxSize: 520 });

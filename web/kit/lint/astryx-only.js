@@ -1,7 +1,9 @@
 // The rules behind "100% Astryx": no HTML, no styles of our own, no other UI library (docs/adr/0002-only-astryx.md).
-// They have no options. Two files of the kit may use one thing more: Chart.tsx Recharts, Window.tsx a frame. And eslint.config.js switches off eslint-disable comments.
+// They have no options. Four files of the kit may use one thing more: Chart.tsx Recharts, Window.tsx a frame, Map.tsx a place for each point and lines, and Show.tsx class names on plain boxes (docs/adr/0006). And eslint.config.js switches off eslint-disable comments.
 
 const HTML = 'Use an Astryx component. HTML is not allowed in a portal: run `bunx astryx search <what you need>`.';
+const isMap = (context) => /(^|[\\/])kit[\\/]Map\.tsx$/.test(context.filename);
+const isShow = (context) => /(^|[\\/])kit[\\/]Show\.tsx$/.test(context.filename);
 const nameOf = (node) => (node?.type === 'JSXMemberExpression' ? nameOf(node.property) : node?.type === 'JSXNamespacedName' ? node.name.name : node?.name);
 const keyOf = (node) => (node?.computed ? node.property?.value : node?.property?.name);
 
@@ -29,6 +31,8 @@ const noHtml = {
       JSXOpeningElement(node) {
         const name = nameOf(node.name);
         if (name === 'iframe' && /kit[\\/]Window\.tsx$/.test(context.filename)) return;
+        if (isMap(context) && ['div', 'svg', 'line'].includes(name)) return;
+        if (isShow(context) && ['div', 'span', 'p', 'a', 'img'].includes(name)) return;
         if (/^[a-z]/.test(name)) return report(node);
         // const Tag = 'div'; <Tag />
         if (node.name.type !== 'JSXIdentifier') return;
@@ -63,15 +67,15 @@ const noOwnStyle = {
     schema: [],
     messages: {
       prop: '"{{name}}" is a style of our own. Use the component\'s own props (variant, size, gap, padding, color) or another component.',
-      sheet: 'No stylesheet of our own. The four Astryx sheets and the Flisk Sans file of the kit are loaded once, in kit/theme.ts.',
+      sheet: 'No stylesheet of our own. The four Astryx sheets and the two sheets of the kit are loaded once, in kit/theme.ts.',
     },
   },
   create(context) {
-    const prop = (node, name) => { if (/^(className|style|xstyle)$|(ClassName|Style|Xstyle)$/.test(name) && name !== 'listStyle') context.report({ node, messageId: 'prop', data: { name } }); };
+    const prop = (node, name) => { if ((name === 'style' && isMap(context)) || (name === 'className' && isShow(context))) return; if (/^(className|style|xstyle)$|(ClassName|Style|Xstyle)$/.test(name) && name !== 'listStyle') context.report({ node, messageId: 'prop', data: { name } }); };
     const sheet = (node) => {
       const from = node.source?.value;
       if (typeof from !== 'string') return;
-      const ours = /\.(css|scss|sass|less|styl)(\?|$)/.test(from) && !((from.startsWith('@astryxdesign/') || from === './flisk-sans.css') && /kit[\\/]theme\.ts$/.test(context.filename));
+      const ours = /\.(css|scss|sass|less|styl)(\?|$)/.test(from) && !((from.startsWith('@astryxdesign/') || ['./flisk-sans.css', './show.css'].includes(from)) && /kit[\\/]theme\.ts$/.test(context.filename));
       if (ours) context.report({ node, messageId: 'sheet' });
     };
     return {
