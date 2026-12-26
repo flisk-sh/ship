@@ -17,6 +17,8 @@ The database holds these tables and fields:
 
 Durable Object: `DEPLOY_JOB`. It is in use, but GEL could not read what is kept in it.
 
+Durable Objects `PREVIEW_SITE` and `PREVIEW_LIST`: the pages of a pull request in a repository that has previews, and a list of its number, repository, size and last push. They are deleted when the pull request closes or after 7 days without a push.
+
 In the browser, `localStorage` (stays on the device until cleared): `ship_mode` (light or dark) and the width of the menu. An older version kept a copy of your projects there; the page deletes it.
 
 In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRepo`.
@@ -45,7 +47,7 @@ Sign-in goes through login.flisk.si (GitHub).
 
 ## What is public
 
-The link of an app you deploy is public: anyone who has it can open the app. Secrets you save are stored encrypted and are not shown on that link.
+The link of an app you deploy is public: anyone who has it can open the app. So is the link of a preview. Secrets you save are stored encrypted and are not shown on that link.
 
 ## Contact
 

@@ -83,6 +83,12 @@ export async function uploadRoute(env, request, url) {
   return json({ ok: true }, 201);
 }
 
+// The files that can answer an address, in the order to try them.
+export function filesFor(pathname) {
+  const base = cleanPath(pathname.replace(/\/+$/, '')) ?? '';
+  return { base, tries: pathname.endsWith('/') || pathname === '' ? [`${base ? base + '/' : ''}index.html`] : [base, `${base}.html`, `${base}/index.html`] };
+}
+
 const bytesOf = (d) => (d instanceof ArrayBuffer ? d : Array.isArray(d) ? new Uint8Array(d) : d);
 
 // The files of the newest committed static deploy of this project name, or null when it has none (then a pod may serve it).
@@ -91,9 +97,7 @@ export async function serveStatic(env, slug, request) {
   const dep = await env.DB.prepare(`SELECT d.id FROM projects p JOIN deployments d ON d.project_id = p.id
     WHERE p.slug = ? AND d.static = 1 AND d.status = 'live' ORDER BY d.created_at DESC LIMIT 1`).bind(slug).first();
   if (!dep) return null;
-  let raw = new URL(request.url).pathname;
-  const base = cleanPath(raw.replace(/\/+$/, '')) ?? '';
-  const tries = raw.endsWith('/') || raw === '' ? [`${base ? base + '/' : ''}index.html`] : [base, `${base}.html`, `${base}/index.html`];
+  const { base, tries } = filesFor(new URL(request.url).pathname);
   for (const p of tries) {
     if (!p) continue;
     const f = await env.DB.prepare('SELECT type, data FROM site_files WHERE deployment_id = ? AND path = ?').bind(dep.id, p).first();

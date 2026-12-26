@@ -32,6 +32,13 @@ Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. I
 
 flisk.sh needs one proxied DNS record, `*.flisk.sh` (A, `192.0.2.1`).
 
+## Previews of pull requests
+
+The finished pages of a pull request, at `pr-<number>--<repo>-<owner>.flisk.sh`, until it closes or has no push for 7 days (ADR 0050). GitHub builds them and Ship only keeps them. The repositories are listed in `PREVIEW_REPOS` (`wrangler.toml`); an empty list turns previews off.
+
+- `POST /api/previews?pull=<number>` with the pages as a `tar.gz` answers `{"url", "files"}`. `DELETE` takes the preview away.
+- Only a GitHub job may call it, with the token GitHub signs for it (audience `https://ship.flisk.si`), from `.github/workflows/preview-comment.yml` on the default branch.
+
 ## Deploy button
 
 Put this in a repo's README (change `owner/name`). It opens ship with the repo filled in; after GitHub sign-in the person presses Deploy.

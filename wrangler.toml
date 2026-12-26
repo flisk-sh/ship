@@ -30,6 +30,9 @@ FLEET_URL = "https://fleet.flisk.si"
 PODS_STOP_AFTER_MINUTES = "30"
 # GitHub logins that approve short names (ADR 0022), separated by commas. The server checks it on every request.
 SHIP_APPROVERS = "odykyi"
+# Repositories whose pull requests get a preview (ADR 0050), as <GitHub's id>:<owner>/<name>, separated by commas. Empty: none, and the
+# previews that are there stop answering.
+PREVIEW_REPOS = "1213498021:odykyi/agentic-comparison"
 # Sign-in: login.flisk.si signs people in with GitHub; this public key checks its tokens (the same key chat uses).
 LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 
@@ -41,6 +44,19 @@ class_name = "DeployJob"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["DeployJob"]
+
+# Previews of pull requests (ADR 0050): one object for each preview, and one that keeps the list and the limits.
+[[durable_objects.bindings]]
+name = "PREVIEW_SITE"
+class_name = "PreviewSite"
+
+[[durable_objects.bindings]]
+name = "PREVIEW_LIST"
+class_name = "PreviewList"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["PreviewSite", "PreviewList"]
 
 [[d1_databases]]
 binding = "DB"
