@@ -22,7 +22,7 @@ import { providerList, whyNot } from './fleet-providers.js';
 import { FACTS } from './fleet-providers.generated.js';
 import { deployError, deployStep } from './deploy-steps.js';
 import { asksNoMachine } from './deploy-job.js';
-import { startJob, wakeOnVisit } from './wake.js';
+import { NOT_STARTED, startJob, wakeOnVisit } from './wake.js';
 import { startWatch } from './watch.js';
 import { repoProblem, sourceRoute } from './private-repo.js';
 import { fleetClient } from './fleet.js';
@@ -376,7 +376,7 @@ export async function handle(request, env, opts = {}) {
     if (blocked) return json({ error: blocked.error, needs: blocked.needs, install: blocked.install }, blocked.status);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     if (isNewFolder) await env.DB.prepare('UPDATE projects SET folder = ? WHERE id = ?').bind(other, project.id).run();
-    await startJob(env, { project, deploymentId, login }, opts);
+    if (!(await startJob(env, { project, deploymentId, login }, opts))) return json({ error: NOT_STARTED }, 503);
     await startWatch(env);
     return json({ id: deploymentId }, 202);
   }

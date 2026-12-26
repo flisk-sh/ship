@@ -6,9 +6,20 @@ import { targetOf } from './targets.js';
 export const WAKES_PER_DAY = 8;
 const RETRY_AFTER_MS = 10 * 60 * 1000;
 
+export const NOT_STARTED = 'Ship could not start this deploy. The problem is in Ship, not in your app. Try again later';
+// True when the job has the deploy. When it could not take it (its storage has a daily limit), nothing would ever end the deployment:
+// a queued one blocks the next deploy, stop and delete of its project. So it ends here.
 export async function startJob(env, payload, opts = {}) {
-  if (opts.startJob) return opts.startJob(payload);
-  return env.DEPLOY_JOB.get(env.DEPLOY_JOB.idFromName(payload.deploymentId)).fetch('https://job/start', { method: 'POST', body: JSON.stringify(payload) });
+  const start = opts.startJob || (() => env.DEPLOY_JOB.get(env.DEPLOY_JOB.idFromName(payload.deploymentId)).fetch('https://job/start', { method: 'POST', body: JSON.stringify(payload) }));
+  try {
+    const res = await start(payload);
+    if (!res || res.ok !== false) return true;
+    console.error(`deploy job answered ${res.status}`);
+  } catch (err) {
+    console.error(`deploy job did not start: ${err?.message}`);
+  }
+  await env.DB.prepare("UPDATE deployments SET status = 'failed', log = log || ? WHERE id = ? AND status = 'queued'").bind(`error: ${NOT_STARTED}\n`, payload.deploymentId).run();
+  return false;
 }
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
