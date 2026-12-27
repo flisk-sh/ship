@@ -74,3 +74,18 @@ inChrome('an address inside a repo is filled in, and a website is asked for its 
   await chrome.until(says('https://example.com does not say where that is.'), 'the question for the repo');
   expect(count(ship)).toBe(before);
 });
+
+inChrome('typing another repo takes the press back', async (ship, chrome, button) => {
+  const before = count(ship);
+  // The list of apps does not answer while the person types.
+  let answer;
+  ship.hold(new Promise((ok) => { answer = ok; }));
+  await chrome.goto(ship.readme.with(button('https://github.com/octo/fresh')));
+  await chrome.press('Deploy to Flisk Ship');
+  await chrome.until(says('Putting octo/fresh online...'), 'the form');
+  await chrome.fill('GitHub repository', 'octo/sh');
+  answer();
+  await chrome.until(says('Press Deploy to put octo/fresh online.'), 'the question');
+  await Bun.sleep(500);
+  expect(count(ship)).toBe(before);
+});

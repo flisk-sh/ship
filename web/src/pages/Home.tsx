@@ -104,6 +104,12 @@ export default function Home() {
     const isPressed = tookPress();
     if (who) { if (tookLink()) go('/new', { replace: true }); } else if (isPressed) { setIsLeaving(true); location.assign(signInUrl('/new')); }
   }, [who]);
+  // Back from GitHub's sign-in, the browser can show this page as it was left. Then it is the start page again, with the repo in the box.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => { if (e.persisted) setIsLeaving(false); };
+    addEventListener('pageshow', back);
+    return () => removeEventListener('pageshow', back);
+  }, []);
   if (isLeaving) return <Page title="Ship"><LoadingRows label={`Opening GitHub's sign-in to deploy ${keptRepo()}`} /></Page>;
   if (who === undefined) return <Page title="Ship"><LoadingRows label="Loading Ship" /></Page>;
   return who ? <Projects /> : <Start />;

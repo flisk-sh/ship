@@ -122,6 +122,8 @@ export function DeployForm() {
     await deploying.press();
     setIsBusy(false);
   };
+  // Who types another repo takes the press on the button back: it was for the one it named.
+  const type = (v: string) => { setText(v); setError(''); if (isPressed && !isBusy) { forgetPress(); setIsPressed(false); } };
   // The list says if the person has this app already. A button never deploys over one: it opens the app. Without a list, the person presses.
   const wasStarted = useRef(false);
   const start = useEffectEvent((mine: Project[]) => {
@@ -138,7 +140,7 @@ export function DeployForm() {
     <VStack gap={6}>
       <NoRepo />
       {waited && !deploying.why && <Banner status="info" title={isPressed ? `Putting ${waited} online...` : `Press Deploy to put ${waited} online.`} />}
-      <RepoBox value={text} onChange={(v) => { setText(v); setError(''); }} button="Deploy" isBusy={isBusy || isPressed} onPress={() => { void press(); }} error={error} />
+      <RepoBox value={text} onChange={type} button="Deploy" isBusy={isBusy || isPressed} onPress={() => { void press(); }} error={error} />
       <Asked of={deploying} repo={repo} />
       <FromFlisk repo={repo} picked={picked} onPick={(id, r) => { setPicked(id); setText(r); }} />
       <RadioList label="Where it runs" value={target} onChange={setTarget}>

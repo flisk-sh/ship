@@ -20,7 +20,8 @@ export const BUTTON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" h
 const BUTTON_PAGES = ['https://github.com', 'https://flisk.sh', 'https://flisk.si', 'https://platform.flisk.si'];
 
 // Did a person press a link on one of those pages to get here? The browser says it, and a page cannot forge these headers: Sec-Fetch-User is
-// sent only for a real press, so a redirect, a script or a frame does not count. Without an answer it is no, and Ship asks for a press.
+// sent only for a real press, so a script or a frame does not count. A pressed link that another site redirects here does: it still began
+// with a press on one of those pages (ADR 0056). Without an answer it is no, and Ship asks for a press.
 export function isButtonPress(request, pages = BUTTON_PAGES) {
   const h = request.headers;
   if (h.get('sec-fetch-user') !== '?1' || h.get('sec-fetch-mode') !== 'navigate' || h.get('sec-fetch-dest') !== 'document') return false;

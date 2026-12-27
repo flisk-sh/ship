@@ -53,6 +53,8 @@ export function newShip({ database = null, more = {}, kind = () => 'node' } = {}
   const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : url.startsWith('https://codeload.github.com/octo/pages/') ? tarRepo({ 'index.html': '<h1>My page</h1>' }) : publicRepo());
   const env = { ASSETS, DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
   const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login, { githubFetch }).catch((e) => console.error('the deploy job broke', e)); };
+  // A test can make the list of projects wait.
+  let held = null;
   // A README with deploy buttons, on another site: /?to=<address> has a link to it, and &jump goes there without a press.
   const page = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(req) {
     const q = new URL(req.url).searchParams;
@@ -72,13 +74,14 @@ export function newShip({ database = null, more = {}, kind = () => 'node' } = {}
       }
       if (url.pathname.startsWith('/v1/')) return fleet(req, url.pathname);
       if (url.pathname.startsWith('/_ship/') && existsSync(DIST + url.pathname)) return ASSETS.fetch(req);
+      if (url.pathname === '/api/projects' && req.method === 'GET') await held;
       return handle(req, env, { startJob, githubFetch, buttonPages: [readme.origin] });
     },
   });
   const origin = `http://127.0.0.1:${server.port}`;
   Object.assign(env, { PUBLIC_ORIGIN: origin, LOGIN_ORIGIN: origin, FLEET_URL: origin });
   const deploys = () => env.DB.raw.query('SELECT status, url, log FROM deployments').all();
-  return { origin, person, asked, db: env.DB.raw, pods, written, connections, deploys, readme, stop: () => { page.stop(true); server.stop(true); } };
+  return { origin, person, asked, db: env.DB.raw, pods, written, connections, deploys, readme, hold: (until) => { held = until; }, stop: () => { page.stop(true); server.stop(true); } };
 }
 
 export const says = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;

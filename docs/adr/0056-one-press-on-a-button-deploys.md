@@ -43,7 +43,7 @@ So one button has one default, and the choice is one step away for those who wan
 
 ## Alternatives
 
-- **Deploy whenever the address opens.** Simplest, and any page could start apps on a visitor's account with a redirect.
+- **Deploy whenever the address opens.** Simplest, and any page could start apps on a visitor's account without a press.
 - **Keep the last press.** Safest, and not what was asked for.
 - **A page that first asks "where?".** Honest about the choice, and a second press for everybody.
 - **Find the repo of any website** by reading its page for a GitHub link. It would often be the wrong one, such as the framework in the footer.
@@ -52,7 +52,7 @@ So one button has one default, and the choice is one step away for those who wan
 ## Consequences
 
 - The first time is not one press for an app with a server: the person signs in, and connects a free provider once. After that it is one.
-- Somebody can still write a link on GitHub that says "docs" and points to a button address. A person who presses it gets a new app from that repo on their own free account, sees it at once, and can delete it. The code gets no key and no secret of theirs.
+- Somebody can still write a link on GitHub that says "docs" and points to a button address, also through a redirect. A person who presses it gets a new app from that repo on their own free account, sees it at once, and can delete it. The code gets no key and no secret of theirs.
 - A browser that does not send these headers, and GitHub's phone app, fall back to the filled-in form.
 - `/deploy` and the list of pages in `src/button.js` are a public contract like `/button.svg`.
 - The four outside addresses are not ours and can change. They were read in each cloud's documentation on 2026-12-27, not tried with an account.

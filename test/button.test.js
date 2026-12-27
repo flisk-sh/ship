@@ -22,7 +22,7 @@ describe('Deploy to Flisk Ship button', () => {
     for (const page of ['https://github.com/', 'https://flisk.sh/', 'https://flisk.si/', 'https://platform.flisk.si/']) expect(isButtonPress(from(page))).toBe(true);
   });
 
-  test('anything else does not: another site, a page of somebody at Flisk, a redirect, a frame, an old browser', () => {
+  test('anything else does not: another site, a page of somebody at Flisk, a script, a frame, an old browser', () => {
     for (const page of ['https://evil.example/', 'https://github.com.evil.example/', 'https://pages.flisk.si/', 'https://shop.flisk.sh/', 'https://shop-octo.app.flisk.si/', 'http://github.com/', '']) expect(isButtonPress(from(page))).toBe(false);
     expect(isButtonPress(from('https://github.com/', { 'sec-fetch-user': '' }))).toBe(false);
     expect(isButtonPress(from('https://github.com/', { 'sec-fetch-dest': 'iframe' }))).toBe(false);
