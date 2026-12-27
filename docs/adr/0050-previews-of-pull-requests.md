@@ -40,6 +40,8 @@ The body is one `tar.gz` with the pages. The number of the pull request and the 
 
 **Serving.** GET and HEAD only. `x-robots-tag: noindex` keeps previews out of search engines. No secret, no app settings, no waking.
 
+**The QR code.** `/.ship/qr.svg` on a preview's address is the address as a QR code (2026-12-27, the owner asked for it). Ship draws it from the name and reads no storage.
+
 **The end.** The preview goes when the pull request closes, and by the object's own alarm 7 days after the last push. An empty `PREVIEW_REPOS` stops new uploads.
 
 ## Alternatives
