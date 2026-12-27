@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # One press on a deploy button deploys
 
-Asked for by the owner on 2026-12-27: "It need to be only one click", for any repo, without a claim to it, and "why only to ship?". This changes [ADR 0005](0005-deploy-button-link.md), where the button only filled the repo in. It goes live only with the owner's yes.
+Asked for by the owner on 2026-12-27: "It need to be only one click", for any repo, without a claim to it, and "why only to ship?". This changes [ADR 0005](0005-deploy-button-link.md), where the button only filled the repo in. The owner said yes to going live the same day.
 
 ## In short
 
