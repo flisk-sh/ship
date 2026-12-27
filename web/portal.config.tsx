@@ -16,7 +16,7 @@ export default definePortal({
   create: { label: 'Deploy a repo', to: '/new', needsSignIn: true },
   menu: [
     { title: 'All projects', items: [
-      { label: 'Projects', to: '/', icon: FolderIcon, selectedIcon: FolderSolid, picture: 'ship' },
+      { label: 'Projects', to: '/', icon: FolderIcon, selectedIcon: FolderSolid, picture: 'stack' },
       { label: 'Providers', to: '/providers', icon: ServerStackIcon, selectedIcon: ServerSolid, picture: 'fleet' },
     ] },
   ],
