@@ -34,9 +34,9 @@ SHIP_APPROVERS = "odykyi"
 # previews that are there stop answering.
 PREVIEW_REPOS = "1213498021:odykyi/agentic-comparison,1223529559:flisk-sh/website"
 # Sign-in: login.flisk.si signs people in with GitHub; this public key checks its tokens (the same key chat uses).
-# "on" shows the setting "Show in Flisk Search" and tells Search about apps (ADR 0057). Off until Search has Ship's public key.
-FLISK_SEARCH = "off"
 LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
+# "on" shows the setting "Show in Flisk Search" and tells Search about apps (ADR 0057). "off" stops both.
+FLISK_SEARCH = "on"
 
 [[durable_objects.bindings]]
 name = "DEPLOY_JOB"
