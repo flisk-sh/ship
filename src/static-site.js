@@ -121,8 +121,13 @@ root = os.path.expandvars(${JSON.stringify(dir)})
 base = ${JSON.stringify(`${origin}/api/upload/${deploymentId}/`)}
 hdr = {'authorization': 'Bearer ' + ${JSON.stringify(token)}, 'user-agent': 'ship-upload', 'content-type': 'application/octet-stream'}
 sent = skipped = 0
-for dp, _, fs in os.walk(root):
+for dp, dirs, fs in os.walk(root):
+    # Hidden files are never published: a .env must not go online, and our firewall refuses an upload path with "/.git" in it,
+    # which failed whole deploys over one .gitkeep. .well-known is the one folder a site needs.
+    dirs[:] = [d for d in dirs if not d.startswith('.') or d == '.well-known']
     for f in fs:
+        if f.startswith('.'):
+            continue
         p = os.path.join(dp, f)
         rel = os.path.relpath(p, root)
         data = open(p, 'rb').read()
