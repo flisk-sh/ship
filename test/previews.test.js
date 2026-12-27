@@ -1,5 +1,5 @@
 // Previews of pull requests (ADR 0050): who may send one, what is kept, the limits, and what a visitor gets.
-import { afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -164,6 +164,17 @@ describe('staying inside the free plan', () => {
     expect((await send(env, { body })).status).toBe(429);
     setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
     expect((await send(env, { body })).status).toBe(201);
+  });
+  test('storage that is stopped for the day is a 503 that says so, for sending, closing and visiting', async () => {
+    const stopped = { idFromName: (n) => n, get: () => ({ fetch: async () => { throw new Error('Exceeded allowed rows read or written in Durable Objects free tier.'); } }) };
+    const env = newEnv({ PREVIEW_SITE: stopped, PREVIEW_LIST: stopped });
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    for (const method of ['POST', 'DELETE']) {
+      const res = await send(env, { method });
+      expect([res.status, await res.json()]).toEqual([503, { error: 'previews cannot be stored right now, try again later' }]);
+    }
+    log.mockRestore();
+    expect((await open(env)).status).toBe(503);
   });
   test('a preview ends a week after its last push', async () => {
     const env = newEnv(), start = Date.now();
