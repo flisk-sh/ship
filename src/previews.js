@@ -1,6 +1,7 @@
 // Previews of pull requests: pr-<number>--<name>.flisk.sh (ADR 0050). GitHub builds the pages, a job there sends them here, and Ship keeps
 // them until the pull request closes. The job proves who it is with the token GitHub signs for it, so there is no key to keep.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { renderSVG } from 'uqr';
 import { slugFor } from './domain.js';
 import { MAX_READ } from './plain-site.js';
 
@@ -8,6 +9,9 @@ const ISSUER = 'https://token.actions.githubusercontent.com';
 export const AUDIENCE = 'https://ship.flisk.si';
 // The one workflow that may send. It is started by `workflow_run`, so GitHub takes it from the default branch and not from the pull request.
 const WORKFLOW = '.github/workflows/preview-comment.yml';
+// The address of the preview as a QR code, for the comment on the pull request. No page of a site can take this name: it starts with a dot,
+// and /_ship/ does not work here because Cloudflare answers it with Ship's own files before the Worker runs.
+export const QR_PATH = '/.ship/qr.svg';
 const LABEL = /^pr-([1-9][0-9]{0,8})--([a-z0-9-]+)$/;
 
 const github = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`));
@@ -72,5 +76,7 @@ export async function servePreview(env, request, label) {
   const [, , slug] = LABEL.exec(label) || [];
   if (!slug || !previewRepos(env).some((r) => r.slug === slug)) return text('No preview has this name.', 404);
   if (!['GET', 'HEAD'].includes(request.method)) return text('A preview can only be read.', 405);
+  // Drawn from the name alone, so it costs no storage.
+  if (new URL(request.url).pathname === QR_PATH) return new Response(request.method === 'HEAD' ? null : renderSVG(`https://${label}.flisk.sh`, { border: 4 }), { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff' } });
   return siteOf(env, label).fetch(`https://site${new URL(request.url).pathname}`, { method: request.method }).catch(() => text('This preview does not answer right now.', 503));
 }

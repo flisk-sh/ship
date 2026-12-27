@@ -1,4 +1,5 @@
 // Previews of pull requests (ADR 0050): who may send one, what is kept, the limits, and what a visitor gets.
+import { renderSVG } from 'uqr';
 import { afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -187,4 +188,14 @@ describe('staying inside the free plan', () => {
     await send(env, { pull: 6 });
     expect(Object.keys(env.PREVIEW_LIST.all.get('list').rows.get('list').open)).toEqual([`pr-6--${SITE}`]);
   });
+});
+
+test('a preview has a QR code of its own address, drawn without its storage', async () => {
+  const env = newEnv();
+  const res = await open(env, '/.ship/qr.svg');
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('image/svg+xml');
+  expect(await res.text()).toBe(renderSVG(`https://pr-5--${SITE}.flisk.sh`, { border: 4 }));
+  expect(env.PREVIEW_SITE.all.size).toBe(0);
+  expect((await open(env, '/.ship/qr.svg', 'pr-5--not-listed.flisk.sh')).status).toBe(404);
 });
