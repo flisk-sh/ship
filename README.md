@@ -24,6 +24,7 @@ Sign-in is GitHub through login.flisk.si, with the shared `src/flisk-session.js`
 
 Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also ask for a short one, `<name>.flisk.sh`, on the project's Links screen. It works once an approver at Flisk says yes, and both then work at the same time (ADR 0018, 0022).
 
+- `GET /api/projects/<id>/look` says what a visitor gets at the address: status, title and the beginning of the text (owner only, ADR 0052). `?path=/about` asks for another page. It never wakes a sleeping app.
 - `GET /api/projects/<id>/short` gives the short name, the request and free suggestions (owner only).
 - `PUT` with `{"name": "my-app"}` asks for a name, `{"name": null}` removes the working one, and `DELETE` cancels a request. A taken name answers 409 with `suggestions`.
 - Approvers are the GitHub logins in `SHIP_APPROVERS` (`wrangler.toml`). They get Requests in the menu, `GET /api/requests`, and `POST /api/requests/<id>` with `{"action": "approve" | "refuse" | "takeback" | "block", "reason": "..."}`. Everything but approve needs a reason, which the person sees.

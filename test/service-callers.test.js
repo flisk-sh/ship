@@ -84,6 +84,16 @@ describe('calls from the platform', () => {
     expect((await read({}, 'deployment_read')).status).toBe(401);
     expect((await call(env, 'GET', '/api/projects/x/deployments', await token('deployment_list'))).status).toBe(404);
   });
+  test('only the gateway may look at an app, and only at the person\'s own (ADR 0052)', async () => {
+    const env = env0();
+    const { id } = await add(env);
+    const look = async (over, key = gateway.priv, path = `/api/projects/${id}/look`) => call(env, 'GET', path, await token('project_look', { iss: 'connectors', why: 'approved', ...over }, key));
+    expect(await (await look()).json()).toEqual({ state: 'none' });
+    expect((await look({ login: 'eve' })).status).toBe(404);
+    expect((await look({ action: 'deployment_read' })).status).toBe(401);
+    expect((await look({ iss: 'platform', why: 'person' }, pair.priv)).status).toBe(401);
+    expect((await look({}, gateway.priv, `/api/projects/${id}/look?path=//x?y`)).status).toBe(400);
+  });
   test('a token for a change works once', async () => {
     const env = env0();
     const jwt = await token('project_create');

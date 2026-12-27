@@ -18,9 +18,9 @@ The owner accepted it on 2026-12-27.
 
 - `GET /api/projects/:id/look` answers `{ state, status, ms, type, title, text, script }` for the start page of the person's own project. `?path=/about` asks for another page of the same app.
 - **It goes the way a visitor goes**: the stored files, or the machine behind the address. Ship calls that code directly and not its own address, so the check cannot run in a circle.
-- **It does not wake an app.** A sleeping or stopped one answers `state: "sleeping"` or `"stopped"` and no page. A wake costs the owner's credit (ADR 0014).
-- **Small and plain.** One GET, 10 seconds, no cookies. At most 256 KB are read. `text` is the visible text without tags, at most 1,000 characters. For anything but HTML there is only the type and the size.
-- **A redirect is reported, not followed.** The answer names the address. So the call cannot be used to open other sites.
+- **It does not wake an app.** A sleeping or stopped one answers `state: "sleeping"` or `"stopped"` and no page. The same goes for every other app that is not live: `state` is then the state of its last deploy, or `"none"`. A wake costs the owner's credit (ADR 0014).
+- **Small and plain.** One GET, 10 seconds, no cookies. At most 256 KB are read. `text` is the visible text without tags, at most 1,000 characters. For anything but HTML there is only the type and the `size`.
+- **A redirect is reported, not followed.** The answer names the address in `location`. So the call cannot be used to open other sites.
 - `path` starts with `/`, has at most 200 characters and no `?`. Ship checks it.
 - The action is `project_look`. The connectors gateway gets it for agents (flisk-sh/connectors ADR 0169).
 
