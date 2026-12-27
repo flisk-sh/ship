@@ -15,6 +15,8 @@ The database holds these tables and fields:
 - `site_files`: data, deployment_id, path, size, type
 - `user_keys`: key_enc, provider, updated_at, user_id, user_login
 
+From `projects` and `deployments` Ship counts, for anyone to read, how many apps went online in the last week. It is one number, without names, repositories or addresses.
+
 Durable Object: `DEPLOY_JOB`. It is in use, but GEL could not read what is kept in it.
 
 Durable Objects `PREVIEW_SITE` and `PREVIEW_LIST`: the pages of a pull request in a repository that has previews, and a list of its number, repository, size and last push. They are deleted when the pull request closes or after 7 days without a push.

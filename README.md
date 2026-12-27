@@ -34,6 +34,10 @@ Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. I
 
 flisk.sh needs one proxied DNS record, `*.flisk.sh` (A, `192.0.2.1`).
 
+## How many apps went online
+
+`GET /api/north-star` answers `{"from", "to", "apps"}` for the last finished week, to anyone: how many apps people outside Flisk put online or updated (ADR 0058). Flisk Platform publishes it every Monday.
+
 ## Previews of pull requests
 
 The finished pages of a pull request, at `pr-<number>--<repo>-<owner>.flisk.sh`, until it closes or has no push for 7 days (ADR 0050). GitHub builds them and Ship only keeps them. The repositories are listed in `PREVIEW_REPOS` (`wrangler.toml`); an empty list turns previews off.

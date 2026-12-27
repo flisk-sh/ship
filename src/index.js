@@ -1,5 +1,6 @@
 import { parseRepo } from './validate.js';
 import { ICON_SVG } from './icon.js';
+import { northStar } from './north-star.js';
 import { domainOf, freeSlug, proxyToPod, slugOfHost } from './domain.js';
 import { isFliskSite, shortDomainOf, shortNameOfHost } from './short-name.js';
 import { SHORT_OF_P, approverList, askName, cancelRequest, decide, isApprover, removeName, resolveShort, shortInfo, waitingCount } from './short-requests.js';
@@ -97,6 +98,9 @@ export async function handle(request, env, opts = {}) {
 
   // Deployed apps read public GitHub through ship, with a key per project; the real token stays in this Worker.
   if (path.startsWith('/gh/')) return githubProxy(env, request, url, opts.fetchImpl);
+
+  // One number about all of Ship, for anyone: how many apps people put online last week (ADR 0058).
+  if (method === 'GET' && path === '/api/north-star') return json(await northStar(env, opts.now));
 
   // Another Flisk service calling for a person (ADR 0030). A token opens only the routes in service-callers.js; it is refused on
   // every other one, also when a cookie comes with it.
