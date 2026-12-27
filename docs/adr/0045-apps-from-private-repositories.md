@@ -10,7 +10,7 @@ The owner accepted option A on 2026-12-25. It is a new access right.
 - A person picks the private repositories Ship may read, on GitHub's own page, and can take them back there.
 - Ship can read them and nothing else. It cannot write to any repository.
 - The machine that builds the app gets the code and never a GitHub key.
-- It stays off until the owner registers one GitHub App. Public repositories work as before.
+- It stayed off until the owner registered one GitHub App, on 2026-12-27. Public repositories work as before.
 
 ## Context
 
@@ -26,7 +26,7 @@ connectors holds a sign-in for chosen repositories, for Chat ([ADR 0160](https:/
 
 ## Decision
 
-1. **Ship gets a GitHub App of its own, "Flisk Ship", that can only read.** Contents: read. Metadata: read, which GitHub requires. No webhook and no sign-in through it.
+1. **Ship gets a GitHub App of its own, "Flisk Ship Repositories", that can only read.** Contents: read. Metadata: read, which GitHub requires. No webhook and no sign-in through it.
 2. **Ship asks as the app, not as the person.** For each read it makes a key for that one repository, read only, which [ends after an hour](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app). Nothing is stored: no key, no list of repositories, no new column.
 3. **Before each read Ship asks GitHub whether the project's owner may write to the repository**, by login and by GitHub id (ADR 0032). That a repository was picked proves nothing about who asks. Reading alone is not enough: a deploy publishes, and who can push can change a live app already.
 4. **One refusal for every reason.** Not there, not picked and not allowed read the same, so Ship tells nobody that a private repository exists.
@@ -67,6 +67,6 @@ B stays possible: only `src/private-repo.js` knows where the right comes from.
 
 ## What the owner has to do
 
-Run one command in flisk-sh/secrets and press **Create GitHub App** on the page it opens. Nobody copies a key: flisk-sh/secrets keeps it, checks that the app can only read code, and gives this Worker its three secrets, `GITHUB_READ_APP_ID`, `GITHUB_READ_APP_SLUG` and `GITHUB_READ_APP_KEY`. The command and the reasons are in ADR 0040 of [flisk-sh/secrets](https://github.com/flisk-sh/secrets/tree/main/docs/adr). Then try it with one private test repository.
+Press one button on [connectors.flisk.si/setup/app](https://connectors.flisk.si/setup/app), on any device. Done on 2026-12-27: the app is called **Flisk Ship Repositories**, because an app without a saved key still has the name "Flisk Ship". Nobody copies a key: flisk-sh/secrets keeps it, checks that the app can only read code, and gives this Worker its three secrets, `GITHUB_READ_APP_ID`, `GITHUB_READ_APP_SLUG` and `GITHUB_READ_APP_KEY`. The reasons are in ADR 0040 and 0043 of [flisk-sh/secrets](https://github.com/flisk-sh/secrets/tree/main/docs/adr). Then try it with one private test repository.
 
 To switch it off, delete the app on GitHub: its key stops working at once. The start page offers private repositories until the three secrets are gone from the Worker too.
