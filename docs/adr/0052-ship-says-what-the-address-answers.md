@@ -1,7 +1,9 @@
 ---
-status: proposed
+status: accepted
 ---
 # Ship says what a visitor gets at an app's address
+
+The owner accepted it on 2026-12-27.
 
 ## In short
 
