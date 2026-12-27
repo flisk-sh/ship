@@ -7,8 +7,9 @@ import { isPage } from '../../src/pages.js';
 import { findScreen, menuPaths } from '../kit/config.ts';
 import portal from '../portal.config.tsx';
 import { fingerprint, stampOf } from '../scripts/kit.ts';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (f: string) => readFileSync(root + f, 'utf8');
 
 test('the kit was not edited by hand', () => {
