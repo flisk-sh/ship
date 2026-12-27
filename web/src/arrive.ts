@@ -1,9 +1,14 @@
-// How a person arrives: a Deploy button links here with ?repo=owner/name, and another Flisk page can name the account it was opened with
-// (#account=name). The repo is kept for this tab, across the sign-in and across GitHub's page where a person picks repositories, and the
-// deploy still waits for a press: a link alone never starts anything.
-import { isRepo, repoName } from './words.ts';
+// How a person arrives: a Deploy button links to /deploy?url=<address of the repo>, an older one to /?repo=owner/name, and
+// another Flisk page can name the account it was opened with (#account=name). The repo is kept for this tab, across the sign-in and across GitHub's page where a person picks repositories.
+//
+// The press on a deploy button is the press on Deploy (ADR 0056), but only when Ship's server saw that a person pressed it on a page we
+// know. Any other link only fills the repo in and waits: a link alone never starts anything.
+import { isRepo, isWholeRepo, repoName } from './words.ts';
 
 const PENDING = 'ship.pendingRepo';
+const PRESSED = 'ship.pressed';
+/** How long a press counts: enough to sign in with GitHub. */
+const PRESS_LASTS_MS = 15 * 60_000;
 
 /** `login` is who typed it. Signed out it is '' and is anyone's; a name kept by one person is not shown to the next. */
 export function keepRepo(value: string, login = '') {
@@ -26,6 +31,19 @@ export function keptRepo(login = ''): string {
 const hasKept = () => { try { return Boolean(sessionStorage.getItem(PENDING)); } catch { return false; } };
 export const forgetRepo = () => { try { sessionStorage.removeItem(PENDING); } catch { /* nothing was kept */ } };
 
+/** Was the deploy of the kept repo already pressed, on a button in a README? Looking changes nothing, because a screen can be drawn twice. */
+export function wasPressed(): boolean {
+  try { return Date.now() - Number(sessionStorage.getItem(PRESSED) ?? 0) < PRESS_LASTS_MS; } catch { return false; }
+}
+/** The press is used up, or the person chose another repo. */
+export const forgetPress = () => { try { sessionStorage.removeItem(PRESSED); } catch { /* nothing was kept */ } };
+/** True once, when a button was pressed just now: a signed-out person goes straight to GitHub's sign-in. */
+let isPressed = false;
+export const tookPress = () => { const was = isPressed; isPressed = false; return was; };
+/** What a button named when it is no repo, such as the address of a website. */
+let unknown = '';
+export const unknownLink = () => unknown;
+
 /** The account another Flisk page named. It is only a suggestion: nothing switches without a press. */
 let named = '';
 export const cameAs = () => named;
@@ -40,10 +58,22 @@ export function arrive() {
   // The page before this one kept a copy of the projects here. This one keeps none.
   try { localStorage.removeItem('ship.projects'); } catch { /* nothing was kept */ }
   named = /^#account=([A-Za-z0-9-]{1,39})$/.exec(location.hash)?.[1] ?? '';
-  const linked = location.pathname === '/' ? new URLSearchParams(location.search).get('repo') : null;
-  if (linked) { keepRepo(linked); linkedRepo = hasKept(); }
+  const query = new URLSearchParams(location.search);
+  const isButton = /^\/deploy\/?$/.test(location.pathname);
+  const linked = isButton ? query.get('url') : location.pathname === '/' ? query.get('repo') : null;
+  if (linked && isRepo(repoName(linked))) {
+    keepRepo(linked);
+    linkedRepo = hasKept();
+    try {
+      sessionStorage.removeItem(PRESSED);
+      if (isButton && linkedRepo && isWholeRepo(linked) && document.documentElement.dataset.click === 'yes') {
+        sessionStorage.setItem(PRESSED, String(Date.now()));
+        isPressed = true;
+      }
+    } catch { /* storage is blocked: the person presses Deploy */ }
+  } else if (isButton) { forgetRepo(); unknown = (linked ?? '').slice(0, 200); linkedRepo = true; }
   // GitHub's page comes back to / with ?installation_id=...&setup_action=..., and the repo that asked for it is waiting.
-  const isBack = location.pathname === '/' && new URLSearchParams(location.search).has('setup_action');
+  const isBack = location.pathname === '/' && query.has('setup_action');
   if (isBack) linkedRepo = hasKept();
-  if (linked || named || isBack) history.replaceState(null, '', location.pathname);
+  if (linked || named || isBack || isButton) history.replaceState(null, '', isButton ? '/' : location.pathname);
 }

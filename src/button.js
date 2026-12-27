@@ -1,5 +1,6 @@
 // The "Deploy to Flisk Ship" button for a repo's README, in the style of the flisk-cli-starter buttons
-// (dark pill, icon box on the left, 32px high). It links to https://ship.flisk.si/?repo=<owner>/<name>.
+// (dark pill, icon box on the left, 32px high). It links to
+// https://ship.flisk.si/deploy?url=https://github.com/<owner>/<name> (ADR 0056).
 // The text is drawn with system fonts and a fixed textLength, so it keeps its width wherever it renders.
 export const BUTTON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" height="32" viewBox="0 0 212 32" width="212" role="img" aria-label="Deploy to Flisk Ship">
   <title>Deploy to Flisk Ship</title>
@@ -14,5 +15,15 @@ export const BUTTON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" h
 </svg>
 `;
 
-// Markdown a repo can paste. The owner/name is validated by the caller.
-export const buttonMarkdown = (origin, repo) => `[![Deploy to Flisk Ship](${origin}/button.svg)](${origin}/?repo=${repo})`;
+// Where a deploy button may be pressed so that the deploy starts by itself. Whole origins, and none that serves pages of other people:
+// not pages.flisk.si, not *.flisk.sh.
+const BUTTON_PAGES = ['https://github.com', 'https://flisk.sh', 'https://flisk.si', 'https://platform.flisk.si'];
+
+// Did a person press a link on one of those pages to get here? The browser says it, and a page cannot forge these headers: Sec-Fetch-User is
+// sent only for a real press, so a script or a frame does not count. A pressed link that another site redirects here does: it still began
+// with a press on one of those pages (ADR 0056). Without an answer it is no, and Ship asks for a press.
+export function isButtonPress(request, pages = BUTTON_PAGES) {
+  const h = request.headers;
+  if (h.get('sec-fetch-user') !== '?1' || h.get('sec-fetch-mode') !== 'navigate' || h.get('sec-fetch-dest') !== 'document') return false;
+  try { return pages.includes(new URL(h.get('referer') ?? '').origin); } catch { return false; }
+}

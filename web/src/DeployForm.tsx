@@ -1,5 +1,5 @@
 // The box for a repository and the button under it. Signed out, the button signs in and the repo waits in the box.
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { InputGroup } from '@astryxdesign/core/InputGroup';
@@ -8,13 +8,15 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { go } from '../kit/router.ts';
 import { useSession } from '../kit/session.tsx';
 import { readKeys, saveFlisk, saveSevallaKey } from './api.ts';
-import { keepRepo, keptRepo, signInUrl } from './arrive.ts';
+import { forgetPress, forgetRepo, keepRepo, keptRepo, signInUrl, unknownLink, wasPressed } from './arrive.ts';
 import { Asked, useDeploying } from './Deploying.tsx';
 import { Problem } from './parts.tsx';
+import { things } from './project-screens.ts';
 import { useShip } from './ship.tsx';
-import { isRepo, repoName, sameRepo } from './words.ts';
+import { isRepo, OTHER_CLOUDS, repoName, sameRepo, type Project } from './words.ts';
 
 function RepoBox({ value, onChange, button, isBusy, onPress, error }: { value: string; onChange: (v: string) => void; button: string; isBusy: boolean; onPress: () => void; error?: string }) {
   return (
@@ -26,12 +28,36 @@ function RepoBox({ value, onChange, button, isBusy, onPress, error }: { value: s
   );
 }
 
+/** A deploy button named something that is no repo. A website does not say where its code is. */
+function NoRepo() {
+  const link = unknownLink();
+  return link ? <Banner status="info" title="Which repo is it?" description={`Ship builds from the code, and ${link} does not say where that is. Enter its GitHub repository.`} /> : null;
+}
+
+/** The same repo on a cloud the person already uses. Ship has no part in it: each opens its own page (ADR 0056). */
+function OtherClouds({ repo }: { repo: string }) {
+  if (!isRepo(repo)) return null;
+  return (
+    <VStack gap={2}>
+      <Text weight="semibold">Or use another cloud</Text>
+      <HStack gap={2} wrap="wrap">{OTHER_CLOUDS.map((c) => <Button key={c.name} size="sm" label={c.name} href={c.href(repo)} target="_blank" rel="noopener" />)}</HStack>
+      <Text type="supporting" color="secondary">It opens there with this repo, on your own account and at that cloud's prices. The repo must be public. Cloudflare needs a Wrangler file in the repo, and Render a render.yaml.</Text>
+    </VStack>
+  );
+}
+
 /** For a visitor: the same box, and the button starts the sign-in with GitHub. */
 export function SignInToDeploy() {
   const [repo, setRepo] = useState(() => keptRepo());
-  const go = () => { keepRepo(repo); location.assign(signInUrl('/new')); };
+  const go = () => {
+    // The press on a button was for the repo it named.
+    if (repoName(repo) !== keptRepo()) forgetPress();
+    keepRepo(repo);
+    location.assign(signInUrl('/new'));
+  };
   return (
     <VStack gap={2}>
+      <NoRepo />
       <RepoBox value={repo} onChange={setRepo} button="Sign in with GitHub" isBusy={false} onPress={go} />
       <Text color="secondary">{repo ? `Sign in with GitHub to deploy ${repoName(repo)}.` : 'Free. You sign in with GitHub first.'}</Text>
     </VStack>
@@ -65,9 +91,11 @@ function FromFlisk({ repo, picked, onPick }: { repo: string; picked: string; onP
 
 export function DeployForm() {
   const { who } = useSession();
-  const { deployRepo, flisk } = useShip();
+  const { deployRepo, flisk, projects, error: listError } = useShip();
   const [waited] = useState(() => keptRepo(who?.login));
   const [text, setText] = useState(waited);
+  // Pressed already, on a button in a README: this form then only shows what happens (ADR 0056).
+  const [isPressed, setIsPressed] = useState(() => Boolean(waited) && wasPressed());
   const [picked, setPicked] = useState('');
   const [target, setTarget] = useState('fleet');
   const [key, setKey] = useState('');
@@ -99,10 +127,25 @@ export function DeployForm() {
     await deploying.press();
     setIsBusy(false);
   };
+  // Who types another repo takes the press on the button back: it was for the one it named.
+  const type = (v: string) => { setText(v); setError(''); if (isPressed && !isBusy) { forgetPress(); setIsPressed(false); } };
+  // The list says if the person has this app already. A button never deploys over one: it opens the app. Without a list, the person presses.
+  const wasStarted = useRef(false);
+  const start = useEffectEvent((mine: Project[]) => {
+    if (wasStarted.current) return;
+    wasStarted.current = true;
+    forgetPress();
+    const had = mine.find((p) => sameRepo(p.repo, waited));
+    if (had) { forgetRepo(); go(things.path(had.id), { replace: true }); return; }
+    if (listError) { setIsPressed(false); return; }
+    void press().finally(() => setIsPressed(false));
+  });
+  useEffect(() => { if (isPressed && projects) start(projects); }, [isPressed, projects]);
   return (
     <VStack gap={6}>
-      {waited && !deploying.why && <Banner status="info" title={`Press Deploy to put ${waited} online.`} />}
-      <RepoBox value={text} onChange={(v) => { setText(v); setError(''); }} button="Deploy" isBusy={isBusy} onPress={() => { void press(); }} error={error} />
+      <NoRepo />
+      {waited && !deploying.why && <Banner status="info" title={isPressed ? `Putting ${waited} online...` : `Press Deploy to put ${waited} online.`} />}
+      <RepoBox value={text} onChange={type} button="Deploy" isBusy={isBusy || isPressed} onPress={() => { void press(); }} error={error} />
       <Asked of={deploying} repo={repo} />
       <FromFlisk repo={repo} picked={picked} onPick={(id, r) => { setPicked(id); setText(r); }} />
       <RadioList label="Where it runs" value={target} onChange={setTarget}>
@@ -115,6 +158,7 @@ export function DeployForm() {
           <Text color="secondary">Sevalla builds the repo with its own builder (a Dockerfile, or autodetect), not flisk up. The app must listen on $PORT. It runs on your Sevalla account (Frankfurt, S1); deleting the project deletes the app there. Not tried on a real Sevalla account yet.</Text>
         </VStack>
       )}
+      <OtherClouds repo={repo} />
     </VStack>
   );
 }
