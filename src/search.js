@@ -123,13 +123,14 @@ export async function putAll(env, { login, id }, on, opts = {}) {
   return results.length;
 }
 
-/** For Search, once a day: the apps whose person included them, also the sleeping ones. { apps: [{ id, url, sleeps, state }], next } */
+/** For Search, once a day: the apps whose person included them, also the sleeping ones. `since` is the start of the last deploy that worked.
+ *  { apps: [{ id, url, sleeps, state, since }], next } */
 export async function includedApps(env, after) {
-  const { results = [] } = await env.DB.prepare(`SELECT p.id, p.slug, p.target, ${SHORT_OF_P} AS short,
-      (SELECT d.static FROM deployments d WHERE d.project_id = p.id AND d.status = 'live' ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1) AS static
-    FROM projects p WHERE p.id > ? AND ${INCLUDED} ORDER BY p.id LIMIT ${PER_PAGE}`).bind(after || '').all();
+  const { results = [] } = await env.DB.prepare(`SELECT p.id, p.slug, p.target, ${SHORT_OF_P} AS short, d.static, d.status, d.created_at FROM projects p
+    LEFT JOIN deployments d ON d.id = (SELECT l.id FROM deployments l WHERE l.project_id = p.id AND (l.status = 'live' OR l.slept = 1) ORDER BY l.status = 'live' DESC, l.created_at DESC, l.rowid DESC LIMIT 1)
+    WHERE p.id > ? AND ${INCLUDED} ORDER BY p.id LIMIT ${PER_PAGE}`).bind(after || '').all();
   return {
-    apps: results.map((p) => ({ id: p.id, url: addressOf(p), sleeps: sleeps(env, p), state: p.static === null ? 'asleep' : 'live' })),
+    apps: results.map((p) => ({ id: p.id, url: addressOf(p), sleeps: sleeps(env, p), state: p.status === 'live' ? 'live' : 'asleep', since: p.created_at })),
     next: results.length === PER_PAGE ? results.at(-1).id : null,
   };
 }

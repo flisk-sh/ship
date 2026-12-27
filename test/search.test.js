@@ -241,8 +241,8 @@ describe('the list for Search', () => {
     const broken = add(env, 7, {}, { static: 0, status: 'stopped', slept: 1 });
     env.DB.raw.run("INSERT INTO deployments (id, project_id, status, log, created_at) VALUES ('later', ?, 'failed', '', '2026-12-03')", [broken]);
     expect(await (await ask(env)).json()).toEqual({ next: null, apps: [
-      { id: ID(1), url: 'https://app1-octo.app.flisk.si', sleeps: false, state: 'live' },
-      { id: ID(2), url: 'https://app2-octo.app.flisk.si', sleeps: true, state: 'asleep' },
+      { id: ID(1), url: 'https://app1-octo.app.flisk.si', sleeps: false, state: 'live', since: '2026-12-02' },
+      { id: ID(2), url: 'https://app2-octo.app.flisk.si', sleeps: true, state: 'asleep', since: '2026-12-02' },
     ] });
   });
   test('a long list comes in parts', async () => {
