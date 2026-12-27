@@ -10,6 +10,7 @@ import { targetOf } from './targets.js';
 import { STOPPED } from './pod.js';
 import { stopAfterMinutes } from './overview.js';
 import { readPlainSite } from './plain-site.js';
+import { appLive, askAgain } from './search.js';
 import { WATCH_EVERY_MS, checkPushes } from './watch.js';
 
 const CHECK_AFTER_MS = 15 * 60 * 1000;
@@ -52,7 +53,10 @@ export class DeployJob {
       await targetOf(project).run(this.env, { project, deploymentId, login, secrets }, opts);
     } catch {
       // deploy() already wrote the error into the deployment row
+      return;
     }
+    // The deploy is over: whatever Search says changes nothing about it.
+    await appLive(this.env, project.id, opts).catch(() => {});
   }
 
   async alarm() {
@@ -63,7 +67,8 @@ export class DeployJob {
       const more = await checkPushes(this.env).catch(() => true);
       // The one-time fill of GitHub ids for old rows rides on the same alarm (ADR 0032): no cron, a few logins a turn.
       const unfilled = await fillIds(this.env).catch(() => true);
-      if (more || unfilled) await this.state.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
+      const untold = await askAgain(this.env).catch(() => true);
+      if (more || unfilled || untold) await this.state.storage.setAlarm(Date.now() + WATCH_EVERY_MS);
       return;
     }
     const row = await this.env.DB.prepare('SELECT status, pod_id, static FROM deployments WHERE id = ?').bind(job.deploymentId).first();

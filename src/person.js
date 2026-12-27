@@ -5,6 +5,7 @@ import { claimRows } from './people.js';
 import { firstUse } from './service-callers.js';
 import * as jwt from './service-jwt.js';
 import { releaseProject } from './short-requests.js';
+import { appGone, beforeDelete } from './search.js';
 import { shortDomainOf } from './short-name.js';
 import { targetOf } from './targets.js';
 
@@ -33,7 +34,7 @@ async function settle(env, { login, githubId }, opts) {
 async function read(env, person, opts) {
   await settle(env, person, opts);
   const id = person.githubId;
-  const projects = await rows(env.DB.prepare('SELECT id, owner, repo, slug, target, provider, folder, sevalla_app_id, created_at FROM projects WHERE user_id = ? ORDER BY created_at').bind(id));
+  const projects = await rows(env.DB.prepare('SELECT id, owner, repo, slug, target, provider, folder, search AS show_in_flisk_search, sevalla_app_id, created_at FROM projects WHERE user_id = ? ORDER BY created_at').bind(id));
   const deployments = await rows(env.DB.prepare(`SELECT d.project_id, d.status, d.url, d.sha, d.pod_databases, d.created_at, (SELECT COUNT(*) FROM site_files f WHERE f.deployment_id = d.id) AS stored_files
     FROM deployments d JOIN projects p ON p.id = d.project_id WHERE p.user_id = ? ORDER BY d.created_at`).bind(id));
   const names = await rows(env.DB.prepare('SELECT s.project_id, s.name, s.updated_at FROM project_secrets s JOIN projects p ON p.id = s.project_id WHERE p.user_id = ? ORDER BY s.name').bind(id));
@@ -56,7 +57,7 @@ async function remove(env, person, now, opts) {
   const id = person.githubId;
   // A running deploy would start a pod that nobody stops later. Nothing is deleted; account asks again.
   if (await busy(db, id)) return WAIT;
-  const projects = await rows(db.prepare('SELECT id, target, sevalla_app_id, user_id, user_login FROM projects WHERE user_id = ?').bind(id));
+  const projects = await rows(db.prepare('SELECT id, target, sevalla_app_id, user_id, user_login, search FROM projects WHERE user_id = ?').bind(id));
   // 1. Stop all of it, before anything is deleted. A stopped pod can be stopped again, so a second try is safe.
   for (const project of projects) {
     const left = await targetOf(project).remove(env, project, project.user_login, opts);
@@ -67,7 +68,11 @@ async function remove(env, person, now, opts) {
   // 2. Nothing to give back at another company: a Sevalla key is made and ended at Sevalla.
   const keys = await rows(db.prepare('SELECT provider FROM user_keys WHERE user_id = ?').bind(id));
   // 3 and 4. A project's site goes offline with its rows.
-  for (const project of projects) await deleteProjectRows(db, project.id);
+  for (const project of projects) {
+    await beforeDelete(env, project, opts);
+    await deleteProjectRows(db, project.id);
+    if (project.search === 'on') await appGone(env, project.id, opts);
+  }
   await db.prepare('DELETE FROM user_keys WHERE user_id = ?').bind(id).run();
   const held = await rows(db.prepare("SELECT name, until FROM short_names WHERE user_id = ? AND state = 'old' ORDER BY name").bind(id));
   await db.prepare("DELETE FROM short_names WHERE user_id = ? AND state NOT IN ('old', 'blocked')").bind(id).run();

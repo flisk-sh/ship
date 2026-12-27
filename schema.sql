@@ -26,7 +26,17 @@ CREATE TABLE IF NOT EXISTS projects (
   -- The id of the Flisk project in flisk-sh/platform this one is, or NULL. A pointer only (migrations/0012).
   project_id TEXT,
   -- Practice rows only (migrations/0013): when a practice call last used the project, in ms. NULL for an ordinary project.
-  practice_used INTEGER
+  practice_used INTEGER,
+  -- "Show in Flisk Search" (ADR 0057): 'on', 'off', 'new' until the first deploy decides, or NULL while its person was not asked.
+  search TEXT
+);
+
+-- Apps that Search must forget and has not confirmed yet (src/search.js). Nothing here says whose the app was.
+CREATE TABLE IF NOT EXISTS search_gone (
+  project_id TEXT PRIMARY KEY,
+  tries INTEGER NOT NULL DEFAULT 0,
+  -- When to ask next, in ms.
+  next_at INTEGER NOT NULL DEFAULT 0
 );
 
 -- One attempt to put a project online. status: queued, running, live, failed. log is plain text, one line per step.

@@ -7,6 +7,8 @@ export interface Project {
   id: string; repo: string; target: string; provider: string | null; folder: string | null; fliskProjectId: string | null; deployId: string | null; status: Status;
   sleeping: boolean; static: boolean; podDatabases: string[]; url: string | null; domain: string | null; shortDomain: string | null;
   runningPods: number; maxCost: number; pod: Pod | null;
+  /** "Show in Flisk Search" (ADR 0057). 'new': the first deploy decides. null: the person was not asked yet. */
+  search: 'on' | 'off' | 'new' | null;
 }
 /** One deployment as GET /api/deployments/<id> tells it. */
 export interface Run {

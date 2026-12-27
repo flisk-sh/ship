@@ -15,6 +15,9 @@ export const stopAfterMinutes = (env) => {
   return Number.isFinite(n) && n >= 0 ? n : DEFAULT_STOP_AFTER_MINUTES;
 };
 
+// The setting "Show in Flisk Search" is on the pages only when Search listens to Ship (ADR 0057).
+export const isSearchOn = (env) => env.FLISK_SEARCH === 'on';
+
 // The most a pod can have cost: list price for all the time it was up. Providers that bill only while the CPU
 // works (Upstash) charge less, and a free tier charges nothing.
 export function maxCost(pod, now) {
@@ -27,7 +30,7 @@ export function maxCost(pod, now) {
 }
 
 export async function projectList(env, login, { id = null, fetchImpl, now = Date.now() } = {}) {
-  const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider, p.folder, p.project_id FROM projects p WHERE p.user_login = ? AND ${owns('p.')} ORDER BY p.created_at DESC`).bind(login, id, id).all();
+  const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, ${SHORT_OF_P} AS short, p.target, p.provider, p.folder, p.project_id, p.search FROM projects p WHERE p.user_login = ? AND ${owns('p.')} ORDER BY p.created_at DESC`).bind(login, id, id).all();
   const { results: rows = [] } = await env.DB.prepare(`SELECT d.id, d.project_id, d.pod_id, d.status, d.url, d.static, d.slept, d.pushed, d.pod_databases, d.created_at FROM deployments d
     JOIN projects p ON p.id = d.project_id WHERE p.user_login = ? AND ${owns('p.')} ORDER BY d.created_at DESC, d.rowid DESC`).bind(login, id, id).all();
   // Fleet being away must not hide the projects; their pods then show as unknown.
@@ -38,6 +41,7 @@ export async function projectList(env, login, { id = null, fetchImpl, now = Date
   return {
     stopAfterMinutes: after,
     podsKnown: !listed.error,
+    hasSearch: isSearchOn(env),
     projects: projects.map((p) => {
       const mine = rows.filter((r) => r.project_id === p.id);
       // A push deploy that failed changed nothing: the one before it is still what runs.
@@ -62,6 +66,8 @@ export async function projectList(env, login, { id = null, fetchImpl, now = Date
         folder: p.folder || null,
         // The Flisk project it is linked to, or null (flisk-sh/connectors ADR 0151).
         fliskProjectId: p.project_id || null,
+        // "Show in Flisk Search" (ADR 0057). null: its person was not asked yet.
+        search: p.search ?? null,
         deployId: last?.id || null,
         status,
         static: isStatic,
