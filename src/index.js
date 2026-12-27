@@ -11,6 +11,7 @@ import { BUTTON_SVG } from './button.js';
 import { OWNS, claimRows, owns } from './people.js';
 import { auth, readAccount, readSession, siteOf } from './session.js';
 import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, keyHeldByAnother, saveSecrets, saveUserKey, secretNames } from './secrets.js';
+import { lookAt, lookPath } from './look.js';
 import { githubProxy } from './github-proxy.js';
 import { appPath, sevallaClient } from './sevalla.js';
 
@@ -458,6 +459,19 @@ export async function handle(request, env, opts = {}) {
     const project = await env.DB.prepare('SELECT id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     return json({ deployments: await lastDeployments(env.DB, project.id) });
+  }
+
+  // What a visitor gets at the address of one project (docs/adr/0052).
+  m = /^\/api\/projects\/([^/]+)\/look$/.exec(path);
+  if (method === 'GET' && m) {
+    const login = await person();
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const at = lookPath(url.searchParams.get('path'));
+    if (!at) return json({ error: 'path must start with / and hold no spaces and no question mark, such as /about. At most 200 characters.' }, 400);
+    const project = await env.DB.prepare('SELECT id, slug, target FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
+    if (!project) return json({ error: 'not found' }, 404);
+    return json(await lookAt(env, project, at, { fetchImpl: opts.fetchImpl }));
   }
 
   m = /^\/api\/deployments\/([^/]+)$/.exec(path);
