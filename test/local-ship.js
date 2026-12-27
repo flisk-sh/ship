@@ -5,11 +5,12 @@ import { handle } from '../src/index.js';
 import { fakeD1 } from './d1.js';
 import { emptyRepo, hiddenRepo, publicRepo, tarRepo } from './github-fake.js';
 import { keyEnv, privateKey, publicKey } from './fleet-key.js';
+import { fileURLToPath } from 'node:url';
 
 export const GOOD_KEY = 'box_only_for_this_test';
 
 // The built pages, as Cloudflare serves them: /_ship/ by itself, and the page through the binding (wrangler.toml).
-const DIST = new URL('../web/dist', import.meta.url).pathname;
+const DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
 if (!existsSync(`${DIST}/index.html`)) throw new Error('The pages are not built. Run: bun run build');
 export const ASSETS = { fetch: async (req) => { const { pathname } = new URL(req.url); return new Response(Bun.file(DIST + (pathname === '/' ? '/index.html' : pathname))); } };
 
