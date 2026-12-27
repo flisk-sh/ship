@@ -89,3 +89,17 @@ inChrome('typing another repo takes the press back', async (ship, chrome, button
   await Bun.sleep(500);
   expect(count(ship)).toBe(before);
 });
+
+inChrome('back from the sign-in, another repo on the start page waits for its own press', async (ship, chrome, button) => {
+  const before = count(ship);
+  await chrome.goto(ship.readme.with(button('https://github.com/octo/fresh')));
+  await chrome.press('Deploy to Flisk Ship');
+  await chrome.until(says('octo/fresh is live'), 'the live app', 30000);
+  // Signed out again with a press that was not used: as after closing GitHub's sign-in.
+  await chrome.read("fetch('/auth/logout', { method: 'POST' }).then(() => { sessionStorage.setItem('ship.pressed', String(Date.now())); return true; })");
+  await chrome.goto(ship.origin);
+  await chrome.fill('GitHub repository', 'octo/other');
+  await chrome.press('Sign in with GitHub');
+  await chrome.until(says('Press Deploy to put octo/other online.'), 'the question');
+  expect(count(ship)).toBe(before + 1);
+});

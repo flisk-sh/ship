@@ -49,7 +49,12 @@ function OtherClouds({ repo }: { repo: string }) {
 /** For a visitor: the same box, and the button starts the sign-in with GitHub. */
 export function SignInToDeploy() {
   const [repo, setRepo] = useState(() => keptRepo());
-  const go = () => { keepRepo(repo); location.assign(signInUrl('/new')); };
+  const go = () => {
+    // The press on a button was for the repo it named.
+    if (repoName(repo) !== keptRepo()) forgetPress();
+    keepRepo(repo);
+    location.assign(signInUrl('/new'));
+  };
   return (
     <VStack gap={2}>
       <NoRepo />
@@ -90,7 +95,7 @@ export function DeployForm() {
   const [waited] = useState(() => keptRepo(who?.login));
   const [text, setText] = useState(waited);
   // Pressed already, on a button in a README: this form then only shows what happens (ADR 0056).
-  const [isPressed, setIsPressed] = useState(() => wasPressed(waited));
+  const [isPressed, setIsPressed] = useState(() => Boolean(waited) && wasPressed());
   const [picked, setPicked] = useState('');
   const [target, setTarget] = useState('fleet');
   const [key, setKey] = useState('');

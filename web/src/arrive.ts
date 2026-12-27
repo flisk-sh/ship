@@ -31,14 +31,11 @@ export function keptRepo(login = ''): string {
 const hasKept = () => { try { return Boolean(sessionStorage.getItem(PENDING)); } catch { return false; } };
 export const forgetRepo = () => { try { sessionStorage.removeItem(PENDING); } catch { /* nothing was kept */ } };
 
-/** Was the deploy of this repo already pressed, on a button in a README? Looking changes nothing, because a screen can be drawn twice. */
-export function wasPressed(repo: string): boolean {
-  try {
-    const pressed = JSON.parse(sessionStorage.getItem(PRESSED) ?? 'null') as { repo: string; at: number } | null;
-    return Boolean(pressed && pressed.repo === repo && Date.now() - pressed.at < PRESS_LASTS_MS);
-  } catch { return false; }
+/** Was the deploy of the kept repo already pressed, on a button in a README? Looking changes nothing, because a screen can be drawn twice. */
+export function wasPressed(): boolean {
+  try { return Date.now() - Number(sessionStorage.getItem(PRESSED) ?? 0) < PRESS_LASTS_MS; } catch { return false; }
 }
-/** The press is used up, so a reload does not press again. */
+/** The press is used up, or the person chose another repo. */
 export const forgetPress = () => { try { sessionStorage.removeItem(PRESSED); } catch { /* nothing was kept */ } };
 /** True once, when a button was pressed just now: a signed-out person goes straight to GitHub's sign-in. */
 let isPressed = false;
@@ -70,7 +67,7 @@ export function arrive() {
     try {
       sessionStorage.removeItem(PRESSED);
       if (isButton && linkedRepo && isWholeRepo(linked) && document.documentElement.dataset.click === 'yes') {
-        sessionStorage.setItem(PRESSED, JSON.stringify({ repo: repoName(linked), at: Date.now() }));
+        sessionStorage.setItem(PRESSED, String(Date.now()));
         isPressed = true;
       }
     } catch { /* storage is blocked: the person presses Deploy */ }
