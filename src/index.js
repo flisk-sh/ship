@@ -7,7 +7,7 @@ import { previewRoute, servePreview } from './previews.js';
 import { serveStatic, uploadRoute } from './static-site.js';
 import { CRAWLER_FILES, isPage, pageHtml, sharedPage } from './pages.js';
 import { OG_PNG } from './og.generated.js';
-import { BUTTON_SVG } from './button.js';
+import { BUTTON_SVG, isButtonPress } from './button.js';
 import { OWNS, claimRows, owns } from './people.js';
 import { auth, readAccount, readSession, siteOf } from './session.js';
 import { PROVIDERS, checkSecrets, checkUserKey, hasUserKey, keyHeldByAnother, saveSecrets, saveUserKey, secretNames } from './secrets.js';
@@ -128,7 +128,7 @@ export async function handle(request, env, opts = {}) {
   // The pages. Any other address shows the same page with "not found", at the end of this function.
   if (method === 'GET' && isPage(path)) {
     await startWatch(env);
-    const html = await pageHtml(env, origin);
+    const html = await pageHtml(env, origin, { isClick: /^\/deploy\/?$/.test(path) && isButtonPress(request, opts.buttonPages) });
     return html ? page(html) : page('<p>Ship could not open its page. Reload to try again.</p>', 503);
   }
   if ((method === 'GET' || method === 'HEAD') && Object.hasOwn(CRAWLER_FILES, path)) {

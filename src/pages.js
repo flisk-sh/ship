@@ -3,7 +3,7 @@
 // served by its path alone would take the place of an app's own page (wrangler.toml, run_worker_first).
 import { privateReady } from './private-repo.js';
 
-const PAGE = /^\/(?:(?:new|providers|requests|links|secrets|cost|p\/[0-9a-f]{16}(?:\/(?:links|secrets|cost))?)\/?)?$/;
+const PAGE = /^\/(?:(?:new|deploy|providers|requests|links|secrets|cost|p\/[0-9a-f]{16}(?:\/(?:links|secrets|cost))?)\/?)?$/;
 export const isPage = (path) => PAGE.test(path);
 
 // For search engines: the start page is the only page that opens without a sign-in. Only for ship.flisk.si, never for a deployed app.
@@ -16,11 +16,13 @@ export const CRAWLER_FILES = {
 const SHARED = /^\/(privacy|terms|about|contact)\/?$/;
 export const sharedPage = (path) => { const m = SHARED.exec(path); return m && `https://flisk.si/${m[1]}/`; };
 
-// The one HTML file behind every page, or null when it cannot be read. Where Ship may also read private repositories (ADR 0045) it says so.
-export async function pageHtml(env, origin) {
+// The one HTML file behind every page, or null when it cannot be read. Where Ship may also read private repositories (ADR 0045) it says so,
+// and `isClick` says that a person pressed a deploy button to get here (ADR 0056).
+export async function pageHtml(env, origin, { isClick = false } = {}) {
   // "/" and not "/index.html", which Cloudflare answers with a redirect.
   const res = await env.ASSETS?.fetch(new Request(`${origin}/`)).catch(() => null);
   if (!res?.ok) return null;
-  const html = await res.text();
-  return privateReady(env) ? html.replace('<html lang="en">', '<html lang="en" data-private="yes">').replaceAll('Ship builds a public GitHub repo and', 'Ship builds a GitHub repo and') : html;
+  const text = await res.text();
+  const html = isClick ? text.replace('<html ', '<html data-click="yes" ') : text;
+  return privateReady(env) ? html.replace('<html ', '<html data-private="yes" ').replaceAll('Ship builds a public GitHub repo and', 'Ship builds a GitHub repo and') : html;
 }

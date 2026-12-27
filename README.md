@@ -42,9 +42,11 @@ The finished pages of a pull request, at `pr-<number>--<repo>-<owner>.flisk.sh`,
 
 ## Deploy button
 
-Put this in a repo's README (change `owner/name`). It opens ship with the repo filled in; after GitHub sign-in the person presses Deploy.
+Put this in a repo's README (change `owner/name`), or copy it from the project's Links screen. One press deploys it for whoever pressed: Ship signs them in with GitHub, asks for a free provider if they have none and the app needs one, and goes on by itself. They need no right to the repo. A repo they already have on Ship is opened, not deployed again (ADR 0056).
 
-    [![Deploy to Flisk Ship](https://ship.flisk.si/button.svg)](https://ship.flisk.si/?repo=owner/name)
+    [![Deploy to Flisk Ship](https://ship.flisk.si/button.svg)](https://ship.flisk.si/deploy?url=https://github.com/owner/name)
+
+It starts by itself only after a real press on GitHub or a Flisk page. From anywhere else, and with the older `https://ship.flisk.si/?repo=owner/name`, the repo is filled in and the person presses Deploy.
 
 ## The pages
 

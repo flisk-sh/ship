@@ -1,5 +1,5 @@
 // Signed out: what Ship is, how it works and its limits. Signed in: the person's projects.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -13,7 +13,7 @@ import { go } from '../../kit/router.ts';
 import { useSession } from '../../kit/session.tsx';
 import { Cover, Covers, OpeningPage, Part } from '../../kit/Show.tsx';
 import { Failed, LoadingRows } from '../../kit/states.tsx';
-import { tookLink } from '../arrive.ts';
+import { keptRepo, signInUrl, tookLink, tookPress } from '../arrive.ts';
 import { SignInToDeploy } from '../DeployForm.tsx';
 import { OtherAccount } from '../parts.tsx';
 import { NoProjects } from '../ProjectScreen.tsx';
@@ -98,7 +98,13 @@ function Projects() {
 
 export default function Home() {
   const { who } = useSession();
-  useEffect(() => { if (who && tookLink()) go('/new', { replace: true }); }, [who]);
+  const [isLeaving, setIsLeaving] = useState(false);
+  useEffect(() => {
+    if (who === undefined) return;
+    const isPressed = tookPress();
+    if (who) { if (tookLink()) go('/new', { replace: true }); } else if (isPressed) { setIsLeaving(true); location.assign(signInUrl('/new')); }
+  }, [who]);
+  if (isLeaving) return <Page title="Ship"><LoadingRows label={`Opening GitHub's sign-in to deploy ${keptRepo()}`} /></Page>;
   if (who === undefined) return <Page title="Ship"><LoadingRows label="Loading Ship" /></Page>;
   return who ? <Projects /> : <Start />;
 }

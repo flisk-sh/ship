@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { CodeBlock } from '@astryxdesign/core/CodeBlock';
 import { InputGroup, InputGroupText } from '@astryxdesign/core/InputGroup';
 import { Link } from '@astryxdesign/core/Link';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
@@ -15,7 +16,7 @@ import { askName, cancelName, Refusal, type ShortName } from '../api.ts';
 import { Problem, useAsked } from '../parts.tsx';
 import { projectScreen, trailOf } from '../ProjectScreen.tsx';
 import { useShip } from '../ship.tsx';
-import { bare, type Project } from '../words.ts';
+import { bare, deployButton, type Project } from '../words.ts';
 
 const Address = ({ url }: { url: string }) => <Text wordBreak="break-word"><Link href={url} isExternalLink>{bare(url)}</Link></Text>;
 
@@ -99,6 +100,11 @@ function One({ one: p }: { one: Project }) {
           {long && <Text type="supporting" color="secondary">Ship made this one. It always works.</Text>}
         </VStack>
         {p.target === 'sevalla' && p.url && p.url !== long && <VStack gap={2}><Heading level={2}>On Sevalla</Heading><Address url={p.url} /></VStack>}
+        <VStack gap={2}>
+          <Heading level={2}>Deploy button</Heading>
+          <Text color="secondary">Put this in the README. Anyone who presses it gets their own copy of the app online, on their own free account. They need no right to the repo.</Text>
+          <CodeBlock code={deployButton(p.repo)} width="100%" isWrapped size="sm" hasLanguageLabel={false} />
+        </VStack>
       </VStack>
     </Page>
   );

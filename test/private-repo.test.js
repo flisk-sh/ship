@@ -185,6 +185,6 @@ test('the start page says what is true on this copy of Ship', async () => {
   const page = async (env) => (await handle(new Request('https://ship.test/'), { ASSETS, SESSION_SECRET: 'x'.repeat(40), ...env })).text();
   expect(await page({})).toContain('Ship builds a public GitHub repo');
   expect(await page({})).not.toContain('data-private');
-  expect(await page(appEnv)).toContain('<html lang="en" data-private="yes">');
+  expect(await page(appEnv)).toContain('<html data-private="yes" lang="en">');
   expect(await page(appEnv)).not.toContain('public GitHub repo');
 });

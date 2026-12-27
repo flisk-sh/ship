@@ -72,10 +72,24 @@ export function totalLine(projects: Project[]) {
 /** owner/repo out of what people paste: the address of the repo, of a page in it, or the one to clone. Anything else stays as typed, and the server refuses it. */
 export function repoName(value: string | null | undefined) {
   const v = (value ?? '').trim();
+  // A page on GitHub Pages is named after its repo: octo.github.io/shop is octo/shop.
+  const site = /^(?:https?:\/\/)?([a-z0-9-]+)\.github\.io(?:\/([^/?#]*))?/i.exec(v);
+  if (site) return `${site[1]}/${site[2] || `${site[1]}.github.io`}`;
   const short = v.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '');
   return (short === v ? v : short.split(/[?#]/)[0]!.split('/').slice(0, 2).join('/')).replace(/(?<!\/)\/+$/, '').replace(/\.git$/, '');
 }
 export const isRepo = (repo: string) => /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo);
+/** True for owner/repo or the address of a repo itself. An address inside a repo, or of a website, says less than what to deploy. */
+export const isWholeRepo = (value: string) => /^(https:\/\/(www\.)?github\.com\/)?[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}\/?$/i.test(value.trim());
+/** The deploy button, for a README (ADR 0056). */
+export const deployButton = (repo: string) => `[![Deploy to Flisk Ship](https://ship.flisk.si/button.svg)](https://ship.flisk.si/deploy?url=https://github.com/${repo})`;
+/** Other clouds that take a repo by its address, with what each one needs in it. They copy the repo to the person's account there. */
+export const OTHER_CLOUDS = [
+  { name: 'Vercel', href: (repo: string) => `https://vercel.com/new/clone?repository-url=${encodeURIComponent(`https://github.com/${repo}`)}` },
+  { name: 'Netlify', href: (repo: string) => `https://app.netlify.com/start/deploy?repository=https://github.com/${repo}` },
+  { name: 'Cloudflare', href: (repo: string) => `https://deploy.workers.cloudflare.com/?url=https://github.com/${repo}` },
+  { name: 'Render', href: (repo: string) => `https://render.com/deploy?repo=https://github.com/${repo}` },
+] as const;
 export const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** The one Flisk project with this repository. With two, nobody knows which, so none. */
 export function fliskMatch(all: FliskProject[], repo: string) {

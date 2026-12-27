@@ -3,6 +3,8 @@ status: accepted
 ---
 # A deploy button is a link that fills the repo in, not one that deploys
 
+> Changed by [ADR 0056](0056-one-press-on-a-button-deploys.md): a new address, `/deploy?url=`, deploys on one press. What this page says about `/?repo=` still holds.
+
 ## Context
 
 Repos want a "Deploy to Flisk Ship" button in their README, like the deploy buttons in flisk-sh/flisk-cli-starter. Whatever URL the button uses becomes a public contract: READMEs we do not control will keep it for years.

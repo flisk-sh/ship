@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { costLine, linkOf, money, repoName, since, stateOf, totalLine, withRun, type Project, type Run } from '../src/words.ts';
+import { costLine, deployButton, isWholeRepo, linkOf, money, repoName, since, stateOf, totalLine, withRun, type Project, type Run } from '../src/words.ts';
 
 const project = (more: Partial<Project> = {}): Project => ({ id: 'p1', repo: 'octo/shop', target: 'fleet', provider: null, folder: null, fliskProjectId: null, deployId: 'd1', status: 'live', sleeping: false, static: false, podDatabases: [], url: null, domain: null, shortDomain: null, runningPods: 0, maxCost: 0, pod: null, ...more });
 const run = (more: Partial<Run> = {}): Run => ({ id: 'd1', projectId: 'p1', target: 'fleet', status: 'live', url: 'https://pod', domain: 'https://long', shortDomain: null, log: 'x', static: false, podDatabases: ['DATABASE_URL'], startedAt: '2026-01-01', ...more });
@@ -8,6 +8,17 @@ test('a pasted GitHub address becomes owner/repo', () => {
   for (const v of ['octo/shop', ' octo/shop/ ', 'https://github.com/octo/shop', 'github.com/octo/shop.git', 'https://www.github.com/octo/shop/tree/main/docs?x=1#a']) expect(repoName(v)).toBe('octo/shop');
   // Anything else goes to the server as typed, which refuses it.
   expect(repoName('https://example.com/octo/shop')).toBe('https://example.com/octo/shop');
+});
+
+test('a page on GitHub Pages names its repo', () => {
+  expect(repoName('https://octo.github.io/shop/')).toBe('octo/shop');
+  expect(repoName('https://octo.github.io')).toBe('octo/octo.github.io');
+});
+
+test('only a repo itself is enough to deploy by one press', () => {
+  for (const v of ['octo/shop', 'https://github.com/octo/shop', 'https://github.com/octo/shop/']) expect(isWholeRepo(v)).toBe(true);
+  for (const v of ['https://github.com/octo/shop/tree/main/web', 'https://octo.github.io/shop', 'https://example.com', '']) expect(isWholeRepo(v)).toBe(false);
+  expect(deployButton('octo/shop')).toBe('[![Deploy to Flisk Ship](https://ship.flisk.si/button.svg)](https://ship.flisk.si/deploy?url=https://github.com/octo/shop)');
 });
 
 test('a running deploy says how the project is, until the list knows how it ended', () => {
