@@ -15,6 +15,8 @@ export const lookPath = (path) => (path === null ? '/' : /^\/[^?#\\\s\x00-\x1f\x
 // The text inside these is not on the page. The title is kept apart.
 const NOT_SHOWN = new Set(['script', 'style', 'template', 'noscript', 'svg', 'title']);
 const INSIDE_A_LINE = new Set(['a', 'abbr', 'b', 'code', 'em', 'i', 'kbd', 'mark', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u', 'wbr']);
+// Data in a script tag runs nothing.
+const DATA = /\stype\s*=\s*["']?(?:application\/(?:[a-z]+\+)?json|importmap|speculationrules)\b/i;
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', copy: '©', middot: '·', bull: '•', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', times: '×', rarr: '→', larr: '←' };
 const point = (n) => (n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '\ufffd');
 const plain = (s, max) => Array.from(
@@ -56,8 +58,9 @@ export function readPage(html) {
     at = end + 1;
     if (!INSIDE_A_LINE.has(tag)) text += ' ';
     if (html[lt + 1] === '/' || !NOT_SHOWN.has(tag)) continue;
-    // Data in a script tag (JSON) runs nothing.
-    if (tag === 'script' && !/json/i.test(html.slice(lt, end))) script = true;
+    // <svg /> is closed already. HTML reads the others as open, also with a slash.
+    if (tag === 'svg' && html[end - 1] === '/') continue;
+    if (tag === 'script' && !DATA.test(html.slice(lt, end))) script = true;
     const close = new RegExp(`</${tag}(?=[\\s/>])`, 'gi');
     close.lastIndex = at;
     const stop = close.exec(html)?.index ?? html.length;
@@ -98,23 +101,27 @@ function decode(bytes, type) {
 
 // Live, sleeping, or the state of the last deploy. The same rule as the list of projects: a push deploy that failed changed nothing.
 async function stateOf(db, { id, target }) {
-  if (await db.prepare("SELECT 1 AS up FROM deployments WHERE project_id = ? AND status = 'live' LIMIT 1").bind(id).first()) return 'live';
+  if (await db.prepare("SELECT 1 AS up FROM deployments WHERE project_id = ? AND status = 'live' LIMIT 1").bind(id).first()) {
+    // While a new deploy runs, and after one failed, visitors still get the version before it.
+    const newest = await db.prepare('SELECT id, status FROM deployments WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').bind(id).first();
+    return { state: 'live', ...(['queued', 'running', 'failed'].includes(newest.status) && { newest: { id: newest.id, state: newest.status } }) };
+  }
   const last = await db.prepare("SELECT status, slept FROM deployments WHERE project_id = ? ORDER BY (pushed = 1 AND status = 'failed'), created_at DESC, rowid DESC LIMIT 1").bind(id).first();
-  if (!last) return 'none';
-  return last.status === 'stopped' && last.slept && target !== 'sevalla' ? 'sleeping' : last.status;
+  if (!last) return { state: 'none' };
+  return { state: last.status === 'stopped' && last.slept && target !== 'sevalla' ? 'sleeping' : last.status };
 }
 
 // `project`: { id, slug, target }. Whose it is was checked before. `path` comes from lookPath.
 export async function lookAt(env, project, path, { fetchImpl = fetch, waitMs = WAIT_MS } = {}) {
-  const state = await stateOf(env.DB, project);
-  if (state !== 'live' || !project.slug) return { state };
+  const now = await stateOf(env.DB, project);
+  if (now.state !== 'live' || !project.slug) return { state: now.state };
   const started = Date.now();
   const signal = AbortSignal.timeout(waitMs);
   const request = new Request(`https://${project.slug}.${APP_HOST}${path}`, { headers: { accept: 'text/html,*/*;q=0.8', 'user-agent': 'flisk-ship-look' } });
   const res = (await serveStatic(env, project.slug, request)) || (await proxyToPod(env, request, project.slug, (url, init) => fetchImpl(url, { ...init, signal })));
   const type = res.headers.get('content-type') || '';
   const { bytes, whole } = await readStart(res);
-  const out = { state, status: res.status, ms: Date.now() - started, type: type.slice(0, 100) || null };
+  const out = { ...now, status: res.status, ms: Date.now() - started, type: type.slice(0, 100) || null };
   // Named, never followed: this must not become a way to open other sites.
   if (res.status >= 300 && res.status < 400) return { ...out, location: res.headers.get('location')?.slice(0, MAX_LOCATION) ?? null };
   if (/^\s*(text\/html|application\/xhtml\+xml)\b/i.test(type)) return { ...out, ...readPage(decode(bytes, type)) };

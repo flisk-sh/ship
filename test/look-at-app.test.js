@@ -77,6 +77,14 @@ describe('what a visitor gets', () => {
   });
 });
 
+test('says when a visitor still gets the version before a newer deploy', async () => {
+  const newest = async (...later) => (await lookAt(await world({ status: 'live', url: 'https://pod.test' }, ...later), PROJECT, '/', { fetchImpl: async () => new Response('x') })).newest;
+  expect(await newest()).toBeUndefined();
+  expect(await newest({ status: 'running' })).toEqual({ id: 'd1', state: 'running' });
+  expect(await newest({ status: 'failed', pushed: 1 })).toEqual({ id: 'd1', state: 'failed' });
+  expect(await newest({ status: 'live', url: 'https://pod2.test' })).toBeUndefined();
+});
+
 describe('an app that is not live', () => {
   test('is not opened and not woken', async () => {
     const state = async (...deploys) => lookAt(await world(...deploys), PROJECT, '/', { fetchImpl: never });
@@ -111,9 +119,14 @@ describe('the words of a page', () => {
     expect(readPage('<script type="application/ld+json">{}</script>1 < 2')).toEqual({ title: null, text: '1 < 2', script: false });
     for (const cut of ['a<script>x', 'a<!-- x', 'a<p class="x', 'a<', 'a<title>x']) expect(readPage(cut).text).toStartWith('a');
   });
+  test('text after a closed svg, and scripts with "json" in their name', () => {
+    expect(readPage('<svg class="logo"/><h1>Welcome</h1><svg><path/></svg> Shop').text).toBe('Welcome Shop');
+    for (const app of ['<script src="/json-viewer.js"></script>', '<script id="application/json">', '<script type="module" src="/a.js">', '<script/>']) expect(readPage(app).script).toBe(true);
+    for (const data of ['<script type=application/json>', "<script id=x type='importmap'>", '<script type = "application/ld+json">']) expect(readPage(data).script).toBe(false);
+  });
   test('a page made to be slow is read quickly', () => {
     const started = performance.now();
-    for (const bad of ['<', '<a', '<!--', '<script>', '<script', '<p x="', '</', '&#', '<title>', '<svg></sv', ' ']) readPage(bad.repeat(Math.floor(262_144 / bad.length)));
+    for (const bad of ['<', '<a', '<!--', '<script>', '<script', '<p x="', '</', '&#', '<title>', '<svg></sv', '<script type', '<script\n', ' ']) readPage(bad.repeat(Math.floor(262_144 / bad.length)));
     expect(performance.now() - started).toBeLessThan(2000);
   });
 });
