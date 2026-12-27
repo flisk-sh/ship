@@ -13,6 +13,7 @@ import { Page } from '../../kit/Page.tsx';
 import { useSession } from '../../kit/session.tsx';
 import { Failed, LoadingRows } from '../../kit/states.tsx';
 import { askName, cancelName, Refusal, type ShortName } from '../api.ts';
+import { InSearch } from '../InSearch.tsx';
 import { Problem, useAsked } from '../parts.tsx';
 import { projectScreen, trailOf } from '../ProjectScreen.tsx';
 import { useShip } from '../ship.tsx';
@@ -100,6 +101,7 @@ function One({ one: p }: { one: Project }) {
           {long && <Text type="supporting" color="secondary">Ship made this one. It always works.</Text>}
         </VStack>
         {p.target === 'sevalla' && p.url && p.url !== long && <VStack gap={2}><Heading level={2}>On Sevalla</Heading><Address url={p.url} /></VStack>}
+        <InSearch p={p} />
         <VStack gap={2}>
           <Heading level={2}>Deploy button</Heading>
           <Text color="secondary">Put this in the README. Anyone who presses it gets their own copy of the app online, on their own free account. They need no right to the repo.</Text>

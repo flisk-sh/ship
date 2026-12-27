@@ -15,15 +15,13 @@ import { Cover, Covers, OpeningPage, Part } from '../../kit/Show.tsx';
 import { Failed, LoadingRows } from '../../kit/states.tsx';
 import { keptRepo, signInUrl, tookLink, tookPress } from '../arrive.ts';
 import { SignInToDeploy } from '../DeployForm.tsx';
+import { AddMyApps, hasPrivate } from '../InSearch.tsx';
 import { OtherAccount } from '../parts.tsx';
 import { NoProjects } from '../ProjectScreen.tsx';
 import { things } from '../project-screens.ts';
 import ship from '../opening.svg';
 import { useShip } from '../ship.tsx';
 import { bare, costLine, linkOf, stateOf, totalLine } from '../words.ts';
-
-// The Worker says it in the page: this copy of Ship may also read private repositories (ADR 0045).
-const hasPrivate = document.documentElement.dataset.private === 'yes';
 
 const HOW = [
   { title: '1. Paste a repo', picture: 'code', color: 'yellow', about: `Any ${hasPrivate ? '' : 'public '}GitHub repo with a web app or a static site. Sign in with GitHub to deploy it.` },
@@ -89,6 +87,7 @@ function Projects() {
     <Page title="Projects" about={projects?.length ? totalLine(projects) : undefined} width="wide" actions={projects?.length ? <Button label="Refresh" clickAction={load} /> : undefined}>
       <VStack gap={6}>
         <OtherAccount />
+        <AddMyApps />
         {error && Boolean(projects?.length) && <Banner status="warning" title={error} />}
         {body()}
       </VStack>

@@ -27,6 +27,7 @@ An app with a server is stopped 30 minutes after its deploy. A visit wakes it, b
    | New, private repository | Off |
    | Online before this | Off, with one button for all: "Add my apps to Search" |
    | Deployed by an agent | As the first two rows, and the line that asks for the person's yes says it |
+   | Deployed before the person could see the setting: a press on a deploy button in a README, or a caller that does not say it | Off, and the same button asks later |
    | Previews and practice | Never |
 
 2. **Ship tells Search** in two moments, with a signed call for the owner of the app ([connectors ADR 0171](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0171-search-joins-the-signed-calls.md)):

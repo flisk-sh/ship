@@ -1,4 +1,4 @@
-// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0028, 0030, 0043 and 0052, flisk-sh/connectors ADR 0132).
+// Which Flisk services may call ship for a person with a signed token, and for what (docs/adr/0028, 0030, 0043, 0052 and 0057, flisk-sh/connectors ADR 0132).
 // A change here changes who can put apps online and spend a person's money: keep each list to what the caller uses.
 // The public keys are Worker secrets that flisk-sh/secrets sets (FS1_PUB_<CALLER>_<time>). A caller without one is refused.
 import { CALLERS as PERSON_CALLERS } from './person-data.js';
@@ -15,6 +15,8 @@ export const CALLERS = {
   // The connectors gateway, for agents and the Flisk CLI. A read, or a deploy the person approved there: one yes covers adding the
   // project and deploying it. Ship cannot check that yes, it believes the gateway.
   connectors: { actions: ['project_list', 'project_create', 'project_deploy', 'project_look', 'deployment_read'], why: ['approved'] },
+  // Flisk Search, once a day: the addresses of the apps whose owner included them (flisk-sh/connectors ADR 0171). It asks as itself.
+  search: { actions: ['app_list'], why: ['cleanup'], logins: ['flisk-search'] },
 };
 
 const ROUTES = [
@@ -25,6 +27,7 @@ const ROUTES = [
   ['GET', /^\/api\/projects\/[^/]+\/look$/, 'project_look'],
   ['GET', /^\/api\/deployments\/[^/]+$/, 'deployment_read'],
   ['GET', /^\/api\/projects\/[^/]+\/deployments$/, 'deployment_list'],
+  ['GET', /^\/service\/apps$/, 'app_list'],
 ];
 // The action a route runs, or null: every other route has none, so no service token opens it.
 export const actionOf = (method, path) => ROUTES.find(([m, re]) => m === method && re.test(path))?.[2] ?? null;

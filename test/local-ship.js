@@ -51,7 +51,7 @@ export function newShip({ database = null, more = {}, kind = () => 'node' } = {}
   // octo/private and octo/empty are what their names say; every other repository can be read.
   // Ship's own app is let into none.
   const githubFetch = (url) => (url.startsWith('https://api.github.com/') ? Response.json({}, { status: 404 }) : url.includes('/octo/private.git') ? hiddenRepo() : url.includes('/octo/empty.git') ? emptyRepo() : url.startsWith('https://codeload.github.com/octo/pages/') ? tarRepo({ 'index.html': '<h1>My page</h1>' }) : publicRepo());
-  const env = { ASSETS, DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
+  const env = { ASSETS, DB: fakeD1(), SESSION_SECRET: 'x'.repeat(40), SECRETS_KEY: 'k'.repeat(40), FLISK_SEARCH: 'on', LOGIN_PUBLIC_KEY: publicKey, ...keyEnv, ...more };
   const startJob = async (payload) => { new DeployJob({}, env).run(payload.project, payload.deploymentId, payload.login, { githubFetch }).catch((e) => console.error('the deploy job broke', e)); };
   // A test can make the list of projects wait.
   let held = null;

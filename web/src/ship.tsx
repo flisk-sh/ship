@@ -20,13 +20,15 @@ interface Shared {
   load: () => Promise<void>;
   /** Minutes until Ship stops a pod; 0 is never. */
   stopAfter: number;
+  /** The setting "Show in Flisk Search" works on this copy of Ship. */
+  hasSearch: boolean;
   runs: Record<string, Run>;
   /** Reads what the last deploy of a project said, and follows it while it runs. */
   follow: (p: Project) => void;
   /** Why the last look at a deploy failed, by the deploy's id. */
   trouble: Record<string, Trouble>;
   /** Adds the repository when it is new, starts a deploy and opens it. Fails with a Refusal. */
-  deployRepo: (repo: string, target: string, flisk?: string) => Promise<void>;
+  deployRepo: (repo: string, target: string, flisk?: string, search?: boolean | 'auto') => Promise<void>;
   deploy: (p: Project) => Promise<void>;
   stop: (p: Project) => Promise<void>;
   remove: (p: Project) => Promise<void>;
@@ -53,6 +55,7 @@ export function ShipProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [trouble, setTrouble] = useState<Record<string, Trouble>>({});
   const [stopAfter, setStopAfter] = useState(0);
+  const [hasSearch, setHasSearch] = useState(false);
   const [runs, setRuns] = useState<Record<string, Run>>({});
   const [providers, setProviders] = useState<Providers | null>(null);
   const [flisk, setFlisk] = useState<Shared['flisk']>(NO_FLISK);
@@ -72,6 +75,7 @@ export function ShipProvider({ children }: { children: ReactNode }) {
       let known: number;
       do { known = changes.current; said = await readProjects(); } while (known !== changes.current);
       setStopAfter(said.stopAfterMinutes);
+      setHasSearch(said.hasSearch);
       // Without a status nothing was ever deployed: a refused deploy never started, so it gets no line.
       setList(said.projects.filter((p) => p.status));
       setError('');
@@ -151,13 +155,13 @@ export function ShipProvider({ children }: { children: ReactNode }) {
     // A new deploy starts from nothing: the steps and the error of the last one go.
     change((all) => {
       const old = all?.find((x) => x.id === p.id);
-      const next: Project = { provider: null, folder: null, fliskProjectId: null, url: null, domain: null, shortDomain: null, runningPods: 0, maxCost: 0, pod: null, static: false, ...old, ...p, deployId, status: 'queued', sleeping: false, podDatabases: [] };
+      const next: Project = { search: 'new', provider: null, folder: null, fliskProjectId: null, url: null, domain: null, shortDomain: null, runningPods: 0, maxCost: 0, pod: null, static: false, ...old, ...p, deployId, status: 'queued', sleeping: false, podDatabases: [] };
       return old ? all!.map((x) => (x === old ? next : x)) : [next, ...(all ?? [])];
     });
     go(things.path(p.id));
   }, [account, change]);
-  const deployRepo = useCallback(async (repo: string, target: string, picked?: string) => {
-    const made = await addProject({ repo, target, flisk_project_id: picked });
+  const deployRepo = useCallback(async (repo: string, target: string, picked?: string, search?: boolean | 'auto') => {
+    const made = await addProject({ repo, target, flisk_project_id: picked, search });
     await begin({ id: made.id, repo, target });
   }, [begin]);
   const deploy = useCallback((p: Project) => begin({ id: p.id, repo: p.repo, target: p.target }), [begin]);
@@ -168,8 +172,8 @@ export function ShipProvider({ children }: { children: ReactNode }) {
   const link = useCallback(async (p: Project, f: FliskProject) => { await linkFlisk(p.id, f.id); change((all) => all?.map((x) => (x.id === p.id ? { ...x, fliskProjectId: f.id } : x)) ?? null); }, [change]);
 
   const projects = useMemo(() => list?.map((p) => withRun(p, runs[p.id])) ?? null, [list, runs]);
-  const value = useMemo(() => ({ projects, error, load, stopAfter, runs, follow, trouble, deployRepo, deploy, stop, remove, providers, loadProviders, flisk, addFlisk, link, waiting, setWaiting, meError, loadMe }),
-    [projects, error, load, stopAfter, runs, follow, trouble, deployRepo, deploy, stop, remove, providers, loadProviders, flisk, addFlisk, link, waiting, meError, loadMe]);
+  const value = useMemo(() => ({ projects, error, load, stopAfter, hasSearch, runs, follow, trouble, deployRepo, deploy, stop, remove, providers, loadProviders, flisk, addFlisk, link, waiting, setWaiting, meError, loadMe }),
+    [projects, error, load, stopAfter, hasSearch, runs, follow, trouble, deployRepo, deploy, stop, remove, providers, loadProviders, flisk, addFlisk, link, waiting, meError, loadMe]);
   return <Ship value={value}>{children}</Ship>;
 }
 

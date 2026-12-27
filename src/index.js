@@ -32,6 +32,7 @@ import { practiceRoute } from './practice.js';
 import { checkKey, serviceCall } from './service-callers.js';
 import { traced } from './trace.js';
 import { isProjectId, platformClient } from './platform.js';
+import { appGone, appLive, beforeDelete, firstSetting, includedApps, putAll, startSetting } from './search.js';
 
 const SECURITY_HEADERS = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -108,6 +109,8 @@ export async function handle(request, env, opts = {}) {
     console.log(JSON.stringify({ service_refused: service.refused, path }));
     return json({ error: 'this service token is not accepted here' }, 401);
   }
+  // Flisk Search asks which apps to read. It asks as itself and for no person, so this ends here (flisk-sh/connectors ADR 0171).
+  if (path === '/service/apps') return service ? json(await includedApps(env, url.searchParams.get('after'))) : json({ error: 'only Flisk Search can ask this' }, 401);
   // A practice token reaches the practice routes and nothing else: no Fleet, no Sevalla, no GitHub, no public address (ADR 0151).
   if (service?.practice) return practiceRoute(env, path, method, request, service);
   // A tab opened before the person switched accounts must not show or change the new account's things (flisk-sh/connectors
@@ -250,6 +253,29 @@ export async function handle(request, env, opts = {}) {
     return res?.meta?.changes ? json({ folder: folder || null }) : json({ error: 'not found' }, 404);
   }
 
+  // "Show in Flisk Search" for one app (ADR 0057): {on: true | false}.
+  m = /^\/api\/projects\/([^/]+)\/search$/.exec(path);
+  if (m && method === 'PUT') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
+    const on = (await request.json().catch(() => null))?.on;
+    if (typeof on !== 'boolean') return json({ error: 'on must be true or false' }, 400);
+    const res = await env.DB.prepare('UPDATE projects SET search = ? WHERE id = ? AND user_login = ? AND ' + OWNS).bind(on ? 'on' : 'off', m[1], login, myId, myId).run();
+    if (!res?.meta?.changes) return json({ error: 'not found' }, 404);
+    await (on ? appLive : appGone)(env, m[1], opts);
+    return json({ on });
+  }
+
+  // The apps from before that setting, all at once: {on: true} adds them, {on: false} keeps them out and ends the question.
+  if (path === '/api/search' && method === 'PUT') {
+    const login = await readSession(env, request);
+    if (!login) return json({ error: 'sign in first' }, 401);
+    const on = (await request.json().catch(() => null))?.on;
+    if (typeof on !== 'boolean') return json({ error: 'on must be true or false' }, 400);
+    return json({ changed: await putAll(env, { login, id: myId }, on, opts) });
+  }
+
   if (method === 'GET' && path === '/api/projects') {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
@@ -271,12 +297,15 @@ export async function handle(request, env, opts = {}) {
     const login = await person();
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, target, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
+    const project = await env.DB.prepare('SELECT id, target, user_id, search FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
     if (busy) return json({ error: 'a deploy is still running; stop it after it finishes' }, 409);
     const left = await targetOf(project).stop(env, project, login, opts);
     if (left) return json({ error: left.error }, left.status);
+    // A site that Ship stores stays online after a stop.
+    const isUp = await env.DB.prepare("SELECT 1 AS up FROM deployments WHERE project_id = ? AND status = 'live' LIMIT 1").bind(project.id).first();
+    if (!isUp && project.search === 'on') await appGone(env, project.id, opts);
     return json({ stopped: true });
   }
 
@@ -296,19 +325,24 @@ export async function handle(request, env, opts = {}) {
     const cannot = await TARGETS[target].canUse(env, login, myId);
     if (cannot) return json({ error: cannot }, 400);
     // The same repo on the same target is one project: a second one would keep a second pod running.
-    const had = await env.DB.prepare('SELECT id, owner, repo, target FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? AND ' + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
+    const had = await env.DB.prepare('SELECT id, owner, repo, target, search FROM projects WHERE user_login = ? AND lower(owner) = lower(?) AND lower(repo) = lower(?) AND target = ? AND ' + OWNS + ' ORDER BY created_at DESC, rowid DESC LIMIT 1')
       .bind(login, parsed.owner, parsed.repo, target, myId, myId).first();
     // A project picked from the person's Flisk projects points to it, if the list the page asked for when it opened has that project.
     // A save never asks the platform and never waits for it: no list, no pointer.
     const picked = isProjectId(body?.flisk_project_id) && platformClient(env, { login, id: myId }, { fetchImpl: opts.platformFetch }).known()?.some((p) => p.id === body.flisk_project_id) ? body.flisk_project_id : null;
     if (had) {
+      // The form's switch, moved by the person for an app that is there already.
+      if (typeof body?.search === 'boolean') {
+        await env.DB.prepare('UPDATE projects SET search = ? WHERE id = ?').bind(startSetting(body.search), had.id).run();
+        if (had.search === 'on' && !body.search) await appGone(env, had.id, opts);
+      }
       if (picked) await env.DB.prepare('UPDATE projects SET project_id = ? WHERE id = ? AND project_id IS NULL').bind(picked, had.id).run();
       return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
     }
     const id = newId();
     const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, () => newId().slice(0, 6));
-    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at, target, project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, parsed.owner, parsed.repo, login, myId, slug, new Date().toISOString(), target, picked).run();
+    await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at, target, project_id, search) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, parsed.owner, parsed.repo, login, myId, slug, new Date().toISOString(), target, picked, startSetting(body?.search)).run();
     return json({ id, ...parsed, target }, 201);
   }
 
@@ -359,7 +393,7 @@ export async function handle(request, env, opts = {}) {
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
     // Only the person who created the project may deploy it.
-    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, folder, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
+    const project = await env.DB.prepare('SELECT id, owner, repo, slug, target, sevalla_app_id, provider, folder, user_id, search FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     project.user_id ??= myId;
     // {folder} names the app's folder for this deploy and the next ones (ADR 0049). Without it the saved one counts.
@@ -375,6 +409,8 @@ export async function handle(request, env, opts = {}) {
     if (cannot) return json({ error: cannot }, 400);
     const blocked = await deployProblem(env, project, login, opts);
     if (blocked) return json({ error: blocked.error, needs: blocked.needs, install: blocked.install }, blocked.status);
+    // Before the deploy is queued: nothing that may take long stands between that and its job.
+    if (project.search === 'new') await firstSetting(env, project, login, opts.githubFetch);
     if (!(await target.admit(env.DB, project, deploymentId, now))) return json({ error: 'a deploy is still running' }, 409);
     if (isNewFolder) await env.DB.prepare('UPDATE projects SET folder = ? WHERE id = ?').bind(other, project.id).run();
     if (!(await startJob(env, { project, deploymentId, login }, opts))) return json({ error: NOT_STARTED }, 503);
@@ -389,14 +425,16 @@ export async function handle(request, env, opts = {}) {
     const login = await readSession(env, request);
     if (!login) return json({ error: 'sign in first' }, 401);
     if (!ID.test(m[1])) return json({ error: 'not found' }, 404);
-    const project = await env.DB.prepare('SELECT id, target, sevalla_app_id, user_id FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
+    const project = await env.DB.prepare('SELECT id, target, sevalla_app_id, user_id, search FROM projects WHERE id = ? AND user_login = ? AND ' + OWNS).bind(m[1], login, myId, myId).first();
     if (!project) return json({ error: 'not found' }, 404);
     const busy = await env.DB.prepare("SELECT 1 AS busy FROM deployments WHERE project_id = ? AND status IN ('queued', 'running') LIMIT 1").bind(project.id).first();
     if (busy) return json({ error: 'a deploy is still running; delete it after it finishes' }, 409);
     // What the project runs on goes first (pods, or the app on the owner's Sevalla account); if that fails, it is kept.
     const left = await targetOf(project).remove(env, project, login, opts);
     if (left) return json({ error: left.error }, left.status);
+    await beforeDelete(env, project, opts);
     await deleteProjectRows(env.DB, project.id);
+    if (project.search === 'on') await appGone(env, project.id, opts);
     return new Response(null, { status: 204 });
   }
 
@@ -436,6 +474,8 @@ export async function handle(request, env, opts = {}) {
         const asked = await askName(env, project, login, typeof body.name === 'string' ? body.name.trim().toLowerCase() : body.name, { ...opts, id: myId });
         if (asked.error) return json({ error: asked.error, suggestions: asked.suggestions }, asked.status);
       }
+      // Search knows an app by its short name when it has one.
+      await appLive(env, project.id, opts);
     }
     return json(await shortInfo(env.DB, project, login));
   }
@@ -447,7 +487,10 @@ export async function handle(request, env, opts = {}) {
     if (!isApprover(env, login)) return json({ error: 'not found' }, 404);
     if (!m[1]) return json(await approverList(env, opts));
     const done = await decide(env, m[1], (await request.json().catch(() => null)) || {}, login, opts);
-    return done.error ? json({ error: done.error }, done.status) : json(done);
+    if (done.error) return json({ error: done.error }, done.status);
+    const named = await env.DB.prepare('SELECT project_id FROM short_names WHERE id = ?').bind(m[1]).first();
+    if (named) await appLive(env, named.project_id, opts);
+    return json(done);
   }
 
   // The last deploys of one project, newest first (docs/adr/0043).

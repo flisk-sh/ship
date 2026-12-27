@@ -29,13 +29,16 @@ export const startDeploy = (account: number, id: string) => send<{ id: string }>
 export const askName = (account: number, id: string, name: string | null) => send<ShortName>(account, `/api/projects/${id}/short`, 'PUT', { name });
 
 export const readMe = () => call<{ login: string; approver?: boolean; waiting?: number }>('/api/me');
-export const readProjects = () => call<{ stopAfterMinutes: number; projects: Project[] }>('/api/projects');
+export const readProjects = () => call<{ stopAfterMinutes: number; hasSearch: boolean; projects: Project[] }>('/api/projects');
 export const readRun = (id: string) => call<Run>(`/api/deployments/${id}`);
-export const addProject = (body: { repo: string; target: string; flisk_project_id?: string }) => call<{ id: string }>('/api/projects', { method: 'POST', body });
+export const addProject = (body: { repo: string; target: string; flisk_project_id?: string; search?: boolean | 'auto' }) => call<{ id: string }>('/api/projects', { method: 'POST', body });
 export const stopProject = (id: string) => call(`/api/projects/${id}/stop`, { method: 'POST', body: {} });
 export const deleteProject = (id: string) => call(`/api/projects/${id}`, { method: 'DELETE' });
 export const chooseProvider = (id: string, provider: string | null) => call(`/api/projects/${id}/provider`, { method: 'PUT', body: { provider } });
 export const chooseFolder = (id: string, folder: string) => call(`/api/projects/${id}/folder`, { method: 'PUT', body: { folder } });
+export const showInSearch = (id: string, on: boolean) => call(`/api/projects/${id}/search`, { method: 'PUT', body: { on } });
+/** All apps from before that setting at once. */
+export const showAllInSearch = (on: boolean) => call<{ changed: number }>('/api/search', { method: 'PUT', body: { on } });
 
 export const readProviders = () => call<Providers>('/api/providers');
 export const connectProvider = (id: string, fields: Record<string, string>) => call(`/api/providers/${id}`, { method: 'PUT', body: fields });

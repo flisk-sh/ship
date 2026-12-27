@@ -7,6 +7,7 @@ import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
+import { Switch } from '@astryxdesign/core/Switch';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { go } from '../kit/router.ts';
 import { useSession } from '../kit/session.tsx';
@@ -15,6 +16,7 @@ import { forgetPress, forgetRepo, keepRepo, keptRepo, signInUrl, unknownLink, wa
 import { Asked, useDeploying } from './Deploying.tsx';
 import { Problem } from './parts.tsx';
 import { things } from './project-screens.ts';
+import { hasPrivate, IN_SEARCH } from './InSearch.tsx';
 import { useShip } from './ship.tsx';
 import { isRepo, OTHER_CLOUDS, repoName, sameRepo, type Project } from './words.ts';
 
@@ -91,20 +93,24 @@ function FromFlisk({ repo, picked, onPick }: { repo: string; picked: string; onP
 
 export function DeployForm() {
   const { who } = useSession();
-  const { deployRepo, flisk, projects, error: listError } = useShip();
+  const { deployRepo, flisk, hasSearch, projects, error: listError } = useShip();
   const [waited] = useState(() => keptRepo(who?.login));
   const [text, setText] = useState(waited);
   // Pressed already, on a button in a README: this form then only shows what happens (ADR 0056).
   const [isPressed, setIsPressed] = useState(() => Boolean(waited) && wasPressed());
   const [picked, setPicked] = useState('');
   const [target, setTarget] = useState('fleet');
+  // null: the person did not touch the switch.
+  const [inSearch, setInSearch] = useState<boolean | null>(null);
   const [key, setKey] = useState('');
   const [hasKey, setHasKey] = useState(false);
   const [error, setError] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   useEffect(() => { readKeys().then((k) => setHasKey(Boolean(k.sevalla)), () => {}); }, []);
   const repo = repoName(text);
+  const wasStarted = useRef(false);
   const isSevalla = target === 'sevalla';
+  const had = projects?.find((p) => p.target === target && sameRepo(p.repo, repo));
 
   const deploying = useDeploying(async () => {
     if (isSevalla && !hasKey) {
@@ -114,9 +120,10 @@ export function DeployForm() {
       await saveSevallaKey(typed);
       setHasKey(true);
     }
+    // A press on a button in a README deploys at once, before the person can see the switch. So Ship asks them later.
     // A project picked from the person's Flisk projects points to it, only while the box still says the same repository.
     const flisked = flisk.projects.find((f) => f.id === picked && sameRepo(f.repo, repo));
-    await deployRepo(repo, target, flisked?.id);
+    await deployRepo(repo, target, flisked?.id, inSearch ?? (wasStarted.current || !hasSearch ? undefined : 'auto'));
   });
   const press = async () => {
     if (isBusy) return;
@@ -130,7 +137,6 @@ export function DeployForm() {
   // Who types another repo takes the press on the button back: it was for the one it named.
   const type = (v: string) => { setText(v); setError(''); if (isPressed && !isBusy) { forgetPress(); setIsPressed(false); } };
   // The list says if the person has this app already. A button never deploys over one: it opens the app. Without a list, the person presses.
-  const wasStarted = useRef(false);
   const start = useEffectEvent((mine: Project[]) => {
     if (wasStarted.current) return;
     wasStarted.current = true;
@@ -157,6 +163,10 @@ export function DeployForm() {
           {!hasKey && <TextInput label="Sevalla API key" type="password" placeholder="svl_..." value={key} onChange={setKey} width="100%" autoComplete="off" description="Stored sealed and never shown again" />}
           <Text color="secondary">Sevalla builds the repo with its own builder (a Dockerfile, or autodetect), not flisk up. The app must listen on $PORT. It runs on your Sevalla account (Frankfurt, S1); deleting the project deletes the app there. Not tried on a real Sevalla account yet.</Text>
         </VStack>
+      )}
+      {hasSearch && (
+        <Switch label="Show in Flisk Search" value={inSearch ?? (!had || had.search === 'on' || had.search === 'new')} onChange={setInSearch}
+          description={`${IN_SEARCH}${hasPrivate && !had ? ' An app from a private repo stays out until you turn this on under Links.' : ''}`} />
       )}
       <OtherClouds repo={repo} />
     </VStack>
