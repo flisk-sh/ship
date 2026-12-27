@@ -32,7 +32,7 @@ PODS_STOP_AFTER_MINUTES = "30"
 SHIP_APPROVERS = "odykyi"
 # Repositories whose pull requests get a preview (ADR 0050), as <GitHub's id>:<owner>/<name>, separated by commas. Empty: none, and the
 # previews that are there stop answering.
-PREVIEW_REPOS = "1213498021:odykyi/agentic-comparison"
+PREVIEW_REPOS = "1213498021:odykyi/agentic-comparison,1223529559:flisk-sh/website"
 # Sign-in: login.flisk.si signs people in with GitHub; this public key checks its tokens (the same key chat uses).
 LOGIN_PUBLIC_KEY = "g_3cGlqaMDf4mM4Bgfv8EO6js7yW_bcSW7cOUpSwLc0"
 

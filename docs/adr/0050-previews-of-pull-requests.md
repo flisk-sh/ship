@@ -3,7 +3,7 @@ status: accepted
 ---
 # Ship keeps the preview of a pull request
 
-The owner accepted it on 2026-12-26, for `odykyi/agentic-comparison` only. Another repository needs a new yes.
+The owner accepted it on 2026-12-26, for `odykyi/agentic-comparison` only. Another repository needs a new yes. The second is `flisk-sh/website` ([ADR 0051](0051-flisk-sh-gets-previews.md)).
 
 ## In short
 
@@ -24,7 +24,7 @@ The free plan allows 100,000 requests, 100,000 written rows in D1 and 100,000 in
 **Who may send.** `POST /api/previews` takes the token GitHub signs for a job, so there is no key to store. Ship accepts it only when all of these hold:
 
 - it is signed by GitHub, for Ship, and has not ended
-- its repository is public, and its id is in `PREVIEW_REPOS` in `wrangler.toml`; at first only `odykyi/agentic-comparison`
+- its repository is public, and its id is in `PREVIEW_REPOS` in `wrangler.toml`
 - the event is `workflow_run` and the workflow is `.github/workflows/preview-comment.yml` on the default branch. A job started by a pull request is refused, because its author can change it
 
 The body is one `tar.gz` with the pages. The number of the pull request and the commit come with it. A repository can be wrong only about itself.
