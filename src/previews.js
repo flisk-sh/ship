@@ -37,6 +37,16 @@ const ask = async (env, what, body) => (await env.PREVIEW_LIST.get(env.PREVIEW_L
 // POST /api/previews?pull=<number>   the pages, as one tar.gz made with `tar -C <folder> .`   -> { url, files }
 // DELETE /api/previews?pull=<number>  the pull request closed
 export async function previewRoute(env, request, keys) {
+  try {
+    return await previewCall(env, request, keys);
+  } catch (err) {
+    // Also when the account's Durable Objects are stopped until midnight UTC, because their free rows of the day are used up.
+    console.error(`previews: ${err?.message || err}`);
+    return json({ error: 'previews cannot be stored right now, try again later' }, 503);
+  }
+}
+
+async function previewCall(env, request, keys) {
   if (!['POST', 'DELETE'].includes(request.method)) return json({ error: 'not found' }, 404);
   const from = await repoOfJob(env, request, keys);
   if (!from) return json({ error: 'this job may not send previews' }, 401);
