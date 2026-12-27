@@ -52,6 +52,17 @@ describe('redeploy on push', () => {
     expect(jobs[0]).toMatchObject({ login: 'octo', project: { id: 'p1' } });
   });
 
+  test("a push does not deploy the platform's starter page again, and any other folder of that repository it does", async () => {
+    const { env, jobs, check } = await setup();
+    const at = (folder) => env.DB.prepare("UPDATE projects SET owner = 'flisk-sh', repo = 'platform', folder = ?").bind(folder).run();
+    await at('starters/page');
+    await check(NEW);
+    expect(jobs).toHaveLength(0);
+    await at(null);
+    await check(NEW);
+    expect(jobs).toHaveLength(1);
+  });
+
   test('a push deploy that failed is not repeated for the same commit', async () => {
     const { env, jobs, check } = await setup();
     await check(NEW);

@@ -19,10 +19,14 @@ export async function startWatch(env) {
   await env.DEPLOY_JOB.get(env.DEPLOY_JOB.idFromName('watch')).fetch('https://job/watch', { method: 'POST' }).catch(() => {});
 }
 
+// Flisk Platform's starter page, under many people's names (flisk-sh/platform worker/starter.js). A push to that repository is about the
+// platform and not about the page, and would deploy every copy again.
+const IS_STARTER = "(lower(p.owner) = 'flisk-sh' AND lower(p.repo) = 'platform' AND COALESCE(p.folder, '') = 'starters/page')";
+
 // Returns whether there is still anything to watch.
 export async function checkPushes(env, opts = {}, now = Date.now()) {
   const { results: projects = [] } = await env.DB.prepare(`SELECT p.id, p.owner, p.repo, p.slug, p.target, p.sevalla_app_id, p.provider, p.folder, p.user_login, p.user_id FROM projects p
-    WHERE COALESCE(p.target, 'fleet') = 'fleet' AND p.user_id IS NOT ${NOT_THEIRS} AND EXISTS (SELECT 1 FROM deployments d WHERE d.project_id = p.id AND d.status IN ('live', 'queued', 'running'))
+    WHERE COALESCE(p.target, 'fleet') = 'fleet' AND p.user_id IS NOT ${NOT_THEIRS} AND NOT ${IS_STARTER} AND EXISTS (SELECT 1 FROM deployments d WHERE d.project_id = p.id AND d.status IN ('live', 'queued', 'running'))
     ORDER BY COALESCE(p.checked_at, '') LIMIT ${PER_RUN}`).all();
 
   let requests = 0;
