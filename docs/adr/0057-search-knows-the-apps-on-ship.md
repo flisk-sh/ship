@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # Flisk Search knows the apps on Ship
 
