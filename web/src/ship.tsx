@@ -7,6 +7,7 @@ import { FolderIcon, TagIcon } from '@heroicons/react/24/outline';
 import type { Live } from '../kit/config.ts';
 import { go, useRoute } from '../kit/router.ts';
 import { CallError, useSession, wordsOf } from '../kit/session.tsx';
+import { useAbout } from '../kit/ThingScreen.tsx';
 import { addProject, deleteProject, linkFlisk, readFlisk, readMe, readProjects, readProviders, readRun, startDeploy, stopProject, type Providers } from './api.ts';
 import { forgetRepo } from './arrive.ts';
 import { things } from './project-screens.ts';
@@ -196,9 +197,10 @@ export function useRun(p: Project): Run | undefined {
 export function useLive(): Live {
   const { projects, waiting } = useShip();
   const { path } = useRoute();
+  const about = useAbout(things, projects, path, 'ship');
   return useMemo(() => {
-  const live = things.live(projects?.map((p) => menuFace(p)) ?? null, path, { label: 'Your project', placeholder: 'Choose a project' });
-  const open = projects?.find((p) => p.id === things.read(path)?.id);
+  const live = things.live(projects?.map((p) => menuFace(p)) ?? null, about, { label: 'Your project', placeholder: 'Choose a project' });
+  const open = projects?.find((p) => p.id === things.read(about)?.id);
   if (open && live.first) {
     const said = menuSignals(open);
     const rows = { [things.path(open.id)]: said.deploy, [things.path(open.id, 'cost')]: said.cost };
@@ -207,9 +209,10 @@ export function useLive(): Live {
   const failed = projects ? menuAlert(projects) : undefined;
   return {
     ...live,
+    scope: live.scope && { ...live.scope, all: { label: 'All projects', to: '/' } },
     alert: failed && { title: failed.title, detail: failed.detail, action: failed.action, to: things.path(failed.id) },
     menu: waiting == null ? undefined : [{ title: 'For Flisk', items: [{ label: 'Name requests', to: '/requests', icon: TagIcon, picture: 'checks', count: waiting }] }],
     find: projects?.map((p) => ({ id: p.id, label: p.repo, group: 'Projects', to: things.path(p.id), icon: FolderIcon })),
   };
-  }, [projects, path, waiting]);
+  }, [projects, about, waiting]);
 }
