@@ -1,4 +1,4 @@
-// gel:shared trace/trace.js 53c9375e
+// gel:shared trace/trace.js e082ef72
 // Reports a Worker's problems to traces.flisk.si, without a key (flisk-sh/connectors ADR 0149). The Worker's wrangler.toml names the app:
 //   [[services]] binding = "TRACES", service = "flisk-traces", entrypoint = "Intake", props = { app = "<this app>" }
 //   [version_metadata] binding = "CF_VERSION_METADATA"      the commit, which the shared deploy puts on the version
@@ -69,13 +69,62 @@ export function sendTrace(env, ctx, event) {
   ctx?.waitUntil?.(work);
 }
 
+// Errors in the visitor's browser (flisk-sh/gel ADR 0098), off unless the app asks: traced(handler, { browser: true }) and, on its pages,
+// <script src="/api/trace.js" defer></script>. A report is the error's type, the message when it is a known one, the script's file and line, and the first
+// part of the page's path. Anyone can send one, so it is never of the kind 'error', which can end in a revert.
+const BROWSER_PATH = '/api/trace', BROWSER_PER_MINUTE = 10, BROWSER_BYTES = 2000; // the cap leaves room for the server's own rows
+// An error's message can hold what a person typed, quoted or not ("Cannot save draft: ..."), and no cleaning can tell which words are theirs.
+// So a message is kept only when all of it is one of the browser's own sentences, around names from the code. Any other is left out, and the
+// row says the type and the place. The page asks this before it sends, and the Worker asks again.
+const NAME = String.raw`[A-Za-z_$][\w$]{0,30}(?:(?:\(\.\.\.\))?\??\.[A-Za-z_$][\w$]{0,30}){0,4}`;
+const KNOWN = `^(?:${[
+  `${NAME} is (?:not (?:a function|defined|a constructor|iterable|an object)|undefined|null)`,
+  `Cannot (?:read|set) properties of (?:undefined|null) \\((?:reading|setting) '${NAME}'\\)`,
+  `(?:undefined|null) is not an object \\(evaluating '${NAME}'\\)`,
+  `can't access property "${NAME}", ${NAME} is (?:undefined|null)`,
+  `Cannot access '${NAME}' before initialization`,
+  'Maximum call stack size exceeded', 'too much recursion', 'Assignment to constant variable\\.', 'Illegal invocation', 'Unexpected end of (?:JSON )?input',
+  'Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource\\.',
+].join('|')})$`;
+const known = new RegExp(KNOWN);
+const BROWSER_SCRIPT = `(()=>{let n=0;const known=${known};const send=(e,file,line,col)=>{if(n++>=5)return;try{const m=String(e&&e.message||e);navigator.sendBeacon('/api/trace',JSON.stringify({name:e&&e.name,message:known.test(m)?m:'',file,line,col,page:location.pathname}))}catch{}};
+addEventListener('error',(v)=>{if(v.filename&&v.filename.startsWith(location.origin))send(v.error||v.message,v.filename,v.lineno,v.colno)});
+addEventListener('unhandledrejection',(v)=>{const r=v.reason;if(r&&r.stack&&r.stack.includes(location.origin))send(r)})})();`;
+let minute = 0, inMinute = 0; // per isolate
+
+/** The row for one report of a browser, or null when it is not one. */
+export function browserProblem(text, { routes = [] } = {}) {
+  let d;
+  try { d = JSON.parse(text); } catch { return null; }
+  if (typeof d?.message !== 'string' || typeof d.page !== 'string') return null;
+  const name = /^[A-Za-z]{0,30}Error$/.test(d.name) ? d.name : 'Error';
+  const file = String(d.file ?? '').split(/[?#]/)[0].split('/').pop();
+  const at = /^[\w.-]{1,80}\.m?js$/.test(file) && Number.isInteger(d.line) && Number.isInteger(d.col) ? `${file}:${d.line}:${d.col}` : undefined;
+  let route;
+  try { route = routeOf({ url: new URL(d.page, 'https://page.invalid').href }, routes); } catch { return null; }
+  return { route, kind: 'unexpected', why: known.test(d.message) ? `browser: ${name}: ${d.message}` : `browser: ${name}`, detail: at };
+}
+
+async function fromBrowser(request, env, ctx, routes) {
+  const url = new URL(request.url);
+  if (request.method === 'GET' && url.pathname === `${BROWSER_PATH}.js`) return new Response(BROWSER_SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
+  if (request.method !== 'POST' || url.pathname !== BROWSER_PATH) return null;
+  const now = Math.floor(Date.now() / 60_000);
+  if (now !== minute) [minute, inMinute] = [now, 0];
+  if (request.headers.get('origin') === url.origin && /^[1-9]\d{0,3}$/.test(request.headers.get('content-length') ?? '') && Number(request.headers.get('content-length')) <= BROWSER_BYTES && ++inMinute <= BROWSER_PER_MINUTE) sendTrace(env, ctx, browserProblem((await request.text()).slice(0, BROWSER_BYTES), { routes }));
+  return new Response(null, { status: 204 });
+}
+
 /**
  * Wraps a Worker's fetch. The answer, or the error it throws, is unchanged.
  * @param {(request: Request, env: any, ctx?: any) => Response | Promise<Response>} handler
- * @param {{ routes?: string[], slowMs?: number }} [options] routes: fixed paths to report in full; slowMs: a longer answer is slow
+ * @param {{ routes?: string[], slowMs?: number, browser?: boolean }} [options] routes: fixed paths to report in full; slowMs: a longer answer is slow;
+ *   browser: also take the errors of the app's own pages
  */
-export function traced(handler, { routes = [], slowMs = 15_000 } = {}) {
+export function traced(handler, { routes = [], slowMs = 15_000, browser = false } = {}) {
   return async (request, env, ctx) => {
+    const own = browser ? await fromBrowser(request, env, ctx, routes) : null;
+    if (own) return own;
     const started = Date.now();
     const tell = (status, error) => {
       try {
