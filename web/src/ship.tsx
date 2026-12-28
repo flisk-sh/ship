@@ -10,7 +10,7 @@ import { CallError, useSession, wordsOf } from '../kit/session.tsx';
 import { addProject, deleteProject, linkFlisk, readFlisk, readMe, readProjects, readProviders, readRun, startDeploy, stopProject, type Providers } from './api.ts';
 import { forgetRepo } from './arrive.ts';
 import { things } from './project-screens.ts';
-import { isDone, withRun, type FliskProject, type Project, type Run } from './words.ts';
+import { isDone, menuAlert, menuFace, menuSignals, withRun, type FliskProject, type Project, type Run } from './words.ts';
 
 export interface Trouble { words: string; isSignedOut: boolean }
 interface Shared {
@@ -196,9 +196,20 @@ export function useRun(p: Project): Run | undefined {
 export function useLive(): Live {
   const { projects, waiting } = useShip();
   const { path } = useRoute();
-  return useMemo(() => ({
-    ...things.live(projects?.map((p) => ({ id: p.id, name: p.repo })) ?? null, path, { label: 'Your project', placeholder: 'Choose a project' }),
+  return useMemo(() => {
+  const live = things.live(projects?.map((p) => menuFace(p)) ?? null, path, { label: 'Your project', placeholder: 'Choose a project' });
+  const open = projects?.find((p) => p.id === things.read(path)?.id);
+  if (open && live.first) {
+    const said = menuSignals(open);
+    const rows = { [things.path(open.id)]: said.deploy, [things.path(open.id, 'cost')]: said.cost };
+    live.first = live.first.map((section) => ({ ...section, items: section.items.map((item) => ({ ...item, signal: item.to ? rows[item.to] : undefined })) }));
+  }
+  const failed = projects ? menuAlert(projects) : undefined;
+  return {
+    ...live,
+    alert: failed && { title: failed.title, detail: failed.detail, action: failed.action, to: things.path(failed.id) },
     menu: waiting == null ? undefined : [{ title: 'For Flisk', items: [{ label: 'Name requests', to: '/requests', icon: TagIcon, picture: 'checks', count: waiting }] }],
     find: projects?.map((p) => ({ id: p.id, label: p.repo, group: 'Projects', to: things.path(p.id), icon: FolderIcon })),
-  }), [projects, path, waiting]);
+  };
+  }, [projects, path, waiting]);
 }
