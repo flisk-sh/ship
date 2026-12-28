@@ -50,3 +50,8 @@ test('the drawing of the first page is safe, small and still for a person who as
   expect(svg.length).toBeLessThan(8000);
   expect((svg.split('prefers-reduced-motion: no-preference')[0] ?? '')).not.toContain('animation');
 });
+
+test('the row for approvers has a picture, like every other row of the menu', () => {
+  const row = read('src/ship.tsx').match(/\{ label: 'Name requests'[^}]*\}/)?.[0];
+  expect(row).toContain("picture: 'checks'");
+});

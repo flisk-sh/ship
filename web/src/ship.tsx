@@ -198,7 +198,7 @@ export function useLive(): Live {
   const { path } = useRoute();
   return useMemo(() => ({
     ...things.live(projects?.map((p) => ({ id: p.id, name: p.repo })) ?? null, path, { label: 'Your project', placeholder: 'Choose a project' }),
-    menu: waiting == null ? undefined : [{ title: 'For Flisk', items: [{ label: 'Name requests', to: '/requests', icon: TagIcon, count: waiting }] }],
+    menu: waiting == null ? undefined : [{ title: 'For Flisk', items: [{ label: 'Name requests', to: '/requests', icon: TagIcon, picture: 'checks', count: waiting }] }],
     find: projects?.map((p) => ({ id: p.id, label: p.repo, group: 'Projects', to: things.path(p.id), icon: FolderIcon })),
   }), [projects, path, waiting]);
 }
