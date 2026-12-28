@@ -43,6 +43,32 @@ export function withRun(p: Project, run?: Run): Project {
   return { ...p, status: run.status, static: run.static, podDatabases: run.podDatabases, url: run.url ?? p.url, domain: run.domain ?? p.domain, shortDomain: run.shortDomain ?? p.shortDomain };
 }
 
+/** What the menu says about a project before it is opened: its state, and where it answers. */
+export function menuFace(p: Project, step?: number) {
+  const { word, dot } = stateOf(p, step);
+  const link = linkOf(p);
+  return { id: p.id, name: p.repo, about: word === 'Live' && link ? `Live at ${bare(link)}` : word, status: { variant: dot, label: word } };
+}
+
+const TONES = { success: 'good', warning: 'warn', error: 'bad', neutral: 'quiet' } as const;
+/** The answer each screen of the chosen project would give, said beside its row. Only what Ship knows: a row without an answer says nothing. */
+export function menuSignals(p: Project, step?: number) {
+  const { word, dot } = stateOf(p, step);
+  const cost = p.runningPods ? `${money(p.maxCost)} so far` : p.static ? 'Free' : '';
+  return {
+    deploy: { text: word, tone: TONES[dot] },
+    cost: cost ? { text: cost, tone: 'quiet' as const } : undefined,
+  };
+}
+
+/** The one thing that needs the person: a deploy that failed. */
+export function menuAlert(all: Project[]) {
+  const failed = all.filter((p) => p.status === 'failed' && !p.sleeping);
+  const [first] = failed;
+  if (!first) return undefined;
+  return { id: first.id, title: `${first.repo} did not deploy`, detail: failed.length > 1 ? `And ${failed.length - 1} more.` : undefined, action: 'See why' };
+}
+
 /** The address to show: the short one, then the long one. */
 export const linkOf = (p: Project) => p.shortDomain || p.domain || p.url;
 export const bare = (url: string) => url.replace(/^https?:\/\//, '');
