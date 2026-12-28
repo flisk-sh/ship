@@ -25,6 +25,10 @@ In the browser, `localStorage` (stays on the device until cleared): `ship_mode` 
 
 In the browser, `sessionStorage` (cleared when the tab closes): `ship.pendingRepo`.
 
+## When a page breaks
+
+If a script of a ship.flisk.si page fails, your browser tells ship.flisk.si, which writes a row to traces.flisk.si: the type of the error, the script and line, the first part of the page's path, and the message only when it is one of the browser's own sentences about our code. It holds no name, sign-in or IP address, and it is deleted after 14 days. The apps you deploy on Ship are not part of this.
+
 ## Cookies
 
 | Name | What it holds |
