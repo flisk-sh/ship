@@ -1,4 +1,4 @@
-// gel:shared trace/trace.js 0e010ae4
+// gel:shared trace/trace.js 8fc2aee1
 // Reports a Worker's problems to traces.flisk.si, without a key (flisk-sh/connectors ADR 0149). The Worker's wrangler.toml names the app:
 //   [[services]] binding = "TRACES", service = "flisk-traces", entrypoint = "Intake", props = { app = "<this app>" }
 //   [version_metadata] binding = "CF_VERSION_METADATA"      the commit, which the shared deploy puts on the version
@@ -109,7 +109,11 @@ export function browserProblem(text, { routes = [] } = {}) {
   return { route, kind: 'unexpected', why: kind ? `browser: ${name}: ${kind}` : `browser: ${name}`, detail: at };
 }
 
-async function fromBrowser(request, env, ctx, routes) {
+/**
+ * The browser's part alone, for an app that reports its server's problems itself: the answer for /api/trace(.js), else null.
+ * @param {string[]} [routes] fixed paths to report in full
+ */
+export async function fromBrowser(request, env, ctx, routes = []) {
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === `${BROWSER_PATH}.js`) return new Response(BROWSER_SCRIPT, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
   if (request.method !== 'POST' || url.pathname !== BROWSER_PATH) return null;
