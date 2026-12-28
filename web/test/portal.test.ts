@@ -55,3 +55,10 @@ test('the row for approvers has a picture, like every other row of the menu', ()
   const row = read('src/ship.tsx').match(/\{ label: 'Name requests'[^}]*\}/)?.[0];
   expect(row).toContain("picture: 'checks'");
 });
+
+test('the title names Flisk, and the page says what Ship does without JavaScript', () => {
+  const html = readFileSync(`${root}index.html`, 'utf8');
+  expect(html).toMatch(/<title>[^<]*Flisk/);
+  const text = /<noscript>([\s\S]*)<\/noscript>/.exec(html)![1]!.replace(/<style>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ');
+  expect(text.trim().split(/\s+/).length).toBeGreaterThanOrEqual(50);
+});
