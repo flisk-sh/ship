@@ -67,7 +67,15 @@ function Projects() {
   const body = () => {
     if (!projects) return <LoadingRows label="Loading your projects" />;
     if (error && !projects.length) return <Failed message={error} onRetry={() => { void load(); }} />;
-    if (!projects.length) return <NoProjects />;
+    // A new account: the way to the first live link, in the same three steps as the front page.
+    if (!projects.length) return (
+      <VStack gap={8}>
+        <NoProjects />
+        <Part title="Your first live link in three steps">
+          <Covers>{HOW.map((s) => <Cover key={s.title} title={s.title} picture={s.picture} color={s.color}><Text color="secondary">{s.about.replace(' Sign in with GitHub to deploy it.', '')}</Text></Cover>)}</Covers>
+        </Part>
+      </VStack>
+    );
     return (
       <Covers>
         {projects.map((p) => {
