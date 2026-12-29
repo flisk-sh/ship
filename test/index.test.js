@@ -72,8 +72,11 @@ describe('sign-in', () => {
     expect([png.getUint32(16), png.getUint32(20)]).toEqual([1200, 630]);
   });
   test('logout clears the session cookie', async () => {
-    const res = await handle(req('/auth/logout', {}), env0());
-    expect(res.headers.get('set-cookie')).toContain('__Host-flisk_ship=;');
+    // /auth/logout is the old address: it goes on working (flisk-sh/.github docs/adr/0019).
+    for (const path of ['/auth/signout', '/auth/logout']) {
+      const res = await handle(req(path, {}), env0());
+      expect(res.headers.get('set-cookie')).toContain('__Host-flisk_ship=;');
+    }
   });
   test('who am I: 401 when signed out, the login when signed in', async () => {
     const env = env0();
