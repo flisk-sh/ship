@@ -20,11 +20,11 @@ import { hasPrivate, IN_SEARCH } from './InSearch.tsx';
 import { useShip } from './ship.tsx';
 import { isRepo, OTHER_CLOUDS, repoName, sameRepo, type Project } from './words.ts';
 
-function RepoBox({ value, onChange, button, isBusy, onPress, error }: { value: string; onChange: (v: string) => void; button: string; isBusy: boolean; onPress: () => void; error?: string }) {
+function RepoBox({ value, onChange, button, isBusy, onPress, error, hasAutoFocus }: { hasAutoFocus?: boolean; value: string; onChange: (v: string) => void; button: string; isBusy: boolean; onPress: () => void; error?: string }) {
   return (
     <InputGroup label="GitHub repository" size="lg" status={error ? { type: 'error', message: error } : undefined}>
       <TextInput label="GitHub repository" isLabelHidden placeholder="owner/repo" value={value} width="100%" onChange={onChange} onEnter={onPress}
-        autoComplete="off" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} inputMode="url" enterKeyHint="go" />
+        hasAutoFocus={hasAutoFocus} autoComplete="off" autoCapitalize="none" hasAutoCorrect={false} hasSpellCheck={false} inputMode="url" enterKeyHint="go" />
       <Button variant="primary" label={button} isLoading={isBusy} onClick={onPress} />
     </InputGroup>
   );
@@ -151,7 +151,7 @@ export function DeployForm() {
     <VStack gap={6}>
       <NoRepo />
       {waited && !deploying.why && <Banner status="info" title={isPressed ? `Putting ${waited} online...` : `Press Deploy to put ${waited} online.`} />}
-      <RepoBox value={text} onChange={type} button="Deploy" isBusy={isBusy || isPressed} onPress={() => { void press(); }} error={error} />
+      <RepoBox value={text} hasAutoFocus={!waited} onChange={type} button="Deploy" isBusy={isBusy || isPressed} onPress={() => { void press(); }} error={error} />
       <Asked of={deploying} repo={repo} />
       <FromFlisk repo={repo} picked={picked} onPick={(id, r) => { setPicked(id); setText(r); }} />
       <RadioList label="Where it runs" value={target} onChange={setTarget}>
