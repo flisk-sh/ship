@@ -24,7 +24,7 @@ inChrome('a session that ends during a deploy is said, with a way back', async (
   await signedIn(ship, chrome, `/p/${ship.shop}`);
   await chrome.until(says('Putting octo/shop online'), 'the deploy');
   await chrome.until(`!${says('No log yet')}`, 'the first look');
-  await chrome.read("fetch('/auth/logout', { method: 'POST' }).then(() => true)");
+  await chrome.read("fetch('/auth/signout', { method: 'POST' }).then(() => true)");
   await chrome.until(says('Sign in again to see this deploy.'), 'the notice');
   await chrome.press('Sign in');
   await chrome.until(`location.pathname === '/p/${ship.shop}' && ${says('Putting octo/shop online')} && !${says('Sign in again')}`, 'the same page');
@@ -34,7 +34,7 @@ inChrome('a repo one person typed is not shown to the next', async (ship, chrome
   await chrome.goto(`${ship.origin}/?repo=acme/secret-project`);
   await chrome.press('Sign in with GitHub');
   await chrome.until(says('Press Deploy to put acme/secret-project online.'), 'their repo');
-  await chrome.read("fetch('/auth/logout', { method: 'POST' }).then(() => true)");
+  await chrome.read("fetch('/auth/signout', { method: 'POST' }).then(() => true)");
   Object.assign(ship.person, { login: 'ben', id: 8 });
   await signedIn(ship, chrome, '/new');
   await chrome.until(says('Where it runs'), 'the form');

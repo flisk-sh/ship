@@ -96,7 +96,7 @@ inChrome('back from the sign-in, another repo on the start page waits for its ow
   await chrome.press('Deploy to Flisk Ship');
   await chrome.until(says('octo/fresh is live'), 'the live app', 30000);
   // Signed out again with a press that was not used: as after closing GitHub's sign-in.
-  await chrome.read("fetch('/auth/logout', { method: 'POST' }).then(() => { sessionStorage.setItem('ship.pressed', String(Date.now())); return true; })");
+  await chrome.read("fetch('/auth/signout', { method: 'POST' }).then(() => { sessionStorage.setItem('ship.pressed', String(Date.now())); return true; })");
   await chrome.goto(ship.origin);
   await chrome.fill('GitHub repository', 'octo/other');
   await chrome.press('Sign in with GitHub');

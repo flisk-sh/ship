@@ -165,7 +165,7 @@ export async function handle(request, env, opts = {}) {
     await claimRows(env, who, opts);
     return auth.finish(siteOf(env, request), who, next);
   }
-  if (method === 'POST' && path === '/auth/logout') {
+  if (method === 'POST' && (path === '/auth/signout' || path === '/auth/logout')) { // /auth/logout is the old address
     const headers = new Headers({ location: '/' });
     headers.append('set-cookie', auth.signOut(siteOf(env, request)));
     return new Response(null, { status: 303, headers });
@@ -542,7 +542,7 @@ export async function handle(request, env, opts = {}) {
 
 // Problems of Ship itself go to traces.flisk.si (flisk-sh/connectors ADR 0149). This Worker also answers for the apps people deployed, on
 // their own hosts: an error there is theirs, and so are its paths, so nothing about them is sent.
-const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/flisk-projects', '/api/projects', '/api/keys', '/api/previews', '/auth/start', '/auth/done', '/auth/logout'], browser: true });
+const own = traced((request, env) => handle(request, env), { routes: ['/api/me', '/api/providers', '/api/flisk-projects', '/api/projects', '/api/keys', '/api/previews', '/auth/start', '/auth/done', '/auth/signout', '/auth/logout'], browser: true });
 export default {
   fetch: (request, env, ctx) => (new URL(request.url).hostname === 'ship.flisk.si' ? own(request, env, ctx) : handle(request, env)),
 };
