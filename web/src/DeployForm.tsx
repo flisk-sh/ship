@@ -51,7 +51,8 @@ function OtherClouds({ repo }: { repo: string }) {
 
 /** For a visitor: the same box, and the button starts the sign-in with GitHub. */
 export function SignInToDeploy() {
-  const [repo, setRepo] = useState(() => keptRepo());
+  const [waited] = useState(() => keptRepo());
+  const [repo, setRepo] = useState(waited);
   const go = () => {
     // The press on a button was for the repo it named.
     if (repoName(repo) !== keptRepo()) forgetPress();
@@ -61,7 +62,7 @@ export function SignInToDeploy() {
   return (
     <VStack gap={2}>
       <NoRepo />
-      <RepoBox value={repo} onChange={setRepo} button="Sign in with GitHub" isBusy={false} onPress={go} />
+      <RepoBox value={repo} hasAutoFocus={!waited} onChange={setRepo} button="Sign in with GitHub" isBusy={false} onPress={go} />
       <Text color="secondary">{repo ? `Sign in with GitHub to deploy ${repoName(repo)}.` : 'Free. You sign in with GitHub first.'}</Text>
     </VStack>
   );
