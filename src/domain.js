@@ -1,4 +1,4 @@
-// Every deployed site gets a name under app.flisk.si: <repo>-<owner>.app.flisk.si. Founder's Worker owns the
+// Every deployed site gets a name under app.flisk.si: <repo>-<login>.app.flisk.si, where login is the person who deploys it. Founder's Worker owns the
 // *.app.flisk.si route, so it hands names it does not know to this Worker (a service binding), which proxies to the pod.
 export const APP_HOST = 'app.flisk.si';
 const HOST = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.app\.flisk\.si$/;
@@ -8,10 +8,18 @@ export function slugFor(owner, repo) {
   return s.length >= 3 ? s : `${s}-site`.slice(0, 40);
 }
 
+// The starter page of Flisk Platform (worker/starter.js there): everybody deploys that one repository, so its name would say
+// nothing about theirs. Not "my-page": that is the repository the platform asks them to make next.
+const STARTER = 'flisk-sh/platform';
+
+// The name ends in the person's own login, not the repository owner's (ADR 0059): many people deploy one public repository,
+// and with the owner in the name only the first of them got a clean one.
+export const baseSlug = (owner, repo, login) => slugFor(login, `${owner}/${repo}`.toLowerCase() === STARTER ? 'page' : repo);
+
 // The name for a new project. A slug already held by any other project is never reused: the public name routes to
 // the newest live deploy of every project with that slug, so sharing one would let a second deploy take over the first.
-export async function freeSlug(db, owner, repo, newSuffix) {
-  const base = slugFor(owner, repo);
+export async function freeSlug(db, owner, repo, login, newSuffix) {
+  const base = baseSlug(owner, repo, login);
   for (let i = 0; i < 5; i++) {
     const slug = i === 0 ? base : `${base.slice(0, 33).replace(/-+$/g, '')}-${newSuffix()}`;
     if (!(await db.prepare('SELECT 1 AS taken FROM projects WHERE slug = ? LIMIT 1').bind(slug).first())) return slug;

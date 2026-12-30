@@ -41,7 +41,7 @@ async function firstDeploy(screen, arrive) {
     await until(says('Putting octo/shop online'), 'the steps');
     expect(await read(fits)).toBe(true);
     await until(says('octo/shop is live'), 'the live screen', 30000);
-    expect(await read("[...document.querySelectorAll('a')].find((a) => a.innerText.trim() === 'Open your site').href")).toBe('https://shop-octo.app.flisk.si/');
+    expect(await read("[...document.querySelectorAll('a')].find((a) => a.innerText.trim() === 'Open your site').href")).toBe('https://shop-newcomer.app.flisk.si/');
     expect(await read(fits)).toBe(true);
 
     expect(ship.deploys()).toHaveLength(1);

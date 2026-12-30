@@ -344,7 +344,7 @@ export async function handle(request, env, opts = {}) {
       return json({ id: had.id, owner: had.owner, repo: had.repo, target: had.target }, 200);
     }
     const id = newId();
-    const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, () => newId().slice(0, 6));
+    const slug = await freeSlug(env.DB, parsed.owner, parsed.repo, login, () => newId().slice(0, 6));
     await env.DB.prepare('INSERT INTO projects (id, owner, repo, user_login, user_id, slug, created_at, target, project_id, search) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(id, parsed.owner, parsed.repo, login, myId, slug, new Date().toISOString(), target, picked, startSetting(body?.search)).run();
     return json({ id, ...parsed, target }, 201);

@@ -22,7 +22,7 @@ Sign-in is GitHub through login.flisk.si, with the shared `src/flisk-session.js`
 
 ## Addresses
 
-Every project has a long address, `<repo>-<owner>.app.flisk.si`, made by Ship. Its owner can also ask for a short one, `<name>.flisk.sh`, on the project's Links screen. It works once an approver at Flisk says yes, and both then work at the same time (ADR 0018, 0022).
+Every project has a long address, `<repo>-<your GitHub name>.app.flisk.si`, made by Ship (ADR 0059). Its owner can also ask for a short one, `<name>.flisk.sh`, on the project's Links screen. It works once an approver at Flisk says yes, and both then work at the same time (ADR 0018, 0022).
 
 - `GET /api/projects/<id>/look` says what a visitor gets at the address: status, title and the beginning of the text (owner only, ADR 0052). `?path=/about` asks for another page. It never wakes a sleeping app.
 - `PUT /api/projects/<id>/search` with `{"on": true}` shows the app in [Flisk Search](https://search.flisk.si), `false` takes it out (owner only, ADR 0057). In the deploy form an app from a new public repo starts as on, one from a private repo as off. Whoever did not see the switch is asked on the Projects page. Ship tells Search when an app goes online and when it is gone (`src/search.js`).

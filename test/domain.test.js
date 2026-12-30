@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { handle } from '../src/index.js';
-import { slugFor, slugOfHost } from '../src/domain.js';
+import { freeSlug, slugFor, slugOfHost } from '../src/domain.js';
 import { fakeD1 } from './d1.js';
 
 describe('names under app.flisk.si', () => {

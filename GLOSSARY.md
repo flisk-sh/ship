@@ -21,7 +21,7 @@ _Avoid_: box, server, sandbox
 
 **Static site**: A project that is only files. Ship serves it itself, with no pod.
 
-**Long address**: `<repo>-<owner>.app.flisk.si`, made by Ship for every project. It never changes.
+**Long address**: `<repo>-<login>.app.flisk.si`, made by Ship for every project, with the login of the person who deploys. It never changes.
 
 **Short address**: `<name>.flisk.sh`, with a name the project's owner asked for. Optional.
 _Avoid_: alias, custom domain
