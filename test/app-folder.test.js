@@ -78,7 +78,8 @@ test('Dockerfile, Jekyll, pages and a Flisk project with two parts work in a fol
   const parts = await choose({ 'p/package.json': '{}', 'p/web/package.json': json({ scripts: { build: 'x' } }), 'p/web/index.html': '', 'p/web/service.json': part('w', 'frontend', { dependsOn: ['a'] }), 'p/api/package.json': START, 'p/api/service.json': part('a', 'backend') }, 'p');
   expect(parts.kind).toBe('webapi');
   expect(parts.lines[0]).toBe('web and api: install and build p/api and p/web');
-});
+  // It starts a real shell for every look at a folder: on a busy runner that passes the usual 5 seconds.
+}, 30_000);
 
 test('a folder that is not there, has nothing in it or cannot be a name says so', async () => {
   expect((await choose({ 'README.md': '' }, 'web')).error).toContain('the repo has no folder web');
