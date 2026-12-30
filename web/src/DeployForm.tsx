@@ -9,6 +9,7 @@ import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Switch } from '@astryxdesign/core/Switch';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { RepoPicks } from '../kit/RepoPicks.tsx';
 import { go } from '../kit/router.ts';
 import { useSession } from '../kit/session.tsx';
 import { readKeys, saveFlisk, saveSevallaKey } from './api.ts';
@@ -18,7 +19,7 @@ import { Problem } from './parts.tsx';
 import { things } from './project-screens.ts';
 import { hasPrivate, IN_SEARCH } from './InSearch.tsx';
 import { useShip } from './ship.tsx';
-import { isRepo, OTHER_CLOUDS, repoName, sameRepo, type Project } from './words.ts';
+import { isRepo, OTHER_CLOUDS, repoName, sameRepo, TEMPLATES, type Project } from './words.ts';
 
 function RepoBox({ value, onChange, button, isBusy, onPress, error, hasAutoFocus }: { hasAutoFocus?: boolean; value: string; onChange: (v: string) => void; button: string; isBusy: boolean; onPress: () => void; error?: string }) {
   return (
@@ -147,12 +148,28 @@ export function DeployForm() {
     void press().finally(() => setIsPressed(false));
   });
   useEffect(() => { if (isPressed && projects) start(projects); }, [isPressed, projects]);
+  // A repo pressed in a list deploys like a press on Deploy, once the box holds it. An app the person has already is opened (ADR 0059).
+  const [wanted, setWanted] = useState('');
+  const deployWanted = useEffectEvent((mine: Project[]) => {
+    setWanted('');
+    const have = mine.find((p) => sameRepo(p.repo, wanted));
+    if (have) { go(things.path(have.id)); return; }
+    void press();
+  });
+  useEffect(() => { if (wanted && repo === wanted && projects) deployWanted(projects); }, [wanted, repo, projects]);
+  const pick = (name: string) => { if (isBusy || isPressed) return; type(name); setWanted(name); };
   return (
     <VStack gap={6}>
       <NoRepo />
       {waited && !deploying.why && <Banner status="info" title={isPressed ? `Putting ${waited} online...` : `Press Deploy to put ${waited} online.`} />}
       <RepoBox value={text} hasAutoFocus={!waited} onChange={type} button="Deploy" isBusy={isBusy || isPressed} onPress={() => { void press(); }} error={error} />
       <Asked of={deploying} repo={repo} />
+      <RepoPicks query={text} onPick={pick} label="Your repositories. Press one to deploy it." />
+      <VStack gap={2}>
+        <Text weight="semibold">No repo of your own? Deploy a Flisk template</Text>
+        <HStack gap={2} wrap="wrap">{TEMPLATES.map((t) => <Button key={t.repo} size="sm" label={t.name} onClick={() => pick(t.repo)} />)}</HStack>
+        <Text type="supporting" color="secondary">You get your own running copy. To change the code, fork it on GitHub and deploy your fork.</Text>
+      </VStack>
       <FromFlisk repo={repo} picked={picked} onPick={(id, r) => { setPicked(id); setText(r); }} />
       <RadioList label="Where it runs" value={target} onChange={setTarget}>
         <RadioListItem value="fleet" label="Free pod" description="On your own free account at a provider" />

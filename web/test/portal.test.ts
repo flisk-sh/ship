@@ -32,9 +32,9 @@ test('only the start page is open to visitors', () => {
   expect(portal.screens.filter((s) => !s.needsSignIn).map((s) => s.path)).toEqual(['/']);
 });
 
-test('there is no stylesheet except the two of the kit', () => {
+test('there is no stylesheet except those of the kit', () => {
   const files = ['src', 'kit', 'public'].flatMap((d) => readdirSync(root + d, { recursive: true }).map((f) => `${d}/${f}`));
-  expect(files.filter((f) => /\.(css|scss|less|html?)$/.test(f)).sort()).toEqual(['kit/flisk-sans.css', 'kit/show.css']);
+  expect(files.filter((f) => /\.(css|scss|less|html?)$/.test(f)).sort()).toEqual(['kit/flisk-sans.css', 'kit/flisk.css', 'kit/show.css']);
 });
 
 test('the words on the pages are true for the server', () => {

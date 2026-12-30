@@ -19,6 +19,15 @@ export interface Run {
 }
 export interface FliskProject { id: string; name: string; repo: string }
 
+/** Finished apps to start from, the ones Flisk Platform also shows (its src/starts.ts). */
+export const TEMPLATES = [
+  { name: 'Next.js', repo: 'flisk-sh/flisk-template-next-app' },
+  { name: 'React + API', repo: 'flisk-sh/flisk-template-bati' },
+  { name: 'Vue', repo: 'flisk-sh/flisk-template-vue' },
+  { name: 'Angular', repo: 'flisk-sh/flisk-template-analog' },
+  { name: 'AdonisJS', repo: 'flisk-sh/flisk-template-adonisjs' },
+];
+
 export const isDone = (status: Status) => status !== 'queued' && status !== 'running';
 
 /** A deploy in people's words: the step, and what the card says while it runs. The server says which one. */
