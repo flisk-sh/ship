@@ -77,13 +77,15 @@ const MODES: [Mode, string, typeof SunIcon][] = [['system', 'Same as my computer
 export function Account({ live, links = [], isInBar = false }: { live: Live; links?: PortalConfig['links']; isInBar?: boolean }) {
   const { mode, setMode } = useLook();
   const { who, signOut, hasSignIn } = useSession();
+  // A folded sidebar has no room for a row with arrows: the picture alone is the button, in the middle like the others.
+  const { isCollapsed } = useSideNavCollapse();
   if (who === undefined) return null;
   const label = who?.login ?? (hasSignIn ? 'Appearance and sign in' : 'Appearance');
   const picture = who ? <PersonPicture login={who.login} /> : <Icon icon={hasSignIn ? UserCircleIcon : SunIcon} size="sm" />;
-  return (
+  const menu = (
     <DropdownMenu menuWidth={240} placement={isInBar ? 'below' : 'above'} alignment={isInBar ? 'end' : 'start'}
       hasChevron={false} button={{ label, variant: 'ghost', icon: picture, isIconOnly: true }}
-      renderTrigger={isInBar ? undefined : (trigger) => <SideNavItem {...trigger} size="lg" label={label} icon={<Slot>{picture}</Slot>} endContent={<Icon icon={ChevronUpDownIcon} size="sm" color="secondary" />} onClick={(e) => trigger.onClick(e as MouseEvent<HTMLElement>)} />}
+      renderTrigger={isInBar || isCollapsed ? undefined : (trigger) => <SideNavItem {...trigger} size="lg" label={label} icon={<Slot>{picture}</Slot>} endContent={<Icon icon={ChevronUpDownIcon} size="sm" color="secondary" />} onClick={(e) => trigger.onClick(e as MouseEvent<HTMLElement>)} />}
       items={[
         { type: 'section', title: 'Appearance', items: MODES.map(([id, label, icon]) => ({ label: mode === id ? `${label} (now)` : label, icon, onClick: () => setMode(id) })) },
         ...(!hasSignIn ? [] : [{ type: 'section' as const, title: 'Account', items: who
@@ -98,6 +100,7 @@ export function Account({ live, links = [], isInBar = false }: { live: Live; lin
         ...(links.length ? [{ type: 'section' as const, title: 'About', items: links.map((l) => ({ label: l.label, icon: l.icon, onClick: () => { window.open(l.href, '_blank', 'noopener'); } })) }] : []),
       ]} />
   );
+  return isCollapsed && !isInBar ? <HStack hAlign="center">{menu}</HStack> : menu;
 }
 
 function Switcher({ name }: { name: string }) {

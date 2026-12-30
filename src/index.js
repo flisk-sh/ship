@@ -42,7 +42,7 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 const API_CSP = "default-src 'none'; frame-ancestors 'none'";
-const PAGE_CSP = "default-src 'none'; script-src 'self' https://flisk.si https://flisk.sh; style-src 'self' 'unsafe-inline' https://flisk.si; font-src https://raw.githubusercontent.com; img-src 'self' data: https://github.com https://avatars.githubusercontent.com https://flisk.si; connect-src 'self' https://analytics.flisk.si; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const PAGE_CSP = "default-src 'none'; script-src 'self' https://flisk.si https://flisk.sh; style-src 'self' 'unsafe-inline' https://flisk.si; font-src https://raw.githubusercontent.com; img-src 'self' data: https://github.com https://avatars.githubusercontent.com https://flisk.si; connect-src 'self' https://analytics.flisk.si https://api.github.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
