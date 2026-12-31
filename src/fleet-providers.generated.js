@@ -8,7 +8,7 @@ export const FACTS = {
   "daytona": provider({ label: "Daytona", credit: "$200 free credit, no card", free: "once", card: false, link: true, keyPage: "https://app.daytona.io/dashboard/keys" }),
   "digitalocean": provider({ label: "DigitalOcean", credit: "Card needed at sign-up", card: true, blocked: true, keyPage: "https://cloud.digitalocean.com/account/api/tokens" }),
   "e2b": provider({ label: "E2B", credit: "$100 one-time credit, no card", free: "once", card: false, link: true, keyPage: "https://console.e2b.dev/?tab=keys" }),
-  "fleetpod": provider({ label: "Fleet pod", credit: "Free: you bring the host", free: "monthly", card: false, keyPage: "https://host.flisk.si/console?section=hosts", fields: [field("key", "token@https://your-fleetd-address")] }),
+  "fleetpod": provider({ label: "Fleet pod", credit: "Free: you bring the host", free: "monthly", card: false, keyPage: "https://host.flisk.si/hosts", fields: [field("key", "token@https://your-fleetd-address")] }),
   "freestyle": provider({ label: "Freestyle", credit: "Free plan: 200 vCPU-hours and 400 GiB-hours a month", free: "monthly", card: false, link: true, keyPage: "https://dash.freestyle.sh" }),
   "getrollouts": provider({ label: "getrollouts", credit: "$2 trial credit, no card", free: "once", card: false, link: true }),
   "hopx": provider({ label: "Hopx", credit: "$200 free credit, no card", free: "once", card: false, blocked: true, keyPage: "https://hopx.ai" }),
