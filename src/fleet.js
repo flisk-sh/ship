@@ -40,7 +40,8 @@ export function fleetClient(env, login, fetchImpl = fetch) {
     return { status: res.status, data, error: res.status >= 400 ? data.error || `fleet answered ${res.status}` : null };
   };
   return {
-    start: async (order = []) => call('pod_create', '', { cpu: 2, ram: 4, public: true, ...(order.length ? { order } : {}) }),
+    // project: the Flisk project the computer is for, so that the person's usage names it (flisk-sh/connectors ADR 0177).
+    start: async (order = [], project = null) => call('pod_create', '', { cpu: 2, ram: 4, public: true, ...(order.length ? { order } : {}), ...(project ? { project } : {}) }),
     run: async (id, command, timeout = 60) => call('pod_run', id, { command, timeout }),
     write: async (id, path, content) => call('pod_write_file', id, { path, content }),
     share: async (id, port, startup) => call('pod_share', id, { port, startup }),

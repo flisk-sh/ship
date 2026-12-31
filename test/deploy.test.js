@@ -27,6 +27,13 @@ describe('deploy', () => {
     expect(names(fleet)).not.toContain('stop');
   });
 
+  test('the Flisk project of the repository goes to Fleet with the computer', async () => {
+    const { fleet, deps } = setup();
+    deps.db.raw.run("INSERT INTO projects (id, user_login, owner, repo, slug, project_id, created_at) VALUES ('p1', 'octo', 'octo', 'hello-world', 'hello', 'prj-12345678', 'now')");
+    await deploy({ ...project, id: 'p1' }, deps);
+    expect(fleet.calls[0]).toEqual(['start', [], 'prj-12345678']);
+  });
+
   test('a failed clone stops the pod and records the error', async () => {
     const { fleet, deps, row } = setup({ run: (id, cmd) => ({ status: 200, data: { stdout: 'fatal: repository not found', exitCode: /git clone/.test(cmd) ? 128 : 0 }, error: null }) });
     await expect(deploy(project, deps)).rejects.toThrow(/clone failed/);

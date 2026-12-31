@@ -91,8 +91,10 @@ export async function deploy(project, deps) {
     if (order && !order.length) throw fail('no free provider to run on: open Providers and connect one (or set this project back to Automatic)');
     // Asked before the pod, so none is started for a repository that ship may not read any more.
     const from = await source();
+    // The Flisk project this repository is in, if it is in one: Fleet puts it on the person's usage numbers.
+    const named = await db.prepare('SELECT project_id FROM projects WHERE id = ?').bind(project.id ?? null).first();
     await log('start pod');
-    const made = await fleet.start(order || []);
+    const made = await fleet.start(order || [], named?.project_id);
     if (made.error || !made.data?.id) throw fail(`start pod failed: ${made.error || 'no pod id'}`);
     pod = podSession({ fleet, id: made.data.id, sleep, jobPollMs: buildPollMs });
     await set({ pod_id: pod.id });
