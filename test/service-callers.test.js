@@ -150,6 +150,14 @@ describe('calls from the connectors gateway (ADR 0028)', () => {
     await call(env, 'POST', '/api/projects', await approved('project_create'), { body: { repo: 'octo/secret' } });
     expect(await ask()).toBeNull();
   });
+  test('stops an approved app of its person, and nobody else\'s (ADR 0060)', async () => {
+    const env = env0();
+    const { id } = await (await addRepo(env)).json();
+    const stop = async (over) => (await call(env, 'POST', `/api/projects/${id}/stop`, await approved('project_stop', over))).status;
+    expect(await stop({ login: 'mallory', githubId: 8 })).toBe(404);
+    expect(await stop()).toBe(200);
+    expect(await stop({ why: 'person' })).toBe(401);
+  });
   test('reads a deployment of its person only', async () => {
     const env = env0();
     const { id } = await (await addRepo(env)).json();
@@ -167,10 +175,9 @@ describe('calls from the connectors gateway (ADR 0028)', () => {
     expect((await call(env, 'POST', `/api/projects/${id}/deploy`, jwt)).status).toBe(409);
     expect((await call(env, 'POST', `/api/projects/${id}/deploy`, jwt)).status).toBe(401);
   });
-  test('it cannot stop, delete, say a person pressed, practise, or use the key of the platform', async () => {
+  test('it cannot delete, say a person pressed, practise, or use the key of the platform', async () => {
     const env = env0();
     const { id } = await (await addRepo(env)).json();
-    expect((await call(env, 'POST', `/api/projects/${id}/stop`, await approved('project_stop'))).status).toBe(401);
     for (const action of CALLERS.connectors.actions) expect((await call(env, 'DELETE', `/api/projects/${id}`, await approved(action))).status).toBe(401);
     const list = async (over, key) => (await call(env, 'GET', '/api/projects', await approved('project_list', over, key))).status;
     expect(await list()).toBe(200);

@@ -12,9 +12,9 @@ export const CALLERS = {
     // A practice session of the platform (ADR 0151): the same six, on rows of its own, with nothing started (src/practice.js).
     practice: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'deployment_read', 'deployment_list'],
   },
-  // The connectors gateway, for agents and the Flisk CLI. A read, or a deploy the person approved there: one yes covers adding the
-  // project and deploying it. Ship cannot check that yes, it believes the gateway.
-  connectors: { actions: ['project_list', 'project_create', 'project_deploy', 'project_look', 'deployment_read'], why: ['approved'] },
+  // The connectors gateway, for agents and the Flisk CLI. A read, or a deploy or a stop the person approved there: one yes covers
+  // adding the project and deploying it. Ship cannot check that yes, it believes the gateway (docs/adr/0060).
+  connectors: { actions: ['project_list', 'project_create', 'project_deploy', 'project_stop', 'project_look', 'deployment_read'], why: ['approved'] },
   // Flisk Search, once a day: the addresses of the apps whose owner included them (flisk-sh/connectors ADR 0171). It asks as itself.
   search: { actions: ['app_list'], why: ['cleanup'], logins: ['flisk-search'] },
 };
