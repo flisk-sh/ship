@@ -3,6 +3,8 @@ status: proposed
 ---
 # Agents may list the deploys of a project and ask to stop it
 
+Stopping was accepted by itself and is built: [0060](0060-an-agent-may-stop-an-app.md). The list of deploys is still proposed.
+
 ## In short
 
 - The connectors gateway gets two more actions that Platform already has: `deployment_list` and `project_stop`.
