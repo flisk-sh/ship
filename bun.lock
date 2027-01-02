@@ -12,7 +12,7 @@
     "web": {
       "name": "flisk-ship-web",
       "dependencies": {
-        "@astryxdesign/core": "0.7.32",
+        "@astryxdesign/core": "0.7.36",
         "@astryxdesign/theme-neutral": "0.7.36",
         "@heroicons/react": "2.2.0",
         "@stylexjs/stylex": "0.19.2",
@@ -39,7 +39,7 @@
   "packages": {
     "@astryxdesign/cli": ["@astryxdesign/cli@0.7.32", "", { "dependencies": { "@babel/core": "7.29.7", "@babel/parser": "7.29.17", "@babel/plugin-transform-react-jsx": "7.29.7", "@babel/plugin-transform-typescript": "7.29.7", "@babel/types": "7.29.17", "@csstools/css-syntax-patches-for-csstree": "1.1.17", "@stylexjs/babel-plugin": "^0.19.2", "ast-types": "0.16.3", "commander": "^12.1.0", "css-tree": "3.2.1", "esbuild-wasm": "^0.28.2", "globals": "17.15.0", "ignore": "^7.0.17", "jiti": "^2.7.0", "jscodeshift": "^17.4.1", "linkedom": "^0.18.15", "node-diff3": "3.2.1", "postcss": "^8.5.35", "postcss-selector-parser": "^7.2.1", "recast": "0.23.21", "zod": "^4.6.7" }, "peerDependencies": { "@astryxdesign/core": "*" }, "optionalPeers": ["@astryxdesign/core"], "bin": { "cli": "./clients/cli/bin/astryx.mjs", "astryx": "./clients/cli/bin/astryx.mjs" } }, "sha512-J3rzJ2S/mKJfISNV9rUvQjCl8ifbOtSI2rZp0jiJwlWyyZ0x4qaI5hXtNS+xKydobo1FcYzao76fFCwYuc6bYQ=="],
 
-    "@astryxdesign/core": ["@astryxdesign/core@0.7.32", "", { "dependencies": { "intl-messageformat": "^11.2.9" }, "peerDependencies": { "@stylexjs/stylex": "^0.19.0", "react": ">=19.0.0", "react-dom": ">=19.0.0" } }, "sha512-M84G1zlqxfEmWg2h+68lCYVJ267ehbeYTh2eLbvGiLUcxMBeK1Uiq2f6xw0oUefFPOIaWjf+YIKggZ+MmhIhFQ=="],
+    "@astryxdesign/core": ["@astryxdesign/core@0.7.36", "", { "peerDependencies": { "@stylexjs/stylex": "^0.19.0", "react": ">=19.0.0", "react-dom": ">=19.0.0" } }, "sha512-RSQ+g/ZzFyLSkEUfo1NL3iRdkrSlHfwGGmyIqfOMQmMcc4njVmWiqHzRzvOk6vd/ikjOxdO8hPySgU0MPwNaaA=="],
 
     "@astryxdesign/theme-neutral": ["@astryxdesign/theme-neutral@0.7.36", "", { "dependencies": { "lucide-react": "^1.91.0" }, "peerDependencies": { "@astryxdesign/core": "0.7.36", "react": ">=19" } }, "sha512-00YqaF7cu75EGWF0F0Xt5fCNhQul47XMcEWGXnEknV0V7TyWpiEb34MTuzamv9PWhTdFxFNaxAFcnVr+wpjxGA=="],
 
@@ -140,12 +140,6 @@
     "@eslint/object-schema": ["@eslint/object-schema@3.0.5", "", {}, "sha512-vqTaUEgxzm+YDSdElad6PiRoX4t8VGDjCtt05zn4nU810UIx/uNEV7/lZJ6KwFThKZOzOxzXy48da+No7HZaMw=="],
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.7.3", "", { "dependencies": { "@eslint/core": "^1.2.1", "levn": "^0.4.1" } }, "sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q=="],
-
-    "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.7", "", {}, "sha512-zXfhLpvA6T7+efdt9JLbBwZ00tT7NsBMDVnDu8rpHeNNv8KfRZAMo2gkG0k9lK/Nzc//3kJ9pImsfuJxk3KhUA=="],
-
-    "@formatjs/icu-messageformat-parser": ["@formatjs/icu-messageformat-parser@3.5.18", "", { "dependencies": { "@formatjs/icu-skeleton-parser": "2.1.11" } }, "sha512-wX1efcL8d7K5QapOTRsP/OLTA/kpwe4LwqWyNxDNg5iRs8i9jJbCyxB5P8jc4KOW5oiLzz2DJr+BRY5xMV9+bA=="],
-
-    "@formatjs/icu-skeleton-parser": ["@formatjs/icu-skeleton-parser@2.1.11", "", {}, "sha512-j8cUmOJzVgkHuS0QiQ6ga76UIoLOFSAMWhs7aZJztH3aAdCOAE6vpC8KVvFB4cU10ON0y2/5oOVmPJ43s2lTwA=="],
 
     "@heroicons/react": ["@heroicons/react@2.2.0", "", { "peerDependencies": { "react": ">= 16 || ^19.0.0-rc" } }, "sha512-LMcepvRaS9LYHJGsF0zzmgKCUim/X3N/DQKc4jepAXJ7l8QxJ1PmxJzqplF2Z3FE4PqBAIGyJAQ/w4B5dsqbtQ=="],
 
@@ -490,8 +484,6 @@
     "imurmurhash": ["imurmurhash@0.1.4", "", {}, "sha512-JmXMZ6wuvDmLiHEml9ykzqO6lwFbof0GG4IkcGaENdCRDDmMVnny7s5HsIgHCbaq0w2MyPhDqkhTUgS2LU2PHA=="],
 
     "internmap": ["internmap@2.0.3", "", {}, "sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg=="],
-
-    "intl-messageformat": ["intl-messageformat@11.2.15", "", { "dependencies": { "@formatjs/fast-memoize": "3.1.7", "@formatjs/icu-messageformat-parser": "3.5.18" } }, "sha512-W4VNytsXyWgW5lvVchmsb9xgA5rSKqoflu3/IQ9UCtB0z4R+Bx9MoEkwFT/+30RCl/KzUoH0QGGe9lppF5SuvQ=="],
 
     "is-extglob": ["is-extglob@2.1.1", "", {}, "sha512-SbKbANkN603Vi4jEZv49LeVJMn4yGwsbzZworEoyEiutsN3nJYdbO36zfhGJ6QEDpOZIFkDtnq5JRxmvl3jsoQ=="],
 
